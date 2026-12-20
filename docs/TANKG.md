@@ -64,6 +64,16 @@ Las posiciones 0–7 van por el canal 3 del ADC y las 8–15 por el canal 8. La 
 
 Los canales 0, 12 y 13 del ADC flotan: no son controles.
 
+## Audio, según el firmware de fábrica (sin oírlo aún)
+
+El enlace de audio del firmware de fábrica 099 (`0x02010F40..0x0201104A`) sigue paso a paso la secuencia del Galaxia:
+ALNK0 en el grupo del puerto A, `PA4` MCLK, `PA5` SCLK, `PA6` LRCK, `PA7` salida al conversor y `PA8` entrada
+desde él, a 24 bits y 44 118 Hz (MCLK 11,2896 MHz). No hay reset del conversor (el `PA9` del Galaxia). Justo antes
+pone `PC0` y `PC10` a 0 (¿mute o habilitación del amplificador?). `boards/tankg` reproduce todo eso.
+
+Numeración de pines del firmware de fábrica (útil para seguir leyéndolo): `PA0..15` = 0..15, `PB` = 16..31,
+`PC` = 32..47; `gpio_direction_output(pin, valor)` está en `0x02007FF0`.
+
 ## Preparación en Linux (una vez)
 
 Los comandos valen para bash y para fish. `4c4a`: firmware de fábrica y bootloader (JieLi); `1209`: firmware propio.
@@ -118,3 +128,19 @@ python3 tools/gx_flash.py restore ~/Descargas/backup_20261217_115324/flash_full_
 Si algo sale mal: un firmware que no llega a arrancar dos veces seguidas entra solo en el bootloader, y
 `restore` funciona desde ahí. Último recurso: el dongle RP2040 de
 [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter).
+
+## Fase 1c: passthrough
+
+`examples/tankg_passthrough` (placa `boards/tankg`): la entrada va a la salida. Knob 1 (arriba a la izquierda) =
+volumen (a tope, ganancia 1); footswitch A = mute. **Empieza con el amplificador o los auriculares bajos.**
+
+```
+JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_passthrough
+python3 tools/gx_softkey.py
+python3 tools/gx_flash.py install build/tankg_passthrough/tankg_passthrough.bin ~/Descargas/backup_20261217_115324/flash_full_1MiB.bin
+picocom /dev/ttyACM0
+```
+
+La línea de estado muestra `peak_in` y `peak_out` (0..8388607): si al tocar sube `peak_in` pero no suena nada, el
+problema está en la salida; si `peak_in` no se mueve, en la entrada.
+

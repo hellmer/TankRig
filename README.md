@@ -18,9 +18,9 @@ M-VAVE Galaxia, que usa el mismo chip. Este repositorio empezó como una copia s
 | Fase | Estado |
 |---|---|
 | 0. Backup y acceso al bootloader desde Linux | Hecho (2026-12-20) |
-| 1a. Sonda de pines (`examples/tankg_probe`) | Lista para probar |
-| 1b. Placa `boards/tankg` con el mapa de pines verificado | Pendiente |
-| 1c. Passthrough de audio | Pendiente |
+| 1a. Sonda de pines (`examples/tankg_probe`) | Hecho: 15 knobs y 4 footswitches mapeados |
+| 1b. Placa `boards/tankg` | Hecha (audio sacado del firmware de fábrica, sin oír aún) |
+| 1c. Passthrough de audio (`examples/tankg_passthrough`) | Lista para probar |
 
 Notas del Tank-G (chip, flash, procedimiento): [docs/TANKG.md](docs/TANKG.md).
 
@@ -43,6 +43,8 @@ Cada ejemplo puede tener un fichero `BOARD` con la placa (`boards/<nombre>/gx_bo
 - `runtime/gx_runtime.c`: `GX_SETTINGS 0` desactiva los ajustes guardados y prohíbe al runtime escribir en su
   zona de flash; `gx_quiet` apaga la línea de estado periódica de la consola.
 - `boards/tankg_probe/`, `examples/tankg_probe/`: la sonda de pines del Tank-G.
+- `boards/tankg/`, `examples/tankg_passthrough/`: la placa del Tank-G y el primer firmware con sonido.
+- `tools/gx_flash.py`: espera hasta 10 s a que el pedal aparezca en el bootloader.
 
 ## Licencia
 

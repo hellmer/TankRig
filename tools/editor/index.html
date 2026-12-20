@@ -57,6 +57,21 @@
   .file .btn { display: inline-block; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
                border-radius: 6px; padding: 7px 14px; cursor: pointer; }
   .nam-state { color: var(--text); }
+  .meter { margin-bottom: 14px; }
+  .meter label { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-bottom: 5px; }
+  .meter label b { color: var(--text); font-weight: 500; }
+  .bar { position: relative; height: 10px; background: var(--panel2); border-radius: 5px; overflow: hidden; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--ok); border-radius: 5px; }
+  .bar .peak { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+  .bar.warn .fill { background: #d4a23a; } .bar.bad .fill { background: var(--bad); }
+  table.blocks { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  table.blocks td { padding: 5px 0; border-top: 1px solid var(--line); }
+  table.blocks td.n { text-align: right; color: var(--text); width: 90px; white-space: nowrap; }
+  table.blocks td.n.cpu { width: 220px; }
+  table.blocks td.name { color: var(--dim); }
+  table.blocks .mini { display: inline-block; width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; position: relative; vertical-align: middle; margin-left: 10px; }
+  table.blocks .mini i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--c); }
+  .block .cpu { font-size: 11px; color: var(--dim); min-height: 15px; }
 </style>
 </head>
 <body>
@@ -77,6 +92,9 @@
 
   <h2>General</h2>
   <div class="panel global" id="global"></div>
+
+  <h2>Carga del pedal</h2>
+  <div class="panel" id="meters"></div>
 </main>
 <script>
 "use strict";
@@ -105,7 +123,8 @@ const BLOCKS = {
         { p: 5, name: "Tamaño", fmt: v => (((v * 9) >> 10) + 1) + " / 9" } ] },
   4: { key: "nam", name: "NAM", sub: "Amplificador A2 Lite", color: "var(--nam)", nam: true, params: [
         { p: 1, name: "Entrada", fmt: v => db(-12 + 36 * v / 1023) },
-        { p: 2, name: "Salida", fmt: v => db(-30 + 42 * v / 1023) } ] },
+        { p: 2, name: "Salida", fmt: v => db(-30 + 42 * v / 1023) },
+        { p: 4, name: "Correr a 48 kHz (capturas de 48 kHz)", toggle: true } ] },
   5: { key: "ps", name: "Pitch", sub: "Pitch shifter", color: "var(--ps)", params: [
         { p: 1, name: "Semitonos", max: 48, fmt: v => (v > 24 ? "+" : "") + (v - 24) },
         { p: 2, name: "Cents", max: 200, fmt: v => (v > 100 ? "+" : "") + (v - 100) },
@@ -115,7 +134,8 @@ const BLOCKS = {
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
 const state = { 0: [1023, 5, 1, 4, 2, 3, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
-                4: [0, 568, 731, 0], 5: [0, 36, 100, 1023, 1] };
+                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1], 6: new Array(15).fill(0) };
+let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
 let selected = 1, sliding = null;
 
@@ -148,7 +168,11 @@ function onMidi(e) {
   else if (cc === CC.PARAM) rx.param = v;
   else if (cc === CC.MSB) rx.msb = v;
   else if (cc === CC.LSB) {
-    if (state[rx.block] && rx.param < state[rx.block].length && !pending.has(rx.block + "." + rx.param)) {
+    if (rx.block === 6 && rx.param < 15) {          // the meters
+      state[6][rx.param] = (rx.msb << 7) | v;
+      statsSeen = true;
+      scheduleMeters();
+    } else if (state[rx.block] && rx.param < state[rx.block].length && !pending.has(rx.block + "." + rx.param)) {
       state[rx.block][rx.param] = (rx.msb << 7) | v;
       scheduleRender();
     }
@@ -203,7 +227,8 @@ function renderChain() {
     el.className = "block" + (on ? " on" : " off") + (selected === id ? " sel" : "");
     el.style.setProperty("--c", B.color);
     el.draggable = true;
-    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? (namName || "Modelo cargado") : "Sin modelo") : B.sub}</div>
+    el.dataset.id = id;
+    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? (namName || "Modelo cargado") : "Sin modelo") : B.sub}</div><div class="cpu"></div>
       <div class="foot"><button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>
       <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button></span></div>`;
     el.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { selected = id; render(); } });
@@ -303,7 +328,9 @@ function namLoader() {
     <label class="file"><input type="file" accept=".nam,application/json" hidden><span class="btn">Cargar modelo .nam…</span></label>
     <span class="nam-state"></span></div>
     <div style="margin-top:8px">Captura NAM A2 (se usa su versión Lite, la de 3 canales). El modelo se pierde al apagar el
-    pedal. El pedal funciona a 44,1 kHz y las capturas suelen ser de 48 kHz: suenan un poco más brillantes.</div>`;
+    pedal. El pedal funciona a 44,1 kHz; una captura de 48 kHz corrida tal cual suena con su ecualización un 8 % más
+    grave, así que «Correr a 48 kHz» la remuestrea (un 10 % más de CPU) y suena como en el plugin. Se activa solo al
+    cargar una captura de 48 kHz.</div>`;
   const st = d.querySelector(".nam-state");
   st.textContent = namMsg || (state[4][3] ? "En el pedal: " + (namName || "un modelo") : "Ningún modelo cargado");
   d.querySelector(".btn").onclick = () => d.querySelector("input").click();
@@ -321,6 +348,8 @@ function namLoader() {
     namMsg = ""; st.textContent = "Enviando… 0 %";
     await sendModel(m.weights, (p) => { st.textContent = "Enviando… " + Math.round(p * 100) + " %"; });
     namName = name; localStorage.setItem("tankg-nam-name", name);
+    const sr = m.sample_rate ?? nam.sample_rate;
+    setParam(4, 4, sr && Math.abs(sr - 44100) < 200 ? 0 : 1);   // 48 kHz (or unknown): resample
     // the output level: the capture's loudness up or down to about -18 dBFS, as NAM's own normalize
     const loud = (m.metadata && m.metadata.loudness) ?? (nam.metadata && nam.metadata.loudness);
     if (typeof loud === "number") {
@@ -345,7 +374,37 @@ function renderGlobal() {
   g.append(m);
 }
 
-function render() { renderChain(); renderPanel(); renderGlobal(); }
+// ---- the meters (block 6): CPU in per mille of the audio block, memory in KiB ----
+let metersQueued = false;
+function scheduleMeters() { if (!metersQueued) { metersQueued = true; requestAnimationFrame(() => { metersQueued = false; renderMeters(); }); } }
+const pm = (v) => (v / 10).toFixed(1) + " %";
+
+function renderMeters() {
+  const m = document.getElementById("meters"), S = state[6];
+  for (const el of document.querySelectorAll(".block"))
+    el.querySelector(".cpu").textContent = statsSeen ? "CPU " + pm(S[4 + Number(el.dataset.id)]) : "";
+  if (!statsSeen) { m.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx con medidores) para ver la carga.</div>`; return; }
+  const level = (v) => v >= 900 ? " bad" : v >= 700 ? " warn" : "";
+  const ramPct = S[3] ? 1000 * S[2] / S[3] : 0;
+  let rows = "";
+  for (const id of [1, 2, 3, 4, 5]) {
+    const B = BLOCKS[id], cpu = S[4 + id], kib = S[9 + id];
+    rows += `<tr style="--c:${B.color}"><td class="name">${B.name}${state[id][0] ? "" : " (apagado)"}</td>
+      <td class="n cpu">${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td>
+      <td class="n">${kib} KiB</td></tr>`;
+  }
+  m.innerHTML = `
+    <div class="meter"><label><span>CPU de la cadena (media · pico)</span><b>${pm(S[0])} · ${pm(S[1])}</b></label>
+      <div class="bar${level(S[1])}"><div class="fill" style="width:${Math.min(100, S[0] / 10)}%"></div>
+      <div class="peak" style="left:${Math.min(99.6, S[1] / 10)}%"></div></div></div>
+    <div class="meter"><label><span>Memoria (RAM)</span><b>${S[2]} de ${S[3]} KiB</b></label>
+      <div class="bar${ramPct >= 985 ? " bad" : ramPct >= 900 ? " warn" : ""}"><div class="fill" style="width:${Math.min(100, ramPct / 10)}%"></div></div></div>
+    <div class="hint" style="margin:0 0 4px">Bloques de audio que llegaron tarde (cortes) desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>.
+      El pico tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU, pero su memoria está siempre reservada.</div>
+    <table class="blocks">${rows}</table>`;
+}
+
+function render() { renderChain(); renderPanel(); renderGlobal(); renderMeters(); }
 
 document.getElementById("connect").onclick = connect;
 document.getElementById("reload").onclick = requestDump;

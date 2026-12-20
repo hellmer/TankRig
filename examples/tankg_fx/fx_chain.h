@@ -11,7 +11,8 @@
  *   block 1 overdrive: 0 on, 1 drive, 2 tone, 3 level
  *   block 2 delay: 0 on, 1 time, 2 repeats, 3 mix, 4 tone of the repeats
  *   block 3 reverb: 0 on, 1 decay, 2 tone, 3 mix, 4 predelay, 5 size
- *   block 4 NAM: 0 on, 1 input (0..1023: -12..+24 dB), 2 output (-30..+12 dB), 3 a model is loaded (read only)
+ *   block 4 NAM: 0 on, 1 input (0..1023: -12..+24 dB), 2 output (-30..+12 dB), 3 a model is loaded (read only),
+ *                4 run it at 48 kHz (resampled: for a capture trained at 48 kHz)
  *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix, 4 low-note tracking */
 #pragma once
 #include <stdint.h>
@@ -23,7 +24,7 @@ enum { G_VOLUME, G_SLOT1, G_MUTE = G_SLOT1 + FX_SLOTS, G_N };
 enum { P_ON, OD_DRIVE = 1, OD_TONE, OD_LEVEL, OD_N };
 enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
-enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_N };
+enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
 enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_TRACK, PS_N };
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];
@@ -31,6 +32,11 @@ extern const uint8_t fx_nparams[FX_BLOCKS];
 extern const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS];   /* each parameter's largest value (1 for a switch) */
 
 void fx_init(void);
+/* the meters: each block's time in the audio interrupt (in fx_ticks() units, accumulated: the main loop takes and
+ * clears them) and memory */
+extern volatile uint32_t fx_block_ticks[FX_BLOCKS];
+uint32_t fx_ticks(void);                    /* the firmware provides it (TIMER4, 24 MHz) */
+uint32_t fx_bytes(uint32_t block);
 int fx_set(uint32_t block, uint32_t param, uint32_t v);   /* from the main loop; 0: no such parameter */
 void fx_poll(uint32_t now_ms);                       /* the main loop: the pitch detector, the NAM model's state */
 /* in: interleaved signed 24-bit, the left input feeds the chain (mono); out: both outputs */

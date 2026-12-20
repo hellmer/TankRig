@@ -19,6 +19,7 @@
 #include "fx_reverb.h"
 #include "fx_nam.h"
 #include "fx_pitch.h"
+#include "fx_resample.h"
 
 #define DLY_LEN 52992u                          /* 1.2 s at 44.1 kHz */
 #define DLY_MIN 0.04f                           /* seconds */
@@ -30,7 +31,7 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_OD] = {0, 400, 600, 512},
     [FX_DLY] = {0, 400, 400, 400, 700},
     [FX_RV] = {0, 512, 512, 400, 0, 768},
-    [FX_NAM] = {0, 568, 731, 0},                /* input +8 dB, output 0 dB */
+    [FX_NAM] = {0, 568, 731, 0, 1},             /* input +8 dB, output 0 dB, at 48 kHz */
     [FX_PITCH] = {0, 36, 100, 1023, 1},         /* +12 semitones, all wet, tracking on */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N};
@@ -39,7 +40,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_OD] = {1, 1023, 1023, 1023},
     [FX_DLY] = {1, 1023, 1023, 1023, 1023},
     [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
-    [FX_NAM] = {1, 1023, 1023, 0},              /* (loaded: read only, fx_poll sets it) */
+    [FX_NAM] = {1, 1023, 1023, 0, 1},           /* (loaded: read only, fx_poll sets it) */
     [FX_PITCH] = {1, 48, 200, 1023, 1},
 };
 
@@ -52,6 +53,19 @@ static uint8_t order[FX_SLOTS] = {FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV}, start
 static float nam_mix, ps_mix;
 static float mono[FRAMES_MAX];
 static float buf_l[FRAMES_MAX], buf_r[FRAMES_MAX];
+volatile uint32_t fx_block_ticks[FX_BLOCKS];
+
+/* each block's memory, for the editor's meter */
+uint32_t fx_bytes(uint32_t block)
+{
+    switch (block) {
+    case FX_DLY: return sizeof dly_mem;
+    case FX_RV: return rv_bytes;
+    case FX_NAM: return nam_bytes + rs_bytes;
+    case FX_PITCH: return pitch_bytes;
+    default: return 0;
+    }
+}
 
 void fx_init(void)
 {
@@ -165,14 +179,30 @@ static void mono_out(uint32_t frames, float *mix, float target)
     *mix = target;
 }
 
+struct nam_gains { float in, out; };
+static void nam48(float *y, uint32_t n, void *arg)
+{
+    const struct nam_gains *g = arg;
+    nam_process(y, n, g->in, g->out);
+}
+
 static void nam(uint32_t frames)
 {
     const float k = 1.0f / 1023.0f, on = fx_p[FX_NAM][P_ON] && nam_loaded() ? 1.0f : 0.0f;
-    if (on == 0.0f && nam_mix == 0.0f)
+    struct nam_gains g;
+    if (on == 0.0f && nam_mix == 0.0f) {
+        rs_reset();                             /* (the next start resamples from silence) */
         return;
+    }
+    g.in = db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k);
+    g.out = db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k);
     mono_in(frames);
-    nam_process(mono, frames, db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k),
-                db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k));
+    if (fx_p[FX_NAM][NAM_RATE48])               /* a 48 kHz capture: run it at 48 kHz */
+        rs_process(mono, frames, nam48, &g);
+    else {
+        rs_reset();
+        nam_process(mono, frames, g.in, g.out);
+    }
     mono_out(frames, &nam_mix, on);
 }
 
@@ -242,6 +272,7 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
     ord_t = same ? 1.0f : 0.0f;
 
     for (s = 0; s < FX_SLOTS; s++) {
+        uint32_t t0 = fx_ticks();
         switch (order[s]) {
         case FX_OD: overdrive(frames); break;
         case FX_DLY: delay(frames); break;
@@ -249,6 +280,7 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
         case FX_NAM: nam(frames); break;
         case FX_PITCH: pitch(frames); break;
         }
+        fx_block_ticks[order[s]] += fx_ticks() - t0;
     }
     started = 1;
 

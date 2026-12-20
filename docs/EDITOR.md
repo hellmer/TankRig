@@ -14,8 +14,13 @@ modelo NAM se pierde.
 Botón **Cargar modelo .nam…** en el bloque NAM. Vale un `.nam` de A2 (como los de TONE3000: lleva dentro A2 Lite y A2
 Full, y se usa el Lite, de 3 canales) o un WaveNet suelto con la forma A2 Lite. La página comprueba la forma (23 capas,
 núcleos y dilataciones de A2, 1871 pesos) antes de enviarlo, y ajusta la salida para dejar el modelo a unos −18 dBFS
-según su `loudness`, como el normalizado del plugin de NAM. El pedal funciona a 44,1 kHz; las capturas suelen ser de
-48 kHz, así que suenan algo más brillantes que en el plugin.
+según su `loudness`, como el normalizado del plugin de NAM.
+
+El pedal funciona a 44,1 kHz y las capturas suelen ser de 48 kHz. Corrida tal cual, una captura de 48 kHz suena con
+toda su ecualización un 8 % más grave (casi semitono y medio). Con **Correr a 48 kHz** (se activa solo si el `.nam`
+dice 48 kHz) el bloque remuestrea a 48 kHz, corre el modelo ahí y vuelve a 44,1 kHz (`fx_resample.c`: sinc con
+ventana, plano hasta 15 kHz, −0,3 dB a 15 kHz, residuo por debajo de −50 dB, 0,4 ms de retardo). Cuesta un 10 % más
+de CPU en el bloque NAM.
 
 El motor (`examples/tankg_fx/fx_nam.c`) es código nuevo en C que sigue la forma y el orden de pesos de `a2_fast` de
 NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementación de referencia: error máximo 3·10⁻⁷.
@@ -63,7 +68,12 @@ página muestre el que vale).
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
-| 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura) |
+| 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura); 4 correr a 48 kHz (0/1) |
 | 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla; 4 tracking de graves (0/1) |
+
+Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
+0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de
+audio que llegaron tarde desde el arranque; 5 a 9 la CPU de cada bloque (overdrive, delay, reverb, NAM, pitch), en
+milésimas; 10 a 14 la memoria de cada bloque, en KiB.
 
 Poner un bloque en una posición lo intercambia con el que estaba en ella: la cadena siempre tiene los cinco.

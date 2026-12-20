@@ -36,6 +36,7 @@ static float lin[FR * CH], zb[FR * CH], cond[FR];
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
 int nam_loaded(void) { return loaded; }
+const uint32_t nam_bytes = sizeof hist + sizeof wbuf + sizeof nam_stage + sizeof head_hist + sizeof lin + sizeof zb + sizeof cond;
 
 /* the stream order (NeuralAmpModelerCore's loader) into ours, per layer: conv [k][in][out], l1x1 [in][out],
  * head [k][in]. Plain 32-bit moves: no float in the main loop. */

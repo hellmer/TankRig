@@ -15,6 +15,7 @@ extern uint32_t nam_stage[NAM_WEIGHTS];     /* the main loop fills it, as IEEE-7
 /* checks the staged weights (finite, sane) and swaps them in at the next audio block: 1 done, 0 refused */
 int nam_publish(void);
 int nam_loaded(void);
+extern const uint32_t nam_bytes;
 
 /* in place, mono, frames <= 128; in_gain / out_gain linear */
 void nam_process(float *x, uint32_t frames, float in_gain, float out_gain);

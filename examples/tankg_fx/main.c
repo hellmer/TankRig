@@ -29,6 +29,16 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
 
 static uint8_t ed_dirty[FX_BLOCKS];         /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
+/* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
+ *   0 CPU average and 1 peak (per mille of the audio block), 2 RAM used and 3 RAM in all (KiB), 4 late blocks,
+ *   5..9 each block's CPU (per mille, blocks 1..5), 10..14 each block's memory (KiB) */
+#define FX_STATS 6u
+#define STATS_N 15u
+static uint16_t stats[STATS_N];
+static uint16_t stats_dirty;
+static uint8_t ed_live;
+static volatile uint32_t audio_ticks, audio_peak;
+uint32_t fx_ticks(void) { return fm1_ticks(); }
 static uint8_t nam_result;                  /* 0 none, 1 loaded, 2 refused: sent once */
 static uint32_t nam_words, nam_chunk, nam_word, nam_sum, nam_receiving;
 
@@ -66,6 +76,7 @@ static void ed_dump(void)
 {
     uint32_t b;
     ed_hello = 1;
+    ed_live = 1;
     for (b = 0; b < FX_BLOCKS; b++)
         ed_dirty[b] = (uint8_t)((1u << fx_nparams[b]) - 1u);
     ed_dump_end = 1;
@@ -106,7 +117,50 @@ static void ed_send(void)                   /* a few messages a call, while the 
     if (ed_dump_end) {
         ed_cc(CC_DUMP, 2);
         ed_dump_end = 0;
+        return;
     }
+    for (p = 0; p < STATS_N; p++)
+        if (stats_dirty & (1u << p)) {
+            uint32_t v = stats[p];
+            stats_dirty &= (uint16_t)~(1u << p);
+            ed_cc(CC_BLOCK, FX_STATS);
+            ed_cc(CC_PARAM, p);
+            ed_cc(CC_DATA_MSB, v >> 7);
+            ed_cc(CC_DATA_LSB, v & 0x7Fu);
+            return;
+        }
+}
+
+extern uint32_t _bss_end[];
+static void stats_update(uint32_t now_ms)
+{
+    static uint32_t last_ms, last_t;
+    uint32_t t = fm1_ticks(), span, b, f, sum, peak, blk[FX_BLOCKS];
+    if (now_ms - last_ms < 500u)
+        return;
+    last_ms = now_ms;
+    span = t - last_t;
+    last_t = t;
+    f = irq_save();
+    sum = audio_ticks; peak = audio_peak;
+    audio_ticks = audio_peak = 0;
+    for (b = 0; b < FX_BLOCKS; b++) {
+        blk[b] = fx_block_ticks[b];
+        fx_block_ticks[b] = 0;
+    }
+    irq_restore(f);
+    if (!span) return;
+    stats[0] = (uint16_t)((uint64_t)sum * 1000u / span);
+    stats[1] = (uint16_t)((uint64_t)peak * 1000u / BLOCK_TICKS);
+    stats[2] = (uint16_t)(((uint32_t)(uintptr_t)_bss_end - 0x01C08000u + 1023u) / 1024u);
+    stats[3] = 0x6C000u / 1024u;
+    stats[4] = (uint16_t)(load.late > 16383u ? 16383u : load.late);
+    for (b = 1; b < FX_BLOCKS; b++) {
+        stats[4u + b] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
+        stats[9u + b] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
+    }
+    if (ed_live)
+        stats_dirty = (uint16_t)((1u << STATS_N) - 1u);
 }
 
 static void ed_receive(void)
@@ -160,7 +214,11 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
 {
     uint32_t i;
     int32_t pi = peak_in, po = peak_out;
+    uint32_t t0 = fm1_ticks(), dt;
     fx_process(in, out, frames);
+    dt = fm1_ticks() - t0;
+    audio_ticks += dt;
+    if (dt > audio_peak) audio_peak = dt;
     for (i = 0; i < frames; i++) {
         if (mag(in[2 * i]) > pi) pi = mag(in[2 * i]);
         if (mag(out[2 * i]) > po) po = mag(out[2 * i]);
@@ -195,6 +253,7 @@ static void app_poll(uint32_t now_ms)
         }
     }
     fx_poll(now_ms);
+    stats_update(now_ms);
     ed_receive();
     ed_send();
 }
@@ -221,6 +280,8 @@ static void app_status(void)
     gx_putd("nam=", fx_p[FX_NAM][P_ON] + 2u * nam_loaded());
     gx_putd("ps=", fx_p[FX_PITCH][P_ON]);
     gx_putd("period=", pitch_period);
+    gx_putd("fx_avg_pm=", stats[0]);
+    gx_putd("fx_peak_pm=", stats[1]);
     gx_putd("mute=", fx_p[FX_GLOBAL][G_MUTE]);
     gx_putd("vol=", fx_p[FX_GLOBAL][G_VOLUME]);
     gx_putd("peak_in=", (uint32_t)peak_in);

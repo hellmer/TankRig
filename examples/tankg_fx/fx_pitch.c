@@ -27,6 +27,7 @@ static volatile uint32_t dec_w;
 static float dec_acc;
 static uint32_t dec_n;
 volatile uint16_t pitch_period;
+const uint32_t pitch_bytes = sizeof line + sizeof dec;
 
 static float next_j(int tracking)                /* the window: twice a whole number of periods when tracking */
 {

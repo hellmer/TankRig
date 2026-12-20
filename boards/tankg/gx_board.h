@@ -49,6 +49,25 @@ static struct {
     uint16_t adc_wait;
 } gx_in;
 
+/* PC0: the output mute / amplifier enable (verified 2026-12-20: silent while low). Like the stock firmware, it goes
+ * high a while after the audio starts (stock: 1 s; here 0.5 s, counted in gx_scan_tick). gx_mute_out() drops it. */
+#define TG_UNMUTE_TICKS 5000u
+static volatile uint32_t tg_unmute_ticks;
+static void gx_mute_out(int mute)
+{
+    if (mute) { tg_unmute_ticks = 0; FM1_PR(FM1_PC, FM1_OUT) &= ~1u; }
+    else FM1_PR(FM1_PC, FM1_OUT) |= 1u;
+}
+
+static void tg__out(uint32_t port, uint32_t mask, uint32_t high)
+{
+    FM1_PR(port, FM1_PU) &= ~mask;
+    FM1_PR(port, FM1_PD) &= ~mask;
+    if (high) FM1_PR(port, FM1_OUT) |= mask; else FM1_PR(port, FM1_OUT) &= ~mask;
+    FM1_PR(port, FM1_DIE) |= mask;
+    FM1_PR(port, FM1_DIR) &= ~mask;
+}
+
 static void gx_led(int red, int green) { (void)red; (void)green; }
 
 #define GX_KNOB_HOLD 4u
@@ -79,7 +98,7 @@ static void gx_board_init(void)
     FM1_PR(FM1_PC, FM1_PU) &= ~TG_PC_ANALOG;
     FM1_PR(FM1_PC, FM1_PD) &= ~TG_PC_ANALOG;
     FM1_PR(FM1_PC, FM1_DIR) |= TG_PC_ANALOG;
-    /* outputs, low: the multiplexer select lines, and PC0 / PC10 as the stock firmware sets them */
+    /* outputs, low: the multiplexer select lines, PC0 (output mute until the audio runs) and PC10 as stock */
     FM1_PR(FM1_PC, FM1_PU) &= ~(TG_PC_MUX_SEL | TG_PC_LOW);
     FM1_PR(FM1_PC, FM1_PD) &= ~(TG_PC_MUX_SEL | TG_PC_LOW);
     FM1_PR(FM1_PC, FM1_OUT) &= ~(TG_PC_MUX_SEL | TG_PC_LOW);
@@ -94,6 +113,22 @@ static void gx_board_init(void)
     FM1_PR(FM1_PH, FM1_PU) |= TG_PH_SWITCHES;
     FM1_PR(FM1_PH, FM1_DIE) |= TG_PH_SWITCHES;
     FM1_PR(FM1_PH, FM1_DIR) |= TG_PH_SWITCHES;
+    /* as the stock firmware before its audio (0x200f9a2, 0x2010cfa, 0x2010d28); their function is still unknown:
+     * PA0..PA3 outputs high, PA0 low, 29 clocks on PA2, PA0 high, PA1 low; PC1 and PC5 high */
+    tg__out(FM1_PA, 0xFu, 1);
+    FM1_PR(FM1_PA, FM1_OUT) &= ~1u;
+    {
+        uint32_t i;
+        for (i = 0; i < 29u; i++) {
+            FM1_PR(FM1_PA, FM1_OUT) &= ~4u;
+            fm1_delay_us(2);
+            FM1_PR(FM1_PA, FM1_OUT) |= 4u;
+            fm1_delay_us(2);
+        }
+    }
+    FM1_PR(FM1_PA, FM1_OUT) |= 1u;
+    FM1_PR(FM1_PA, FM1_OUT) &= ~2u;
+    tg__out(FM1_PC, (1u << 1) | (1u << 5), 1);
     fm1_delay_ms(1);
     gx_in.switches = 0;
     gx_in.jacks = 0;
@@ -118,6 +153,8 @@ static void gx__debounce(volatile uint8_t *state, uint32_t bit, uint32_t level, 
 static void gx_scan_tick(void)
 {
     uint32_t a = FM1_PR(FM1_PA, FM1_IN), h = FM1_PR(FM1_PH, FM1_IN);
+    if (tg_unmute_ticks && !--tg_unmute_ticks)
+        gx_mute_out(0);
     gx__debounce(&gx_in.switches, GX_SW_A, (a >> 10) & 1u, 0);
     gx__debounce(&gx_in.switches, GX_SW_B, (h >> 9) & 1u, 1);
     gx__debounce(&gx_in.switches, GX_SW_C, (h >> 7) & 1u, 2);
@@ -197,4 +234,5 @@ static void gx_audio_init(int32_t *tx, int32_t *rx, uint32_t half_words, void (*
     GX_ALNK_CON2 = 0x0Fu;
     fm1_irq_attach(FM1_IRQ_ALNK0, isr, prio);
     GX_ALNK_CON0 |= 0x800u;
+    tg_unmute_ticks = TG_UNMUTE_TICKS;
 }

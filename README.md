@@ -20,7 +20,7 @@ M-VAVE Galaxia, que usa el mismo chip. Este repositorio empezó como una copia s
 | 0. Backup y acceso al bootloader desde Linux | Hecho (2026-12-20) |
 | 1a. Sonda de pines (`examples/tankg_probe`) | Hecho: 15 knobs y 4 footswitches mapeados |
 | 1b. Placa `boards/tankg` | Hecha (audio sacado del firmware de fábrica, sin oír aún) |
-| 1c. Passthrough de audio (`examples/tankg_passthrough`) | Lista para probar |
+| 1c. Passthrough de audio (`examples/tankg_passthrough`) | Hecha: suena (20 dic 2026) |
 
 Notas del Tank-G (chip, flash, procedimiento): [docs/TANKG.md](docs/TANKG.md).
 

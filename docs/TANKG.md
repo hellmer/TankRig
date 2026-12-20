@@ -69,7 +69,10 @@ Los canales 0, 12 y 13 del ADC flotan: no son controles.
 El enlace de audio del firmware de fábrica 099 (`0x02010F40..0x0201104A`) sigue paso a paso la secuencia del Galaxia:
 ALNK0 en el grupo del puerto A, `PA4` MCLK, `PA5` SCLK, `PA6` LRCK, `PA7` salida al conversor y `PA8` entrada
 desde él, a 24 bits y 44 118 Hz (MCLK 11,2896 MHz). No hay reset del conversor (el `PA9` del Galaxia). Justo antes
-pone `PC0` y `PC10` a 0 (¿mute o habilitación del amplificador?). `boards/tankg` reproduce todo eso.
+pone `PC0` y `PC10` a 0, y un segundo después su bucle principal pone `PC0` a 1. **`PC0` es el mute de la salida**
+(comprobado el 20 dic 2026: con `PC0` a 0 no suena nada). Antes del audio también deja `PA0..PA3` como salidas (con 29
+pulsos en `PA2`) y `PC1`, `PC5` a 1; su función aún no se conoce. `boards/tankg` reproduce todo eso y quita el mute
+0,5 s después de arrancar el audio (`gx_mute_out()` lo vuelve a poner).
 
 Numeración de pines del firmware de fábrica (útil para seguir leyéndolo): `PA0..15` = 0..15, `PB` = 16..31,
 `PC` = 32..47; `gpio_direction_output(pin, valor)` está en `0x02007FF0`.
@@ -143,4 +146,7 @@ picocom /dev/ttyACM0
 
 La línea de estado muestra `peak_in` y `peak_out` (0..8388607): si al tocar sube `peak_in` pero no suena nada, el
 problema está en la salida; si `peak_in` no se mueve, en la entrada.
+
+**Suena** (20 dic 2026). La consola acepta además `o c0 1` (pin como salida, a 1 o 0), `i c0` (pin como entrada) y
+`s` (estado de los puertos A, B, C y H), para probar pines sin volver a instalar.
 

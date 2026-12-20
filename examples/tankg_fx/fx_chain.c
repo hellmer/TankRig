@@ -51,6 +51,9 @@ static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
 static uint8_t order[FX_SLOTS] = {FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV}, started;
 static float nam_mix, ps_mix;
+static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
+static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
+static uint32_t dly_quiet;
 static float mono[FRAMES_MAX];
 static float buf_l[FRAMES_MAX], buf_r[FRAMES_MAX];
 volatile uint32_t fx_block_ticks[FX_BLOCKS];
@@ -113,7 +116,7 @@ static void overdrive(uint32_t frames)
         float g, t, lv, m;
         s_gain += d_gain; s_tone += d_tone; s_level += d_level; od_mix += d_on;
         g = s_gain; t = s_tone; lv = s_level; m = od_mix;
-        for (c = 0; c < 2u; c++) {
+        for (c = 0; c <= stereo; c++) {          /* (mono: the left only, copied below) */
             float *b = c ? buf_r : buf_l, x = b[n], h;
             od_hp[c] += hp_c * (x - od_hp[c]);
             h = od_clip((x - od_hp[c]) * g);
@@ -125,6 +128,9 @@ static void overdrive(uint32_t frames)
         }
     }
     s_gain = gain_t; s_tone = tone_t; s_level = level_t; od_mix = on_t;
+    if (!stereo)
+        for (n = 0; n < frames; n++)
+            buf_r[n] = buf_l[n];
 }
 
 static void delay(uint32_t frames)
@@ -139,6 +145,23 @@ static void delay(uint32_t frames)
     in_t = fx_p[FX_DLY][P_ON] ? 1.0f : 0.0f;
     tone_t = mfx_lp_coef(mfx_expo((float)fx_p[FX_DLY][DLY_TONE] * k, 800.0f, 12000.0f));
     if (!started) { s_fb = fb_t; s_wet = wet_t; s_dtone = tone_t; dly_time = time_t; }
+    if (in_t == 0.0f && dly_in == 0.0f) {       /* off: once the repeats have died away for a whole line, rest */
+        if (dly_idle)
+            return;
+        if (dly_lp < 1e-6f && dly_lp > -1e-6f) {
+            dly_quiet += frames;
+            if (dly_quiet >= DLY_LEN) {         /* the line holds nothing audible: clear it and stop */
+                for (n = 0; n < DLY_LEN; n++) dly_mem[n] = 0;
+                dly_lp = 0.0f;
+                dly_idle = 1;
+                return;
+            }
+        } else
+            dly_quiet = 0;
+    } else {
+        dly_idle = 0;
+        dly_quiet = 0;
+    }
     d_fb = (fb_t - s_fb) * inv;
     d_wet = (wet_t - s_wet) * inv;
     d_in = (in_t - dly_in) * inv;
@@ -149,7 +172,7 @@ static void delay(uint32_t frames)
         dly_time += 0.0004f * (time_t - dly_time);
         w = mfx_line_read(&dly, dly_time);
         dly_lp += s_dtone * (w - dly_lp);
-        mfx_line_write(&dly, dly_in * 0.5f * (buf_l[n] + buf_r[n]) + s_fb * dly_lp);
+        mfx_line_write(&dly, dly_in * (stereo ? 0.5f * (buf_l[n] + buf_r[n]) : buf_l[n]) + s_fb * dly_lp);
         buf_l[n] += s_wet * dly_lp;
         buf_r[n] += s_wet * dly_lp;
     }
@@ -162,8 +185,12 @@ static inline float db(float v) { return mfx_exp2(v * 0.16609640f); }   /* 10^(v
 static void mono_in(uint32_t frames)
 {
     uint32_t n;
-    for (n = 0; n < frames; n++)
-        mono[n] = 0.5f * (buf_l[n] + buf_r[n]);
+    if (!stereo)
+        for (n = 0; n < frames; n++)
+            mono[n] = buf_l[n];
+    else
+        for (n = 0; n < frames; n++)
+            mono[n] = 0.5f * (buf_l[n] + buf_r[n]);
 }
 
 static void mono_out(uint32_t frames, float *mix, float target)
@@ -171,11 +198,18 @@ static void mono_out(uint32_t frames, float *mix, float target)
     const float d = (target - *mix) / (float)frames;
     uint32_t n;
     float m = *mix;
-    for (n = 0; n < frames; n++) {
-        m += d;
-        buf_l[n] += m * (mono[n] - buf_l[n]);
-        buf_r[n] += m * (mono[n] - buf_r[n]);
-    }
+    if (!stereo)
+        for (n = 0; n < frames; n++) {
+            m += d;
+            buf_l[n] += m * (mono[n] - buf_l[n]);
+            buf_r[n] = buf_l[n];
+        }
+    else
+        for (n = 0; n < frames; n++) {
+            m += d;
+            buf_l[n] += m * (mono[n] - buf_l[n]);
+            buf_r[n] += m * (mono[n] - buf_r[n]);
+        }
     *mix = target;
 }
 
@@ -210,11 +244,13 @@ static void pitch(uint32_t frames)
 {
     const float on = fx_p[FX_PITCH][P_ON] ? 1.0f : 0.0f;
     float semis = (float)fx_p[FX_PITCH][PS_SEMI] - 24.0f + ((float)fx_p[FX_PITCH][PS_CENTS] - 100.0f) * 0.01f;
-    mono_in(frames);                            /* (always: the line and the detector keep up) */
+    mono_in(frames);
+    if (on == 0.0f && ps_mix == 0.0f) {         /* off: only the line and the detector keep up */
+        pitch_feed(mono, frames);
+        return;
+    }
     pitch_process(mono, frames, mfx_exp2(semis * (1.0f / 12.0f)), (float)fx_p[FX_PITCH][PS_MIX] * (1.0f / 1023.0f),
                   fx_p[FX_PITCH][PS_TRACK] != 0);
-    if (on == 0.0f && ps_mix == 0.0f)
-        return;
     mono_out(frames, &ps_mix, on);
 }
 
@@ -238,7 +274,20 @@ static void reverb(uint32_t frames)
     rv_ctl.size = (uint8_t)((size * 9u) >> 10);  /* 0..1023 -> 0..8 */
     rv_ctl.level = 512;                          /* unity */
     rv_ctl.bypass = !fx_p[FX_RV][P_ON];
+    if (rv_ctl.bypass && rv_bypassed()) {       /* off and faded out: skip it, and start clean when it comes back */
+        rv_off = 1;
+        return;
+    }
+    if (rv_off) {
+        rv_clear();
+        rv_off = 0;
+    }
+    if (!stereo) {
+        uint32_t n;
+        for (n = 0; n < frames; n++) buf_r[n] = buf_l[n];
+    }
     rv_process_f(buf_l, buf_r, frames);
+    stereo = 1;
 }
 
 void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
@@ -251,6 +300,7 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
         frames = FRAMES_MAX;
     for (n = 0; n < frames; n++)
         buf_l[n] = buf_r[n] = (float)in[2 * n] * to_f;
+    stereo = 0;
 
     /* the chain order: a change fades the output out over one block, then swaps and fades back in */
     seen = 0;

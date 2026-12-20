@@ -18,5 +18,7 @@ extern struct rv_controls rv_ctl;
 extern const uint32_t rv_bytes;                            /* the reverb's buffers, for the status line */
 
 void rv_init(void);
+int rv_bypassed(void);                       /* tankg-fw: fully bypassed, safe to skip */
+void rv_clear(void);                        /* tankg-fw: silence its lines */
 /* in place, float, full scale +-1 (tankg-fw: the chain's buffers) */
 void rv_process_f(float *l, float *r, uint32_t frames);

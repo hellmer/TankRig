@@ -31,6 +31,19 @@ static float s_mix, s_level, s_bypass;
 
 struct rv_controls rv_ctl = {512, 512, 0, 400, 512, 6, 0, 0};
 
+/* tankg-fw: fully bypassed (the crossfade done): the chain then skips it */
+int rv_bypassed(void) { return s_bypass >= 1.0f; }
+
+/* tankg-fw: silence every line, for a clean start after being skipped */
+void rv_clear(void)
+{
+    uint32_t i;
+    for (i = 0; i < LINE_TOTAL; i++) line_mem[i] = 0.0f;
+    for (i = 0; i < sizeof ap_mem / sizeof ap_mem[0]; i++) ap_mem[i] = 0.0f;
+    for (i = 0; i < PREDELAY_MAX; i++) pre_buf[i] = 0.0f;
+    for (i = 0; i < LINES; i++) line_lp[i] = 0.0f;
+}
+
 void rv_init(void)
 {
     uint32_t i, at = 0;

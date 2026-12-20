@@ -11,7 +11,7 @@
  * after the pitch changes). */
 #include "fx_pitch.h"
 
-#define PLEN 4096u                              /* 93 ms of line */
+#define PLEN 3000u                              /* 68 ms: the farthest read, DMIN + J_MAX + 1, fits */
 #define DMIN 64.0f                              /* the nearest a head reads: room for the block's writes */
 #define J_FIXED 1323.0f                         /* 30 ms */
 #define J_TRACK 1985.0f                         /* 45 ms */
@@ -59,10 +59,29 @@ static inline float tap(float delay)
 {
     uint32_t i = (uint32_t)delay;
     float f = delay - (float)i, a, b;
-    uint32_t p0 = (wpos - i) & (PLEN - 1u), p1 = (p0 - 1u) & (PLEN - 1u);
+    uint32_t p0 = wpos >= i ? wpos - i : wpos + PLEN - i, p1 = p0 ? p0 - 1u : PLEN - 1u;
     a = line[p0];
     b = line[p1];
     return a + f * (b - a);
+}
+
+/* off: only keep the line and the detector's input current, so switching on starts from the present */
+void pitch_feed(const float *x, uint32_t frames)
+{
+    uint32_t n;
+    for (n = 0; n < frames; n++) {
+        line[wpos] = x[n];
+        dec_acc += x[n];
+        if (++dec_n == DEC) {
+            float v = dec_acc * (32767.0f / (float)DEC);
+            v = v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v;
+            dec[dec_w & (DLEN - 1u)] = (int16_t)v;
+            dec_w++;
+            dec_acc = 0.0f;
+            dec_n = 0;
+        }
+        if (++wpos == PLEN) wpos = 0;
+    }
 }
 
 void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracking)
@@ -96,7 +115,7 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracki
         }
         y = gs > 0.05f ? y / gs : y * 20.0f;
         x[n] = in + mix * (y - in);
-        wpos = (wpos + 1u) & (PLEN - 1u);
+        if (++wpos == PLEN) wpos = 0;
     }
 }
 

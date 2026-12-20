@@ -7,185 +7,201 @@
  *   each layer   z = conv_K,dilation(l history) + bias + mixin * x
  *                a = LeakyReLU(z, 0.01);  head += a;  l += layer1x1 a + bias   (the last layer skips the 1x1)
  *   output       y = (conv_16(head history) + bias) * head_scale
- * Each layer keeps its input history in a ring (lookback + one block), processed a block at a time, tap by tap,
- * so a tap's nine weights stay in registers over the whole block. */
+ *
+ * Cost, for the Tank-G's pi32v2 (floats live in the 16 general registers, no fused multiply-add): each frame keeps
+ * its three sums in registers through all of a layer's taps; the frames go in runs where no tap's read wraps the
+ * ring, so a tap's read is a pointer and an offset. No partial sums go back to memory and nothing spills in the
+ * tap loop (checked in the compiler's output: two frames at a time, sharing the weight loads, spilled and was
+ * slower). The work goes in sub-blocks of 32 frames, so each layer's history ring needs only lookback + 32
+ * columns. */
 #include "fx_nam.h"
 
 #define CH 3
 #define LAYERS 23
 #define HEAD_K 16
-#define FR 128u                                 /* frames per call, at most */
+#define SUB 32u                                 /* frames per pass */
 
 static const uint8_t kern[LAYERS] = {6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 15, 15, 6, 6, 6, 6, 6, 6, 6};
 static const uint16_t dil[LAYERS] = {1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239, 1, 13, 1, 3, 7, 17, 41,
                                      101, 239};
-/* ring sizes, (K - 1) * dilation + FR, in columns of 3 floats: 9275 columns, 111 KB */
-#define HIST_COLS 9275u
+/* ring sizes, (K - 1) * dilation + SUB, in columns of 3 floats: 7067 columns, 83 KB */
+#define HIST_COLS 7067u
 
-uint32_t nam_stage[NAM_WEIGHTS];
 static union { uint32_t u[2][NAM_WEIGHTS]; float f[2][NAM_WEIGHTS]; } wbuf;   /* two sets: one in use */
 static volatile uint8_t w_ready = 0xFF;         /* the set the main loop has ready (0xFF: none new) */
 static volatile uint8_t loaded;
-static int8_t w_use = -1;                       /* the set the audio uses (-1: no model) */
+static volatile int8_t w_use = -1;              /* the set the audio uses (-1: no model) */
+static uint8_t rx_set, rx_bad;
 
 static float hist[HIST_COLS * CH];
 static float *h_base[LAYERS];
 static uint16_t h_size[LAYERS], h_wp[LAYERS];
-static float head_hist[(HEAD_K - 1 + FR) * CH];
-static float lin[FR * CH], zb[FR * CH], cond[FR];
+static float head_hist[(HEAD_K - 1 + SUB) * CH];
+static float lin[SUB * CH], cond[SUB];
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
 int nam_loaded(void) { return loaded; }
-const uint32_t nam_bytes = sizeof hist + sizeof wbuf + sizeof nam_stage + sizeof head_hist + sizeof lin + sizeof zb + sizeof cond;
+const uint32_t nam_bytes = sizeof hist + sizeof wbuf + sizeof head_hist + sizeof lin + sizeof cond;
 
-/* the stream order (NeuralAmpModelerCore's loader) into ours, per layer: conv [k][in][out], l1x1 [in][out],
- * head [k][in]. Plain 32-bit moves: no float in the main loop. */
-int nam_publish(void)
+/* ---- receiving (main loop: integers only) ---- */
+
+/* where the .nam's weight i goes in our layout: per layer, conv [k][in][out] (the .nam: [out][in][k]),
+ * layer1x1 [in][out] (the .nam: [out][in]); the head [k][in] (the .nam: [in][k]); the rest in place */
+static uint32_t place(uint32_t i)
 {
-    uint32_t i, l, set = w_use == 0 ? 1u : 0u, at = 0;
-    uint32_t *d = wbuf.u[set];
-    const uint32_t *s = nam_stage;
-    for (i = 0; i < NAM_WEIGHTS; i++) {
-        uint32_t e = (s[i] >> 23) & 0xFFu;
-        if (e == 0xFFu || e > 127u + 20u)       /* NaN, infinity, or above 2^20: not a model */
-            return 0;
-    }
-    if (w_ready != 0xFF)
-        return 0;                               /* the previous one is not taken yet */
-    for (i = 0; i < CH; i++)
-        d[at + i] = s[at + i];                  /* rechannel */
-    at += CH;
+    uint32_t at = CH, l;
+    if (i < CH) return i;
     for (l = 0; l < LAYERS; l++) {
-        uint32_t K = kern[l], o, j, k;
-        for (o = 0; o < CH; o++)                /* conv: stream [out][in][k] -> [k][in][out] */
-            for (j = 0; j < CH; j++)
-                for (k = 0; k < K; k++)
-                    d[at + k * 9u + j * 3u + o] = s[at + o * CH * K + j * K + k];
-        at += K * 9u;
-        for (i = 0; i < 6u; i++)                /* conv bias, mixin */
-            d[at + i] = s[at + i];
-        at += 6u;
-        for (o = 0; o < CH; o++)                /* layer1x1: [out][in] -> [in][out] */
-            for (j = 0; j < CH; j++)
-                d[at + j * 3u + o] = s[at + o * CH + j];
-        at += 9u;
-        for (i = 0; i < CH; i++)
-            d[at + i] = s[at + i];
-        at += CH;
+        uint32_t K = kern[l], conv = K * 9u, n = conv + 18u;
+        if (i < at + n) {
+            uint32_t r = i - at;
+            if (r < conv) {                     /* r = (out * 3 + in) * K + k */
+                uint32_t k = r % K, oi = r / K, in = oi % 3u, out = oi / 3u;
+                return at + k * 9u + in * 3u + out;
+            }
+            r -= conv;
+            if (r >= 6u && r < 15u) {           /* layer1x1: r - 6 = out * 3 + in */
+                uint32_t q = r - 6u;
+                return at + conv + 6u + (q % 3u) * 3u + q / 3u;
+            }
+            return i;                           /* biases, mixin */
+        }
+        at += n;
     }
-    {
-        uint32_t j, k;                          /* head: [in][k] -> [k][in] */
-        for (j = 0; j < CH; j++)
-            for (k = 0; k < HEAD_K; k++)
-                d[at + k * 3u + j] = s[at + j * HEAD_K + k];
-        at += HEAD_K * CH;
+    if (i < at + HEAD_K * CH) {                 /* head: (in * 16 + k) */
+        uint32_t r = i - at;
+        return at + (r % HEAD_K) * 3u + r / HEAD_K;
     }
-    d[at] = s[at];                              /* head bias */
-    d[at + 1] = s[at + 1];                      /* head scale */
+    return i;                                   /* head bias, head scale */
+}
+
+void nam_rx_begin(void)
+{
+    rx_set = w_use == 0 ? 1u : 0u;
+    rx_bad = w_ready != 0xFF;                   /* the previous one is not taken yet */
+}
+
+void nam_rx_word(uint32_t index, uint32_t bits)
+{
+    uint32_t e = (bits >> 23) & 0xFFu;
+    if (index >= NAM_WEIGHTS || e == 0xFFu || e > 127u + 20u) {   /* NaN, infinity, above 2^20: not a model */
+        rx_bad = 1;
+        return;
+    }
+    wbuf.u[rx_set][place(index)] = bits;
+}
+
+int nam_rx_end(uint32_t count)
+{
+    if (rx_bad || count != NAM_WEIGHTS || w_ready != 0xFF)
+        return 0;
     __asm__ volatile("" ::: "memory");
-    w_ready = (uint8_t)set;
+    w_ready = rx_set;
     loaded = 1;
     return 1;
 }
+
+/* ---- the audio ---- */
 
 static void reset_history(void)
 {
     uint32_t l, at = 0, i;
     for (l = 0; l < LAYERS; l++) {
         h_base[l] = &hist[at * CH];
-        h_size[l] = (uint16_t)((kern[l] - 1u) * dil[l] + FR);
+        h_size[l] = (uint16_t)((kern[l] - 1u) * dil[l] + SUB);
         h_wp[l] = 0;
         at += h_size[l];
     }
     for (i = 0; i < HIST_COLS * CH; i++)
         hist[i] = 0.0f;
-    for (i = 0; i < (HEAD_K - 1 + FR) * CH; i++)
+    for (i = 0; i < (HEAD_K - 1 + SUB) * CH; i++)
         head_hist[i] = 0.0f;
     fade = 0.0f;
 }
 
-/* columns [start, start + n) of a ring of `size`, as at most two runs */
-#define RUNS(start, n, size, ...)                                           \
-    do {                                                                    \
-        uint32_t r0_ = (start), n1_ = (size) - r0_, f_ = 0, c_;             \
-        if (n1_ > (n)) n1_ = (n);                                           \
-        for (c_ = r0_; f_ < n1_; f_++, c_++) { __VA_ARGS__ }                      \
-        for (c_ = 0; f_ < (n); f_++, c_++) { __VA_ARGS__ }                        \
-    } while (0)
-
-static void layer(const float *w, uint32_t l, uint32_t nf, int last)
+/* after the convolution: LeakyReLU, into the head's sum, and the layer's 1x1 back into its input */
+static inline __attribute__((always_inline)) void post(uint32_t f, float a0, float a1, float a2, int first, int last,
+                                                       float *hh, const float *lw, const float *lb)
 {
-    const uint32_t K = kern[l], D = dil[l], size = h_size[l];
-    float *h = h_base[l];
-    const float *cb = w + K * 9u, *mw = cb + 3, *lw = mw + 3, *lb = lw + 9;
-    uint32_t wp = h_wp[l], k, f;
-
-    RUNS(wp, nf, size, {                        /* the block's input into the ring */
-        h[c_ * 3u] = lin[f_ * 3u];
-        h[c_ * 3u + 1u] = lin[f_ * 3u + 1u];
-        h[c_ * 3u + 2u] = lin[f_ * 3u + 2u];
-    });
-    wp += nf;
-    if (wp >= size) wp -= size;
-    h_wp[l] = (uint16_t)wp;
-
-    for (f = 0; f < nf; f++) {
-        zb[f * 3u] = cb[0] + mw[0] * cond[f];
-        zb[f * 3u + 1u] = cb[1] + mw[1] * cond[f];
-        zb[f * 3u + 2u] = cb[2] + mw[2] * cond[f];
+    a0 = a0 >= 0.0f ? a0 : 0.01f * a0;
+    a1 = a1 >= 0.0f ? a1 : 0.01f * a1;
+    a2 = a2 >= 0.0f ? a2 : 0.01f * a2;
+    if (first) {
+        hh[f * 3u] = a0; hh[f * 3u + 1u] = a1; hh[f * 3u + 2u] = a2;
+    } else {
+        hh[f * 3u] += a0; hh[f * 3u + 1u] += a1; hh[f * 3u + 2u] += a2;
     }
-    for (k = 0; k < K; k++) {
-        const float *wk = w + k * 9u;
-        const float w0 = wk[0], w1 = wk[1], w2 = wk[2], w3 = wk[3], w4 = wk[4], w5 = wk[5];
-        const float w6 = wk[6], w7 = wk[7], w8 = wk[8];
-        uint32_t back = (K - 1u - k) * D + nf, start = wp >= back ? wp - back : wp + size - back;
-        RUNS(start, nf, size, {
-            const float *s = &h[c_ * 3u];
-            float *z = &zb[f_ * 3u];
-            const float s0 = s[0], s1 = s[1], s2 = s[2];
-            z[0] += w0 * s0 + w3 * s1 + w6 * s2;
-            z[1] += w1 * s0 + w4 * s1 + w7 * s2;
-            z[2] += w2 * s0 + w5 * s1 + w8 * s2;
-        });
-    }
-    {
-        const float l00 = lw[0], l01 = lw[1], l02 = lw[2], l10 = lw[3], l11 = lw[4], l12 = lw[5];
-        const float l20 = lw[6], l21 = lw[7], l22 = lw[8], b0 = lb[0], b1 = lb[1], b2 = lb[2];
-        float *hh = &head_hist[(HEAD_K - 1u) * CH];
-        for (f = 0; f < nf; f++) {
-            float a0 = zb[f * 3u], a1 = zb[f * 3u + 1u], a2 = zb[f * 3u + 2u];
-            a0 = a0 >= 0.0f ? a0 : 0.01f * a0;
-            a1 = a1 >= 0.0f ? a1 : 0.01f * a1;
-            a2 = a2 >= 0.0f ? a2 : 0.01f * a2;
-            if (l == 0) {
-                hh[f * 3u] = a0; hh[f * 3u + 1u] = a1; hh[f * 3u + 2u] = a2;
-            } else {
-                hh[f * 3u] += a0; hh[f * 3u + 1u] += a1; hh[f * 3u + 2u] += a2;
-            }
-            if (!last) {
-                lin[f * 3u] += b0 + l00 * a0 + l10 * a1 + l20 * a2;
-                lin[f * 3u + 1u] += b1 + l01 * a0 + l11 * a1 + l21 * a2;
-                lin[f * 3u + 2u] += b2 + l02 * a0 + l12 * a1 + l22 * a2;
-            }
-        }
+    if (!last) {
+        float *li = &lin[f * 3u];
+        li[0] += lb[0] + lw[0] * a0 + lw[3] * a1 + lw[6] * a2;
+        li[1] += lb[1] + lw[1] * a0 + lw[4] * a1 + lw[7] * a2;
+        li[2] += lb[2] + lw[2] * a0 + lw[5] * a1 + lw[8] * a2;
     }
 }
 
-void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
+/* one layer over nf frames; K is a constant at each call */
+static inline __attribute__((always_inline)) void layer_k(const float *w, uint32_t l, uint32_t nf, int first, int last,
+                                                          const uint32_t K)
 {
-    const float *w;
-    uint32_t f, l, k, at;
-    float hb, hs;
-    if (w_ready != 0xFF) {                      /* a new model: take it, start from silence */
-        w_use = (int8_t)w_ready;
-        __asm__ volatile("" ::: "memory");
-        w_ready = 0xFF;
-        reset_history();
+    const uint32_t D = dil[l], size = h_size[l];
+    float *h = h_base[l];
+    const float *cb = w + K * 9u, *mw = cb + 3, *lw = mw + 3, *lb = lw + 9;
+    float *hh = &head_hist[(HEAD_K - 1u) * CH];
+    uint32_t wp = h_wp[l], k, f, start[15];
+
+    for (f = 0; f < nf; f++) {                  /* the block's input into the ring */
+        uint32_t c = wp + f >= size ? wp + f - size : wp + f;
+        h[c * 3u] = lin[f * 3u];
+        h[c * 3u + 1u] = lin[f * 3u + 1u];
+        h[c * 3u + 2u] = lin[f * 3u + 2u];
     }
-    if (w_use < 0 || frames > FR)
-        return;                                 /* no model: the signal passes */
-    w = wbuf.f[w_use];
-    for (f = 0; f < frames; f++) {
+    wp += nf;
+    if (wp >= size) wp -= size;
+    h_wp[l] = (uint16_t)wp;
+    for (k = 0; k < K; k++) {                   /* each tap's first column */
+        uint32_t back = (K - 1u - k) * D + nf;
+        start[k] = wp >= back ? wp - back : wp + size - back;
+    }
+
+    /* frames in runs where no tap's read wraps around the ring: inside a run each tap reads straight on */
+    f = 0;
+    while (f < nf) {
+        const float *p[15];
+        uint32_t end = nf, fr;
+        for (k = 0; k < K; k++) {
+            uint32_t c = start[k] + f;
+            if (c >= size) c -= size;
+            if (size - c < end - f) end = f + (size - c);   /* this tap wraps at frame f + (size - c) */
+            p[k] = &h[c * 3u];
+        }
+        for (fr = f; fr < end; fr++) {
+            const float x = cond[fr];
+            float a0 = cb[0] + mw[0] * x, a1 = cb[1] + mw[1] * x, a2 = cb[2] + mw[2] * x;
+            const float *wk = w;
+            const uint32_t o = (fr - f) * 3u;
+            for (k = 0; k < K; k++, wk += 9) {
+                const float *sp = p[k] + o;
+                const float s0 = sp[0], s1 = sp[1], s2 = sp[2];
+                a0 += wk[0] * s0; a1 += wk[1] * s0; a2 += wk[2] * s0;
+                a0 += wk[3] * s1; a1 += wk[4] * s1; a2 += wk[5] * s1;
+                a0 += wk[6] * s2; a1 += wk[7] * s2; a2 += wk[8] * s2;
+            }
+            post(fr, a0, a1, a2, first, last, hh, lw, lb);
+        }
+        f = end;
+    }
+}
+
+static void layer6_first(const float *w, uint32_t nf) { layer_k(w, 0, nf, 1, 0, 6u); }
+static void layer6(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 6u); }
+static void layer6_last(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 1, 6u); }
+static void layer15(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 15u); }
+
+static void pass(const float *w, float *x, uint32_t nf, float in_gain, float out)
+{
+    uint32_t f, l, k, at;
+    float hb;
+    for (f = 0; f < nf; f++) {
         float v = x[f] * in_gain;
         cond[f] = v;
         lin[f * 3u] = w[0] * v;
@@ -194,21 +210,39 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
     }
     at = CH;
     for (l = 0; l < LAYERS; l++) {
-        layer(w + at, l, frames, l == LAYERS - 1u);
+        if (l == 0) layer6_first(w + at, nf);
+        else if (l == LAYERS - 1u) layer6_last(w + at, l, nf);
+        else if (kern[l] == 15u) layer15(w + at, l, nf);
+        else layer6(w + at, l, nf);
         at += kern[l] * 9u + 18u;
     }
     hb = w[at + HEAD_K * CH];
-    hs = w[at + HEAD_K * CH + 1u] * out_gain;
-    for (f = 0; f < frames; f++) {
-        float y = hb;
-        const float *hw = w + at;
-        for (k = 0; k < HEAD_K; k++) {
-            const float *s = &head_hist[(f + k) * CH];
-            y += hw[k * 3u] * s[0] + hw[k * 3u + 1u] * s[1] + hw[k * 3u + 2u] * s[2];
+    out *= w[at + HEAD_K * CH + 1u];            /* the head scale */
+    for (f = 0; f < nf; f++) {
+        const float *hw = w + at, *s = &head_hist[f * CH];
+        float y0 = hb, y1 = 0.0f;               /* (two sums: shorter dependency chains) */
+        for (k = 0; k < HEAD_K; k += 2u, hw += 6, s += 6) {
+            y0 += hw[0] * s[0] + hw[1] * s[1] + hw[2] * s[2];
+            y1 += hw[3] * s[3] + hw[4] * s[4] + hw[5] * s[5];
         }
         if (fade < 1.0f) fade += 1.0f / 8192.0f;   /* 0.19 s */
-        x[f] = y * hs * fade;
+        x[f] = (y0 + y1) * out * fade;
     }
-    for (f = 0; f < (HEAD_K - 1u) * CH; f++)       /* keep the last 15 columns for the next block */
-        head_hist[f] = head_hist[frames * CH + f];
+    for (f = 0; f < (HEAD_K - 1u) * CH; f++)       /* keep the last 15 columns for the next pass */
+        head_hist[f] = head_hist[nf * CH + f];
+}
+
+void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
+{
+    uint32_t n;
+    if (w_ready != 0xFF) {                      /* a new model: take it, start from silence */
+        w_use = (int8_t)w_ready;
+        __asm__ volatile("" ::: "memory");
+        w_ready = 0xFF;
+        reset_history();
+    }
+    if (w_use < 0)
+        return;                                 /* no model: the signal passes */
+    for (n = 0; n < frames; n += SUB)
+        pass(wbuf.f[w_use], x + n, frames - n > SUB ? SUB : frames - n, in_gain, out_gain);
 }

@@ -49,6 +49,7 @@ static void nam_rx(uint32_t cc, uint32_t v)
     if (cc == CC_NAM_BEGIN) {
         nam_receiving = 1;
         nam_words = nam_chunk = nam_word = nam_sum = 0;
+        nam_rx_begin();
         return;
     }
     if (!nam_receiving)
@@ -57,16 +58,14 @@ static void nam_rx(uint32_t cc, uint32_t v)
         nam_sum += v;
         nam_word |= v << (7u * nam_chunk);
         if (++nam_chunk == 5u) {
-            if (nam_words < NAM_WEIGHTS)
-                nam_stage[nam_words] = nam_word;
-            nam_words++;
+            nam_rx_word(nam_words++, nam_word);
             nam_chunk = nam_word = 0;
         }
         return;
     }
     if (cc == CC_NAM_END) {
         nam_receiving = 0;
-        nam_result = nam_words == NAM_WEIGHTS && nam_chunk == 0 && (nam_sum & 0x7Fu) == v && nam_publish() ? 1 : 2;
+        nam_result = nam_chunk == 0 && (nam_sum & 0x7Fu) == v && nam_rx_end(nam_words) ? 1 : 2;
     }
 }
 

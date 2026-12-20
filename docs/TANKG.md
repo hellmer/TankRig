@@ -1,0 +1,87 @@
+# M-VAVE Tank-G v2: notas
+
+## Lo comprobado (2026-12-20, en una unidad con firmware de fábrica 099)
+
+| | |
+|---|---|
+| Chip | JieLi AC791N (WL82). Clave de chip `0x980F`, flash `0x856014` (Puya P25Q80H, 1 MiB): los mismos que el Galaxia y el FM-1 |
+| USB, firmware de fábrica | Puerto MIDI `TANK-Gv2 MIDI 1` |
+| Bootloader | El soft key del Galaxia (`F0 22 24 35 7D F7`, `tools/gx_softkey.py --port /dev/snd/midiCxD0`) reinicia el Tank-G en el bootloader de la ROM: USB `4c4a:8057`, que `lsusb` llama `WL80UBOOT1.00` |
+| Backup | `tools/gx_flash.py backup` funciona sin cambios y da el mismo fichero, byte a byte, que el backup del instalador de UltraRig |
+
+## Mapa de la flash de fábrica (`tools/jl_package.py check`)
+
+| Zona | Dirección | Tamaño | Nota |
+|---|---|---|---|
+| Cabecera de arranque | `0x00000` | `0x4000` | Nunca se escribe |
+| `app.bin` | `0x04120` | `0x75E7C` | Firmware de M-VAVE |
+| `cfg_tool.bin` | detrás de `app.bin` | `0x17F` | Se reutiliza en cada instalación (sale del backup) |
+| `VM` | `0x7B000` | `0x42000` | Datos del firmware de fábrica |
+| `BTIF` | `0xBD000` | `0x1000` | |
+| `OTP` | `0xBE000` | `0x1000` | **Datos únicos de la unidad: no escribir nunca** |
+| `USR` | `0xBF000` | `0x40000` | Datos del firmware de fábrica (presets, IRs...) |
+
+Es distinto del Galaxia, cuya zona de usuario empieza en `0x7C000` y no tiene `OTP`. Lo que esto implica:
+
+- `gx_flash.py install` escribe solo `0x4000..0x7BFFF`, así que no toca `OTP`. Pisa los primeros 4 KiB de `VM`,
+  que solo usa el firmware de fábrica.
+- `gx_flash.py restore` reescribe `0x4000..0xFEFFF` con tu propio backup, `OTP` incluida, con sus mismos bytes.
+- El runtime de GalaxiaSDK guarda ajustes en `0xF0000..0xF1FFF` y prepara actualizaciones MIDI en
+  `0xE0000..0xE4FFF`, dentro de `USR`. La sonda los desactiva (`GX_SETTINGS 0`, `GX_MIDI_UPDATE 0`) y no escribe
+  nada en la flash. Cuando el firmware propio necesite guardar presets habrá que elegir una zona propia, lejos
+  de `OTP`.
+
+## Preparación en Linux (una vez)
+
+```
+sudo pacman -S --needed python-yaml python-crcmod alsa-utils picocom
+cat <<'R' | sudo tee /etc/udev/rules.d/70-tankg.rules
+# Tank-G: firmware de fábrica y bootloader (JieLi 4c4a); firmware propio (1209)
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="4c4a", TAG+="uaccess"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="1209", TAG+="uaccess"
+R
+sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo modprobe sg
+```
+
+## Fase 1a: la sonda de pines
+
+`examples/tankg_probe` (placa `boards/tankg_probe`) no arranca el audio ni cambia la dirección de ningún pin:
+solo lee. A los pines que el bootloader deja como entradas les pone un pull-up débil y avisa cuando cambian.
+Además lee los 16 canales del ADC. Así se descubre qué pin va a cada footswitch y a qué canal va cada knob.
+
+### Instalar
+
+```
+JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_probe
+python3 tools/gx_softkey.py --port /dev/snd/midiC1D0           # el número de `amidi -l`
+python3 tools/gx_flash.py install build/tankg_probe/tankg_probe.bin ~/Descargas/backup_20261217_115324/flash_full_1MiB.bin
+```
+
+El pedal vuelve como `Tank-G Probe` (USB `1209:0007`), con MIDI, audio USB y un puerto serie.
+
+### Usar
+
+```
+picocom /dev/ttyACM0
+```
+
+- Pulsa cada footswitch, uno a uno y despacio: sale una línea `PIN PC05 1->0` al pisar y `0->1` al soltar.
+- Gira cada knob de un extremo al otro: salen líneas `ADC 06 512`.
+- Enchufa y desenchufa cada jack.
+- Comandos (con Enter): `g` registros de los puertos tal como los dejó el bootloader, `k` todos los canales
+  del ADC, `dig` / `ana` pines del ADC como digitales o analógicos, `q` línea de estado periódica. `h` ayuda.
+- Para salir de picocom: Ctrl+A y luego Ctrl+X.
+
+Copia toda la salida, con una nota de qué tocaste en cada momento, y sobre todo la de `g`.
+
+### Volver al firmware de fábrica
+
+```
+python3 tools/gx_softkey.py                    # con la sonda instalada se encuentra sola (o 'u' en la consola)
+python3 tools/gx_flash.py restore ~/Descargas/backup_20261217_115324/flash_full_1MiB.bin
+```
+
+Si algo sale mal: un firmware que no llega a arrancar dos veces seguidas entra solo en el bootloader, y
+`restore` funciona desde ahí. Último recurso: el dongle RP2040 de
+[FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter).

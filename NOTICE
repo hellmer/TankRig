@@ -1,3 +1,8 @@
+tankg-fw
+Firmware for the M-VAVE Tank-G v2, started from the Galaxia SDK (below) at commit 60820d5.
+Changes and additions (boards/tankg_probe, examples/tankg_probe, build.sh board selection, runtime
+GX_SETTINGS and gx_quiet, docs/TANKG.md) are MPL-2.0 too.
+
 Galaxia SDK (unofficial)
 Copyright (C) 2026 David Hilowitz
 Licensed under the Mozilla Public License 2.0 (LICENSE).

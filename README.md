@@ -1,108 +1,49 @@
-# Galaxia SDK (unofficial)
+# tankg-fw
 
-Write your own firmware for the **M-VAVE Galaxia** stereo reverb pedal, or the **M-VAVE Elemental Pro**
-stereo delay, which is the same hardware ([below](#the-elemental-pro)). This is a board port and runtime on top of [felucca-bsp](https://github.com/hugelton/felucca-bsp), plus the tools to back up,
-install and restore firmware over USB. No soldering, no programmer.
+Firmware propio para el **M-VAVE Tank-G v2** (JieLi AC791N), sobre
+[felucca-bsp](https://github.com/hugelton/felucca-bsp) y partiendo de
+[GalaxiaSDK](https://github.com/dhilowitz/GalaxiaSDK) (David Hilowitz), el SDK no oficial para el pedal
+M-VAVE Galaxia, que usa el mismo chip. Este repositorio empezó como una copia sin cambios de GalaxiaSDK
+`60820d5` (ver el historial de git), y su documentación original está en
+[docs/GALAXIA_SDK_README.md](docs/GALAXIA_SDK_README.md).
 
 > [!WARNING]
-> **Use at your own risk.** This is unofficial, experimental software, provided as is, with no
-> warranty of any kind (see sections 6 and 7 of the [licence](LICENSE)). Installing firmware that
-> M-VAVE did not write may void your pedal's warranty. It can leave your pedal not working, and while
-> every case met so far could be recovered over USB, that is not guaranteed. Firmware you build or
-> install can also produce loud or unexpected sound: keep the volume down and protect your ears and
-> speakers when trying something new. You alone are responsible for what you do with your pedal.
->
-> Not affiliated with or endorsed by M-VAVE or JieLi. Product and company names belong to their
-> owners. **Back up your pedal before anything else** ([docs/INSTALL.md](docs/INSTALL.md)).
+> Software no oficial y experimental, sin garantía (secciones 6 y 7 de la [licencia](LICENSE)). Instalar un
+> firmware que no es de M-VAVE puede dejar el pedal sin funcionar y anular la garantía. Sin relación con M-VAVE
+> ni JieLi. **Haz un backup antes de nada** y no lo subas nunca a este repositorio: es el firmware de M-VAVE
+> y contiene datos únicos de tu unidad (`.gitignore` ya excluye los `*.bin`).
 
-## What you get
+## Estado
 
-| | |
+| Fase | Estado |
 |---|---|
-| `boards/galaxia/` | The Galaxia's wiring: audio link to its converter, the six knobs, footswitches, input jack detects, LED. Every pin checked on a real pedal. |
-| `runtime/` | Everything a firmware needs besides the effect: boot, USB MIDI, USB audio both ways, a serial console, the watchdog, the fault report and a boot guard. An application defines five hooks. |
-| `examples/passthrough/` | The smallest firmware: input to output, a mute footswitch. |
-| `examples/reverb/` | A stereo reverb (8-line feedback delay network) with bypass, freeze, five knobs and room size on the selector. |
-| `examples/multifx/` | Nine effects, one per selector position: digital delay, tape echo, ping-pong delay, chorus, flanger, phaser, tremolo/auto-pan, plate reverb, lo-fi. One commented file per effect; the same knob layout for all (top-left the main control, top-right mix), tap tempo on the right footswitch. `tests/mfx_render.c` runs them on a computer. |
-| `examples/diag/` | Audio link check: a 1 kHz tone on the left output, the raw input words and buffer counters on the console. |
-| `loader/` | The update loader for updates over USB MIDI (felucca-bsp's, with the Galaxia's LED and names): `build/loader/ota.bin`. |
-| `tools/` | `gx_softkey.py` (into the bootloader), `gx_flash.py` (backup, install, restore, run), `jl_package.py` (the flash image), `gx_pkg.py` and `gx_update.py` (update packages, installed over USB MIDI; experimental), `gx_install_page.py` (an installer page with firmwares built in), `get_toolchain.sh`. |
-| `docs/` | [HARDWARE.md](docs/HARDWARE.md), [INSTALL.md](docs/INSTALL.md), and `installer/`, the [installer page](https://dhilowitz.github.io/GalaxiaSDK/): the examples, or M-VAVE's own firmware back, from Chrome or Edge (experimental). |
+| 0. Backup y acceso al bootloader desde Linux | Hecho (2026-12-20) |
+| 1a. Sonda de pines (`examples/tankg_probe`) | Lista para probar |
+| 1b. Placa `boards/tankg` con el mapa de pines verificado | Pendiente |
+| 1c. Passthrough de audio | Pendiente |
 
-## The hardware in short
+Notas del Tank-G (chip, flash, procedimiento): [docs/TANKG.md](docs/TANKG.md).
 
-JieLi WL82 / AC791N family (pi32v2 CPU with a single-precision FPU), 1 MiB of flash, about 512 KiB of
-RAM, an external stereo converter at 44.1 kHz. With the runtime and USB, an effect has **about 410 KiB
-of RAM** for its buffers (the reverb example uses 116 KiB of it) and runs every 128 frames.
-The reverb example takes 13 % of the audio block. Details in [docs/HARDWARE.md](docs/HARDWARE.md).
+## Compilar
 
-### The Elemental Pro
-
-M-VAVE's Elemental Pro delay is the same hardware as the Galaxia, with a different firmware and different labels.
-Everything here works on it unchanged: Galaxia SDK firmware, the tools, and the installer page. Each knob, the selector
-and the footswitches do what they do on a Galaxia, whatever the Elemental Pro's own labels say. See [docs/HARDWARE.md](docs/HARDWARE.md#the-elemental-pro).
-
-## Build
-
-Needs Python 3 and JieLi's toolchain (clang 4.0.1 for pi32v2), which `tools/get_toolchain.sh` downloads
-from JieLi's package server. The toolchain is Linux x86-64 only: on Linux x86-64 it runs as is; on macOS
-(or ARM Linux) `build.sh` runs itself in a `linux/amd64` container, so install Docker Desktop, OrbStack or
-Colima (with Rosetta on Apple silicon: `colima start --vm-type vz --vz-rosetta`). The builds are the same
-byte for byte either way.
+Linux x86-64 (en macOS, `build.sh` usa Docker como en GalaxiaSDK):
 
 ```
-git clone --recurse-submodules https://github.com/dhilowitz/GalaxiaSDK.git
-cd GalaxiaSDK
-tools/get_toolchain.sh                                   # -> ~/.jieli/toolchain
-JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh reverb     # -> build/reverb/reverb.bin
+git clone --recurse-submodules https://github.com/hellmer/tankg-fw.git
+cd tankg-fw
+tools/get_toolchain.sh                                        # -> ~/.jieli/toolchain
+JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_probe     # -> build/tankg_probe/tankg_probe.bin
 ```
 
-## Install
+Cada ejemplo puede tener un fichero `BOARD` con la placa (`boards/<nombre>/gx_board.h`); sin él, `galaxia`.
 
-See [docs/INSTALL.md](docs/INSTALL.md) (Linux or macOS; on macOS `gx_flash.py` needs `sudo` and
-libusb). In short, with the pedal on USB:
+## Cambios respecto a GalaxiaSDK
 
-```
-python3 tools/gx_softkey.py                         # into the bootloader
-python3 tools/gx_flash.py backup my-galaxia.bin     # FIRST: your pedal's own firmware, kept safe
-python3 tools/gx_softkey.py
-python3 tools/gx_flash.py install build/reverb/reverb.bin my-galaxia.bin
-```
+- `build.sh`: placa elegible por ejemplo (`examples/<x>/BOARD`) o con `BOARD=...`.
+- `runtime/gx_runtime.c`: `GX_SETTINGS 0` desactiva los ajustes guardados y prohíbe al runtime escribir en su
+  zona de flash; `gx_quiet` apaga la línea de estado periódica de la consola.
+- `boards/tankg_probe/`, `examples/tankg_probe/`: la sonda de pines del Tank-G.
 
-`gx_flash.py restore my-galaxia.bin` puts the stock firmware back. The SDK ships no M-VAVE or JieLi
-files: the boot loader and its settings stay on your pedal, and the one other file an image needs
-comes from your own backup.
+## Licencia
 
-## Writing a firmware
-
-One C file that includes `gx_runtime.c` and defines the hooks; any `fx_*.c` files beside it are
-compiled for speed:
-
-```c
-#define GX_USB_PRODUCT "My Effect"
-#include "gx_runtime.c"
-
-static void app_init(void) { }
-static void app_audio(const int32_t *in, int32_t *out, uint32_t frames) { /* 128 stereo frames */ }
-static void app_poll(uint32_t now_ms) { /* gx_in.knob[], gx_in.switches, gx_led(), gx_selector_position() */ }
-static int app_command(const char *line, uint32_t n) { return 0; }
-static void app_status(void) { }
-```
-
-`runtime/gx_runtime.c` documents the hooks and services. Keep floating-point code in the audio
-interrupt (`app_audio` and what it calls): the interrupt entry does not save FPU state.
-
-To keep a few settings across power-off (up to 26 bytes, such as a footswitch mode), call
-`gx_settings_load(&s, sizeof s)` in `app_init` (1 if it found them) and `gx_settings_save(&s, sizeof s)`
-whenever they may have changed: the runtime writes only changes, a second after the last one, in steps short
-enough not to cost any audio. They live in two flash sectors at 0xF0000, outside the app area, so updates over MIDI
-keep them.
-
-## Before you distribute a firmware
-
-The runtime uses USB VID 0x1209 / PID 0x0007, a [pid.codes](https://pid.codes) **test** ID: fine on
-your bench, not for release. Get your own PID (free for open-source projects) and set `GX_USB_PID`.
-
-## Licence and credits
-
-MPL-2.0 ([LICENSE](LICENSE)); see [NOTICE](NOTICE) for what this builds on and who to thank.
+MPL-2.0, como GalaxiaSDK y felucca-bsp. Créditos de terceros en [NOTICE](NOTICE).

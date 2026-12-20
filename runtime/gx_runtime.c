@@ -112,7 +112,13 @@
 #define GX_SET_LO 0x000F0000u
 #define GX_SET_HI 0x000F2000u
 /* the runtime writes the update staging and its saved settings only */
-#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, GX_SET_LO, GX_SET_HI))
+/* GX_SETTINGS 0: no saved settings, and the runtime never erases or writes their sectors (a board whose stock
+ * firmware keeps its own data there, such as the Tank-G probe) */
+#ifndef GX_SETTINGS
+#define GX_SETTINGS 1
+#endif
+#define FL_RANGE_OK(off, n) ((GX_MIDI_UPDATE && FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)) || \
+                             (GX_SETTINGS && FL_IN(off, n, GX_SET_LO, GX_SET_HI)))
 #include "fm1_flash.h"
 #include "libc.c"
 #include "usb.c"
@@ -275,6 +281,7 @@ static struct {
     uint32_t writing, steps, blocks, max_us;    /* a write in progress: its steps, the last audio block seen */
 } gx_set;
 
+static volatile int gx_quiet;                    /* 1: no status line every 0.5 s ('p' still prints one) */
 static void status(void)
 {
     static uint32_t prev_blocks;
@@ -681,7 +688,9 @@ static void app_main(void)
     uint32_t last_status = 0;
     stage(20);
     gx_board_init();
+#if GX_SETTINGS
     gx_settings_boot();
+#endif
 #if GX_MIDI_UPDATE
     /* we run: an update finished or never started. After an update this erases the staged loader (five sectors,
      * everything stalls), so it runs here, before the audio starts: later it cost a late block, a glitch on the
@@ -726,9 +735,11 @@ static void app_main(void)
             stage(30);
         }
         app_poll(now);
+#if GX_SETTINGS
         gx_settings_service(now);
+#endif
         console();
-        if (now - last_status >= 500u) {
+        if (!gx_quiet && now - last_status >= 500u) {
             last_status = now;
             status();
         }

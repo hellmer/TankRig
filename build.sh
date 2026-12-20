@@ -22,13 +22,17 @@ case "$(uname -s)/$(uname -m)" in Linux/x86_64|Linux/amd64) NATIVE=1 ;; *) NATIV
 if [ -z "$GX_IN_DOCKER" ] && [ "${GX_DOCKER:-$((1 - NATIVE))}" = 1 ]; then
     command -v docker >/dev/null || { echo "build.sh: the toolchain needs Linux x86-64; here it runs in Docker, which is not installed (Docker Desktop, OrbStack or Colima)"; exit 1; }
     TCR="$(cd "$TC" && pwd -P)"
-    exec docker run --rm --platform linux/amd64 -e GX_IN_DOCKER=1 -e JIELI_TOOLCHAIN=/opt/jieli \
+    exec docker run --rm --platform linux/amd64 -e GX_IN_DOCKER=1 -e BOARD="$BOARD" -e JIELI_TOOLCHAIN=/opt/jieli \
         -v "$ROOT:$ROOT" -v "$TCR:/opt/jieli:ro" -w "$ROOT" "${GX_DOCKER_IMAGE:-python:3.12-slim-bookworm}" \
         sh "$ROOT/build.sh" "$NAME"
 fi
 rm -rf "$O"; mkdir -p "$O"
 CC="$TC/pi32v2/bin/clang -target pi32v2"
-INC="-I$BSP/chip -I$ROOT/boards/galaxia -I$ROOT/runtime -I$SRC -I$BSP/boards/fm1"   # (boards/fm1: fm1_adc.h only)
+# The board: examples/<name>/BOARD names a directory under boards/ (default galaxia); BOARD=... overrides it.
+[ -n "$BOARD" ] || BOARD="$(cat "$SRC/BOARD" 2>/dev/null || echo galaxia)"
+[ -f "$ROOT/boards/$BOARD/gx_board.h" ] || { echo "build.sh: no boards/$BOARD/gx_board.h"; exit 1; }
+echo "build.sh: $NAME for board $BOARD"
+INC="-I$BSP/chip -I$ROOT/boards/$BOARD -I$ROOT/runtime -I$SRC -I$BSP/boards/fm1"   # (boards/fm1: fm1_adc.h only)
 # -mfprev1: the FPU. Float code belongs in the audio interrupt only (the runtime's uac_play is float too):
 # the interrupt entry does not save FPU state.
 # -pi32v2-large-program: calls reach between flash (XIP, 0x02000000) and RAM code (0x01C00000), as

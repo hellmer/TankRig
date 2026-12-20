@@ -33,14 +33,13 @@ Es distinto del Galaxia, cuya zona de usuario empieza en `0x7C000` y no tiene `O
 
 ## Preparación en Linux (una vez)
 
+Los comandos valen para bash y para fish. `4c4a`: firmware de fábrica y bootloader (JieLi); `1209`: firmware propio.
+
 ```
 sudo pacman -S --needed python-yaml python-crcmod alsa-utils picocom
-cat <<'R' | sudo tee /etc/udev/rules.d/70-tankg.rules
-# Tank-G: firmware de fábrica y bootloader (JieLi 4c4a); firmware propio (1209)
-SUBSYSTEMS=="usb", ATTRS{idVendor}=="4c4a", TAG+="uaccess"
-SUBSYSTEMS=="usb", ATTRS{idVendor}=="1209", TAG+="uaccess"
-R
-sudo udevadm control --reload-rules && sudo udevadm trigger
+printf '%s\n' 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="4c4a", TAG+="uaccess"' \
+    'SUBSYSTEMS=="usb", ATTRS{idVendor}=="1209", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-tankg.rules
+sudo udevadm control --reload-rules; sudo udevadm trigger
 sudo modprobe sg
 ```
 

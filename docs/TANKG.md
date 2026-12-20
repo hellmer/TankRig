@@ -153,8 +153,9 @@ problema está en la salida; si `peak_in` no se mueve, en la entrada.
 
 ## Fase 2: efectos (`examples/tankg_fx`)
 
-Overdrive, delay y reverb en el orden que quieras, y después el volumen general. La reverb es la de
-`examples/reverb` de GalaxiaSDK; el overdrive y el delay son nuevos (`fx_chain.c`). La cadena y los parámetros se
+Overdrive, delay, reverb, un amplificador NAM A2 Lite y un pitch shifter, en el orden que quieras, y después el
+volumen general. La reverb es la de `examples/reverb` de GalaxiaSDK; lo demás es nuevo (`fx_chain.c`, `fx_nam.c`,
+`fx_pitch.c`). La cadena y los parámetros se
 editan desde el navegador: ver [EDITOR.md](EDITOR.md).
 
 | Control | Función |
@@ -164,6 +165,10 @@ editan desde el navegador: ver [EDITOR.md](EDITOR.md).
 | Knobs 2–9 y 11–15 | Nada, de momento |
 | Pedal A, B, C | Overdrive, delay y reverb on / off (al apagar el delay, las repeticiones se apagan solas) |
 | Pedal D | Mute |
+| NAM, pitch | Desde el editor |
+
+La línea de estado de la consola muestra `load_avg_pm` y `load_peak_pm` (carga de CPU en milésimas): con NAM encendido
+hay que vigilar que el pico quede por debajo de 1000.
 
 Un knob manda sobre su parámetro cuando lo giras; hasta entonces vale lo que pongas en el editor.
 

@@ -55,3 +55,7 @@ The MIT licence of the works above, as their notices require:
   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
   OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+examples/tankg_fx/fx_nam.c follows the A2 model shape and weight order of NeuralAmpModelerCore's a2_fast
+(https://github.com/sdatkinson/NeuralAmpModelerCore, MIT License, Copyright (c) 2023 Steven Atkinson); the code is
+new.

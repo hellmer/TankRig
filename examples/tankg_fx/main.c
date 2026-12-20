@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Tank-G effects: overdrive, delay and reverb in any order (fx_chain.c; the reverb is GalaxiaSDK's
- * examples/reverb), edited from the browser (tools/editor, the protocol in docs/EDITOR.md).
+/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp and a pitch shifter, in any order (fx_chain.c; the
+ * reverb is GalaxiaSDK's examples/reverb), edited from the browser (tools/editor, the protocol in docs/EDITOR.md).
+ * NAM models are loaded from the editor; they are lost at power-off for now.
  *   knob 1             master volume (fully clockwise: unity)
  *   knob 10            reverb mix
  *   knobs 2..9, 11..15 nothing yet
  *   footswitches       A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
+ *                      (NAM and pitch: from the editor)
  * A knob takes over its parameter when it is turned: until then the editor's value stays.
  * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows the chain and the input and
  * output peaks (0..8388607, full scale) since the last line.
@@ -16,14 +18,47 @@
 #define GX_UPDATE_ID "SDK-TankG_902"
 #include "gx_runtime.c"
 #include "fx_chain.h"
+#include "fx_nam.h"
+#include "fx_pitch.h"
 
 /* ---- the editor's MIDI protocol (docs/EDITOR.md): NRPN on channel 16 ---- */
 #define ED_CH 15u
-#define ED_VERSION 1u
-enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119 };
+#define ED_VERSION 2u
+enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119,
+       CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23 };
 
 static uint8_t ed_dirty[FX_BLOCKS];         /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
+static uint8_t nam_result;                  /* 0 none, 1 loaded, 2 refused: sent once */
+static uint32_t nam_words, nam_chunk, nam_word, nam_sum, nam_receiving;
+
+/* a NAM model: 1871 words, each as five 7-bit chunks, low first (CC 21), then CC 22 with the sum of the chunks
+ * mod 128 */
+static void nam_rx(uint32_t cc, uint32_t v)
+{
+    if (cc == CC_NAM_BEGIN) {
+        nam_receiving = 1;
+        nam_words = nam_chunk = nam_word = nam_sum = 0;
+        return;
+    }
+    if (!nam_receiving)
+        return;
+    if (cc == CC_NAM_DATA) {
+        nam_sum += v;
+        nam_word |= v << (7u * nam_chunk);
+        if (++nam_chunk == 5u) {
+            if (nam_words < NAM_WEIGHTS)
+                nam_stage[nam_words] = nam_word;
+            nam_words++;
+            nam_chunk = nam_word = 0;
+        }
+        return;
+    }
+    if (cc == CC_NAM_END) {
+        nam_receiving = 0;
+        nam_result = nam_words == NAM_WEIGHTS && nam_chunk == 0 && (nam_sum & 0x7Fu) == v && nam_publish() ? 1 : 2;
+    }
+}
 
 static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= (uint8_t)(1u << param); }
 
@@ -49,6 +84,12 @@ static void ed_send(void)                   /* a few messages a call, while the 
     if (ed_hello) {
         ed_cc(CC_HELLO, ED_VERSION);
         ed_hello = 0;
+        return;
+    }
+    if (nam_result) {
+        ed_cc(CC_NAM_RESULT, nam_result);
+        nam_result = 0;
+        ed_mark(FX_NAM, NAM_LOADED);
         return;
     }
     for (b = 0; b < FX_BLOCKS; b++)
@@ -77,13 +118,14 @@ static void ed_receive(void)
         if (st != (0xB0u | ED_CH))
             continue;
         switch (cc) {
+        case CC_NAM_BEGIN: case CC_NAM_DATA: case CC_NAM_END: nam_rx(cc, v); break;
         case CC_BLOCK: ed_block = (uint8_t)v; break;
         case CC_PARAM: ed_param = (uint8_t)v; break;
         case CC_DATA_MSB: ed_msb = (uint8_t)v; break;
         case CC_DATA_LSB:
             if (fx_set(ed_block, ed_param, (uint32_t)ed_msb << 7 | v)) {
-                if (ed_block == FX_GLOBAL && ed_param >= G_SLOT1 && ed_param <= G_SLOT3)
-                    ed_dirty[FX_GLOBAL] |= (1u << G_SLOT1) | (1u << G_SLOT2) | (1u << G_SLOT3);   /* (a swap) */
+                if (ed_block == FX_GLOBAL && ed_param >= G_SLOT1 && ed_param < G_SLOT1 + FX_SLOTS)
+                    ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
             } else if (ed_block < FX_BLOCKS && ed_param < fx_nparams[ed_block]) {
                 ed_mark(ed_block, ed_param);    /* refused: tell the editor the value that stands */
             }
@@ -152,6 +194,7 @@ static void app_poll(uint32_t now_ms)
             ed_mark(knob_map[i].block, knob_map[i].param);
         }
     }
+    fx_poll(now_ms);
     ed_receive();
     ed_send();
 }
@@ -168,10 +211,16 @@ static int app_command(const char *line, uint32_t n)
 
 static void app_status(void)
 {
-    gx_putd("chain=", fx_p[FX_GLOBAL][G_SLOT1] * 100u + fx_p[FX_GLOBAL][G_SLOT2] * 10u + fx_p[FX_GLOBAL][G_SLOT3]);
+    uint32_t s, chain = 0;
+    for (s = 0; s < FX_SLOTS; s++)
+        chain = chain * 10u + fx_p[FX_GLOBAL][G_SLOT1 + s];
+    gx_putd("chain=", chain);
     gx_putd("od=", fx_p[FX_OD][P_ON]);
     gx_putd("dly=", fx_p[FX_DLY][P_ON]);
     gx_putd("rv=", fx_p[FX_RV][P_ON]);
+    gx_putd("nam=", fx_p[FX_NAM][P_ON] + 2u * nam_loaded());
+    gx_putd("ps=", fx_p[FX_PITCH][P_ON]);
+    gx_putd("period=", pitch_period);
     gx_putd("mute=", fx_p[FX_GLOBAL][G_MUTE]);
     gx_putd("vol=", fx_p[FX_GLOBAL][G_VOLUME]);
     gx_putd("peak_in=", (uint32_t)peak_in);

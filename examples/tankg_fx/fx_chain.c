@@ -10,11 +10,15 @@
  * loop, the tone parameter). Turning the time glides it, so the repeats bend instead of clicking. Switched off,
  * it stops taking input and the repeats already in it fade out (trails).
  * Reverb: fx_reverb.c (GalaxiaSDK examples/reverb), with its own crossfading bypass.
+ * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
+ * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
  * fades out, swaps and fades back in. */
 #include "fx_chain.h"
 #include "fx_dsp.h"
 #include "fx_reverb.h"
+#include "fx_nam.h"
+#include "fx_pitch.h"
 
 #define DLY_LEN 52992u                          /* 1.2 s at 44.1 kHz */
 #define DLY_MIN 0.04f                           /* seconds */
@@ -22,17 +26,21 @@
 #define FRAMES_MAX 128u
 
 volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
-    [FX_GLOBAL] = {1023, FX_OD, FX_DLY, FX_RV, 0},
+    [FX_GLOBAL] = {1023, FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV, 0},
     [FX_OD] = {0, 400, 600, 512},
     [FX_DLY] = {0, 400, 400, 400, 700},
     [FX_RV] = {0, 512, 512, 400, 0, 768},
+    [FX_NAM] = {0, 568, 731, 0},                /* input +8 dB, output 0 dB */
+    [FX_PITCH] = {0, 36, 100, 1023, 1},         /* +12 semitones, all wet, tracking on */
 };
-const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N};
+const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
-    [FX_GLOBAL] = {1023, 3, 3, 3, 1},
+    [FX_GLOBAL] = {1023, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, 1},
     [FX_OD] = {1, 1023, 1023, 1023},
     [FX_DLY] = {1, 1023, 1023, 1023, 1023},
     [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
+    [FX_NAM] = {1, 1023, 1023, 0},              /* (loaded: read only, fx_poll sets it) */
+    [FX_PITCH] = {1, 48, 200, 1023, 1},
 };
 
 static int16_t dly_mem[DLY_LEN];
@@ -40,7 +48,9 @@ static struct mfx_line dly = {dly_mem, DLY_LEN, 0};
 static float dly_time, dly_lp, dly_in;          /* dly_in: the input gain, glides 0 <-> 1 with the switch */
 static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
-static uint8_t order[3] = {FX_OD, FX_DLY, FX_RV}, started;
+static uint8_t order[FX_SLOTS] = {FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV}, started;
+static float nam_mix, ps_mix;
+static float mono[FRAMES_MAX];
 static float buf_l[FRAMES_MAX], buf_r[FRAMES_MAX];
 
 void fx_init(void)
@@ -52,11 +62,11 @@ int fx_set(uint32_t block, uint32_t param, uint32_t v)
 {
     if (block >= FX_BLOCKS || param >= fx_nparams[block] || v > fx_pmax[block][param])
         return 0;
-    if (block == FX_GLOBAL && param >= G_SLOT1 && param <= G_SLOT3) {
+    if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS) {
         uint32_t s;                             /* the order stays a permutation: swap with the slot that had v */
         if (v < FX_OD)
             return 0;
-        for (s = G_SLOT1; s <= G_SLOT3; s++)
+        for (s = G_SLOT1; s < G_SLOT1 + FX_SLOTS; s++)
             if (fx_p[FX_GLOBAL][s] == v)
                 fx_p[FX_GLOBAL][s] = fx_p[FX_GLOBAL][param];
     }
@@ -132,6 +142,62 @@ static void delay(uint32_t frames)
     s_fb = fb_t; s_wet = wet_t; dly_in = in_t; s_dtone = tone_t;
 }
 
+static inline float db(float v) { return mfx_exp2(v * 0.16609640f); }   /* 10^(v/20) */
+
+/* a mono block (NAM, pitch): runs on the sum of both sides and crossfades in over one block */
+static void mono_in(uint32_t frames)
+{
+    uint32_t n;
+    for (n = 0; n < frames; n++)
+        mono[n] = 0.5f * (buf_l[n] + buf_r[n]);
+}
+
+static void mono_out(uint32_t frames, float *mix, float target)
+{
+    const float d = (target - *mix) / (float)frames;
+    uint32_t n;
+    float m = *mix;
+    for (n = 0; n < frames; n++) {
+        m += d;
+        buf_l[n] += m * (mono[n] - buf_l[n]);
+        buf_r[n] += m * (mono[n] - buf_r[n]);
+    }
+    *mix = target;
+}
+
+static void nam(uint32_t frames)
+{
+    const float k = 1.0f / 1023.0f, on = fx_p[FX_NAM][P_ON] && nam_loaded() ? 1.0f : 0.0f;
+    if (on == 0.0f && nam_mix == 0.0f)
+        return;
+    mono_in(frames);
+    nam_process(mono, frames, db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k),
+                db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k));
+    mono_out(frames, &nam_mix, on);
+}
+
+static void pitch(uint32_t frames)
+{
+    const float on = fx_p[FX_PITCH][P_ON] ? 1.0f : 0.0f;
+    float semis = (float)fx_p[FX_PITCH][PS_SEMI] - 24.0f + ((float)fx_p[FX_PITCH][PS_CENTS] - 100.0f) * 0.01f;
+    mono_in(frames);                            /* (always: the line and the detector keep up) */
+    pitch_process(mono, frames, mfx_exp2(semis * (1.0f / 12.0f)), (float)fx_p[FX_PITCH][PS_MIX] * (1.0f / 1023.0f),
+                  fx_p[FX_PITCH][PS_TRACK] != 0);
+    if (on == 0.0f && ps_mix == 0.0f)
+        return;
+    mono_out(frames, &ps_mix, on);
+}
+
+void fx_poll(uint32_t now)
+{
+    static uint32_t last;
+    fx_p[FX_NAM][NAM_LOADED] = (uint16_t)nam_loaded();
+    if (fx_p[FX_PITCH][P_ON] && fx_p[FX_PITCH][PS_TRACK] && now - last >= 20u) {
+        last = now;
+        pitch_detect();
+    }
+}
+
 static void reverb(uint32_t frames)
 {
     uint32_t size = fx_p[FX_RV][RV_SIZE];
@@ -148,7 +214,7 @@ static void reverb(uint32_t frames)
 void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
 {
     const float to_f = 1.0f / 8388608.0f, k = 1.0f / 1023.0f;
-    uint32_t n, s, want[3], same, ok;
+    uint32_t n, s, want[FX_SLOTS], same, ok, seen;
     float vol_t, d_vol, ord_t, d_ord;
 
     if (frames > FRAMES_MAX)
@@ -157,24 +223,31 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
         buf_l[n] = buf_r[n] = (float)in[2 * n] * to_f;
 
     /* the chain order: a change fades the output out over one block, then swaps and fades back in */
-    for (s = 0; s < 3u; s++)
+    seen = 0;
+    same = 1;
+    for (s = 0; s < FX_SLOTS; s++) {
         want[s] = fx_p[FX_GLOBAL][G_SLOT1 + s];
-    ok = want[0] != want[1] && want[1] != want[2] && want[0] != want[2] &&
-         want[0] >= FX_OD && want[0] <= FX_RV && want[1] >= FX_OD && want[1] <= FX_RV &&
-         want[2] >= FX_OD && want[2] <= FX_RV;   /* (a torn read while it changes: keep the old one) */
-    same = !ok || (want[0] == order[0] && want[1] == order[1] && want[2] == order[2]);
+        if (want[s] >= FX_OD && want[s] < FX_BLOCKS)
+            seen |= 1u << want[s];
+        if (want[s] != order[s])
+            same = 0;
+    }
+    ok = seen == ((1u << FX_BLOCKS) - 2u);      /* a permutation (a torn read while it changes: keep the old one) */
+    same = same || !ok;
     if (!same && s_order == 0.0f) {
-        for (s = 0; s < 3u; s++)
+        for (s = 0; s < FX_SLOTS; s++)
             order[s] = (uint8_t)want[s];
         same = 1;
     }
     ord_t = same ? 1.0f : 0.0f;
 
-    for (s = 0; s < 3u; s++) {
+    for (s = 0; s < FX_SLOTS; s++) {
         switch (order[s]) {
         case FX_OD: overdrive(frames); break;
         case FX_DLY: delay(frames); break;
         case FX_RV: reverb(frames); break;
+        case FX_NAM: nam(frames); break;
+        case FX_PITCH: pitch(frames); break;
         }
     }
     started = 1;

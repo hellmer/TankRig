@@ -1,12 +1,31 @@
 # Editor de la cadena de efectos
 
 `tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI). Sirve para:
-ver y cambiar el orden de la cadena (arrastrando o con las flechas), encender y apagar cada bloque, mover sus
-parámetros y el volumen general o el mute. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
+ver y cambiar el orden de la cadena (overdrive, delay, reverb, NAM y pitch shifter, arrastrando o con las flechas),
+encender y apagar cada bloque, mover sus parámetros y el volumen general o el mute, y cargar un modelo NAM A2 Lite. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
 página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
 de UltraRig no permite reutilizar el suyo).
 
-Los cambios no se guardan todavía en el pedal: al apagarlo vuelve a los valores de fábrica del firmware.
+Los cambios no se guardan todavía en el pedal: al apagarlo vuelve a los valores de fábrica del firmware, y el
+modelo NAM se pierde.
+
+## NAM
+
+Botón **Cargar modelo .nam…** en el bloque NAM. Vale un `.nam` de A2 (como los de TONE3000: lleva dentro A2 Lite y A2
+Full, y se usa el Lite, de 3 canales) o un WaveNet suelto con la forma A2 Lite. La página comprueba la forma (23 capas,
+núcleos y dilataciones de A2, 1871 pesos) antes de enviarlo, y ajusta la salida para dejar el modelo a unos −18 dBFS
+según su `loudness`, como el normalizado del plugin de NAM. El pedal funciona a 44,1 kHz; las capturas suelen ser de
+48 kHz, así que suenan algo más brillantes que en el plugin.
+
+El motor (`examples/tankg_fx/fx_nam.c`) es código nuevo en C que sigue la forma y el orden de pesos de `a2_fast` de
+NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementación de referencia: error máximo 3·10⁻⁷.
+
+## Pitch shifter
+
+Dos cabezas de lectura sobre una línea de retardo, con fundido entre ellas (bajo retardo, unos 2 a 50 ms). Con
+**Tracking de notas graves** activado, el pedal mide la nota (YIN) y hace que la distancia entre las dos cabezas sea un
+número entero de periodos, con ventanas más largas: el fundido queda en fase y las notas graves dejan de "batir" y
+perder cuerpo. En el ordenador: un Mi grave (82 Hz) +12 da 164,6 Hz con tracking y un pico falso a 149 Hz sin él.
 
 ## Abrirlo
 
@@ -29,16 +48,22 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 6 | valor, 7 bits altos |
 | 38 | valor, 7 bits bajos: aplica el cambio |
 | 119 | `1` (al pedal): pide el estado entero. `2` (del pedal): fin del estado |
-| 118 | (del pedal) versión del protocolo, ahora `1`, antes del estado |
+| 118 | (del pedal) versión del protocolo, ahora `2`, antes del estado |
+| 20 | (al pedal) empieza un modelo NAM |
+| 21 | (al pedal) 7 bits del modelo: 1871 palabras float32, cada una en 5 trozos, el bajo primero |
+| 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
+| 23 | (del pedal) `1` modelo cargado, `2` rechazado |
 
 El pedal envía con el mismo formato cada parámetro que cambia (pedales, knobs o un valor que rechaza, para que la
 página muestre el que vale).
 
 | Bloque | Parámetros (0..1023 salvo que se diga) |
 |---|---|
-| 0 general | 0 volumen; 1, 2, 3 el bloque en la posición 1, 2, 3 de la cadena (1 overdrive, 2 delay, 3 reverb); 4 mute (0/1) |
+| 0 general | 0 volumen; 1 a 5 el bloque en la posición 1 a 5 de la cadena (1 overdrive, 2 delay, 3 reverb, 4 NAM, 5 pitch); 6 mute (0/1) |
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
+| 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura) |
+| 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla; 4 tracking de graves (0/1) |
 
-Poner un bloque en una posición lo intercambia con el que estaba en ella: la cadena siempre tiene los tres.
+Poner un bloque en una posición lo intercambia con el que estaba en ella: la cadena siempre tiene los cinco.

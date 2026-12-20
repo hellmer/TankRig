@@ -58,6 +58,20 @@ def find_uboot():
     return found[0]
 
 
+def wait_uboot(seconds=10.0):
+    """find_uboot, waiting up to `seconds` for a pedal that is still restarting into the bootloader (right after
+    gx_softkey.py it takes a few seconds to show up)."""
+    import time
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return find_uboot()
+        except SystemExit:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.5)
+
+
 class Pedal:
     """The pedal in UBOOT with jl-uboot-tool's USB loader running."""
 
@@ -70,7 +84,7 @@ class Pedal:
         from jltech.cipher import cipher_bytes, jl_crc_cipher
         if sys.platform != "darwin":
             from scsiio import SCSIDev
-            self.scsi = SCSIDev(find_uboot())
+            self.scsi = SCSIDev(wait_uboot())
         self.ldr = JL_LoaderV2(self.scsi)
         try:                                    # a loader left running by an earlier session
             self.ldr.chip_key()

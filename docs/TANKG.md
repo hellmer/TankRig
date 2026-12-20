@@ -31,6 +31,18 @@ Es distinto del Galaxia, cuya zona de usuario empieza en `0x7C000` y no tiene `O
   nada en la flash. Cuando el firmware propio necesite guardar presets habrá que elegir una zona propia, lejos
   de `OTP`.
 
+## Controles, según el firmware de fábrica (sin verificar aún en la unidad)
+
+Leído en el `app.bin` de fábrica 099 (descifrado con `jl_package.py`, desensamblado con el `objdump` de JieLi):
+
+| Qué | Pines | Dónde lo hace el firmware de fábrica |
+|---|---|---|
+| 15 knobs | Dos multiplexores 8:1 con selección compartida en `PC6`, `PC7` y `PC8` (bits 0, 1, 2). Posiciones 0–7 por el canal 3 del ADC (`PB1`), y 8–15 por el canal 8 | La interrupción del ADC de `adc_mux16`, `0x0200DD12` |
+| 4 footswitches | `PH6`, `PH7`, `PA10` y `PH9` (bits 0–3 de su mapa de teclas); polaridad por confirmar | Escaneo de teclas, `0x0200D72E` |
+
+Encaja con la primera prueba de la sonda (2026-12-20): con la selección al aire, solo se movía un knob en el canal 3,
+y no salían eventos de los footswitches porque la sonda no vigilaba el puerto H.
+
 ## Preparación en Linux (una vez)
 
 Los comandos valen para bash y para fish. `4c4a`: firmware de fábrica y bootloader (JieLi); `1209`: firmware propio.
@@ -45,9 +57,10 @@ sudo modprobe sg
 
 ## Fase 1a: la sonda de pines
 
-`examples/tankg_probe` (placa `boards/tankg_probe`) no arranca el audio ni cambia la dirección de ningún pin:
-solo lee. A los pines que el bootloader deja como entradas les pone un pull-up débil y avisa cuando cambian.
-Además lee los 16 canales del ADC. Así se descubre qué pin va a cada footswitch y a qué canal va cada knob.
+`examples/tankg_probe` (placa `boards/tankg_probe`) no arranca el audio. La única salida que maneja es la
+selección de los multiplexores (`PC6`–`PC8`). Vigila las entradas de los puertos A, B, C y H: les pone un pull-up
+débil, salvo en el puerto H y en `PA10`, que deja como estaban, y avisa cuando cambian. Lee los 16 canales del
+ADC y las 16 posiciones de los multiplexores (`KNOB nn`).
 
 ### Instalar
 
@@ -66,7 +79,7 @@ picocom /dev/ttyACM0
 ```
 
 - Pulsa cada footswitch, uno a uno y despacio: sale una línea `PIN PC05 1->0` al pisar y `0->1` al soltar.
-- Gira cada knob de un extremo al otro: salen líneas `ADC 06 512`.
+- Gira cada knob de un extremo al otro: salen líneas `KNOB 06 512` (posición del multiplexor) o `ADC 06 512`.
 - Enchufa y desenchufa cada jack.
 - Comandos (con Enter): `g` registros de los puertos tal como los dejó el bootloader, `k` todos los canales
   del ADC, `dig` / `ana` pines del ADC como digitales o analógicos, `q` línea de estado periódica. `h` ayuda.

@@ -10,7 +10,9 @@
  *     so a footswitch to ground reads 1 at rest and 0 pressed;
  *   - the pins that can be SARADC inputs (TG_ADC_PINS) are left analog instead, without pulls, and every
  *     SARADC channel 0..15 is converted in turn (gx_in.knob[ch]);
- *   - port D (the SPI flash) is never touched; port H is only read;
+ *   - port D (the SPI flash) is never touched; on port H and PA10 (the footswitches, per the stock firmware) the
+ *     pulls are left alone;
+ *   - the only outputs it drives are PC6, PC7 and PC8, the knob multiplexers' select lines (tg_probe.mux[]);
  *   - the audio link is never started: no clocks, no converter reset.
  *
  * What it reports (examples/tankg_probe prints it on the USB serial console):
@@ -28,10 +30,9 @@
 #include "fm1_gpio.h"
 #include "fm1_adc.h"
 
-#define TG_PORTS 3u                                  /* PA, PB, PC: the probed ports */
-#define TG_PORT_H 3u                                 /* index of port H in tg_probe.boot (read only) */
-static const uint32_t tg_port_id[TG_PORTS + 1u] = {FM1_PA, FM1_PB, FM1_PC, FM1_PH};
-static const char tg_port_name[TG_PORTS + 1u] = {'A', 'B', 'C', 'H'};
+#define TG_PORTS 4u                                  /* PA, PB, PC, PH: the probed ports */
+static const uint32_t tg_port_id[TG_PORTS] = {FM1_PA, FM1_PB, FM1_PC, FM1_PH};
+static const char tg_port_name[TG_PORTS] = {'A', 'B', 'C', 'H'};
 static const uint32_t tg_reg[6] = {FM1_OUT, FM1_IN, FM1_DIR, FM1_DIE, FM1_PU, FM1_PD};
 
 /* pins that may be SARADC inputs: left analog in the default mode */
@@ -39,7 +40,21 @@ static const uint32_t tg_adc_pins[TG_PORTS] = {
     (1u << 7) | (1u << 8),                           /* PA7, PA8 */
     (1u << 1) | (1u << 6) | (1u << 7),               /* PB1, PB6, PB7 */
     (1u << 0) | (1u << 1) | (1u << 9) | (1u << 10),  /* PC0, PC1, PC9, PC10 */
+    0,                                               /* PH: none */
 };
+/* Pins whose pulls are left as the boot loader set them (read only, digital): the stock firmware reads its four
+ * footswitches from PH6, PH7, PA10 and PH9 (its key scan, 0x0200D72E), and a pull-up of ours could hide an
+ * active-high switch */
+static const uint32_t tg_keep_pulls[TG_PORTS] = { 1u << 10, 0, 0, 0xFFFFu };
+
+/* The knobs: two 8-way multiplexers on shared select lines PC6, PC7, PC8 (select bits 0, 1, 2), the first into
+ * SARADC channel 3 (PB1), the second into channel 8 (the stock firmware's "adc_mux16" interrupt, 0x0200DD12:
+ * positions 0..7 on channel 3, 8..15 on channel 8). The probe drives these three pins as outputs; nothing else. */
+#define TG_MUX_SEL_MASK ((1u << 6) | (1u << 7) | (1u << 8))
+#define TG_MUX_SEL_SHIFT 6u
+#define TG_MUX_N 16u
+#define TG_MUX_CH(pos) ((pos) < 8u ? 3u : 8u)
+#define TG_MUX_SETTLE 3u                             /* scan ticks (100 us each) after a select change */
 
 #define GX_KNOBS 16                                  /* every SARADC channel */
 #define GX_KNOB_ADC(i) (i)
@@ -58,7 +73,10 @@ static struct {
 } gx_in;
 
 static struct {
-    uint32_t boot[TG_PORTS + 1u][6];                 /* registers as found at start */
+    uint32_t boot[TG_PORTS][6];                      /* registers as found at start */
+    volatile uint16_t mux[TG_MUX_N];                 /* the multiplexed knobs, 0..1023 */
+    volatile uint32_t mux_rounds;
+    uint8_t slot, settle;                            /* the scan: slots 0..15 raw channels, 16..31 mux positions */
     uint32_t mask[TG_PORTS];                         /* the pins whose digital level is watched */
     uint32_t stable[TG_PORTS], cand[TG_PORTS];
     uint16_t count[TG_PORTS];
@@ -81,6 +99,8 @@ static void tg_probe_configure(int digital_adc)
     for (p = 0; p < TG_PORTS; p++) {
         uint32_t port = tg_port_id[p];
         uint32_t inputs = tg_probe.boot[p][2];      /* DIR: 1 = input */
+        if (p == 2u)
+            inputs &= ~TG_MUX_SEL_MASK;              /* the select lines are ours */
         uint32_t adc = inputs & tg_adc_pins[p];
         uint32_t dig = digital_adc ? inputs : inputs & ~adc;
         if (!digital_adc && adc) {                   /* analog: no digital input, no pulls */
@@ -88,8 +108,8 @@ static void tg_probe_configure(int digital_adc)
             FM1_PR(port, FM1_PU) &= ~adc;
             FM1_PR(port, FM1_PD) &= ~adc;
         }
-        FM1_PR(port, FM1_PD) &= ~dig;                /* a weak pull-up, never a pull-down */
-        FM1_PR(port, FM1_PU) |= dig;
+        FM1_PR(port, FM1_PD) &= ~(dig & ~tg_keep_pulls[p]);   /* a weak pull-up, never a pull-down */
+        FM1_PR(port, FM1_PU) |= dig & ~tg_keep_pulls[p];
         FM1_PR(port, FM1_DIE) |= dig;
         tg_probe.mask[p] = dig;
     }
@@ -106,9 +126,15 @@ static void tg_probe_configure(int digital_adc)
 static void gx_board_init(void)
 {
     uint32_t p, r;
-    for (p = 0; p <= TG_PORTS; p++)
+    for (p = 0; p < TG_PORTS; p++)
         for (r = 0; r < 6u; r++)
             tg_probe.boot[p][r] = FM1_PR(tg_port_id[p], tg_reg[r]);
+    /* the multiplexer select lines: outputs, position 0 */
+    FM1_PR(FM1_PC, FM1_PU) &= ~TG_MUX_SEL_MASK;
+    FM1_PR(FM1_PC, FM1_PD) &= ~TG_MUX_SEL_MASK;
+    FM1_PR(FM1_PC, FM1_OUT) &= ~TG_MUX_SEL_MASK;
+    FM1_PR(FM1_PC, FM1_DIE) |= TG_MUX_SEL_MASK;
+    FM1_PR(FM1_PC, FM1_DIR) &= ~TG_MUX_SEL_MASK;
     tg_probe_configure(0);
 }
 
@@ -136,24 +162,40 @@ static void gx_scan_tick(void)
         }
     }
     if (gx_in.adc_busy) {
-        if (fm1_adc_done()) {
-            gx_in.knob[gx_in.adc_ch] = (uint16_t)fm1_adc_take();
-            gx_in.adc_busy = 0;
-            if (++gx_in.adc_ch >= GX_KNOBS) {
-                gx_in.adc_ch = 0;
-                gx_in.adc_rounds++;
-            }
-        } else if (++gx_in.adc_wait > 50u) {         /* 5 ms: give up on this channel */
+        uint32_t done = fm1_adc_done();
+        if (!done && ++gx_in.adc_wait <= 50u)       /* 5 ms: then give up on this one */
+            return;
+        if (done) {
+            uint32_t v = fm1_adc_take();
+            if (tg_probe.slot < GX_KNOBS)
+                gx_in.knob[tg_probe.slot] = (uint16_t)v;
+            else
+                tg_probe.mux[tg_probe.slot - GX_KNOBS] = (uint16_t)v;
+        } else {
             fm1_adc_abort();
-            gx_in.adc_busy = 0;
             gx_in.adc_timeouts++;
-            if (++gx_in.adc_ch >= GX_KNOBS)
-                gx_in.adc_ch = 0;
+        }
+        gx_in.adc_busy = 0;
+        if (++tg_probe.slot >= GX_KNOBS + TG_MUX_N) {
+            tg_probe.slot = 0;
+            gx_in.adc_rounds++;
+            tg_probe.mux_rounds++;
+        }
+        if (tg_probe.slot >= GX_KNOBS) {             /* a mux position: select it, let it settle */
+            uint32_t pos = tg_probe.slot - GX_KNOBS;
+            FM1_PR(FM1_PC, FM1_OUT) = (FM1_PR(FM1_PC, FM1_OUT) & ~TG_MUX_SEL_MASK) |
+                                      ((pos & 7u) << TG_MUX_SEL_SHIFT);
+            tg_probe.settle = TG_MUX_SETTLE;
         }
         return;
     }
+    if (tg_probe.settle) {
+        tg_probe.settle--;
+        return;
+    }
     gx_in.adc_wait = 0;
-    fm1_adc_start(GX_KNOB_ADC(gx_in.adc_ch), FM1_ADC_CON_SDK);
+    fm1_adc_start(tg_probe.slot < GX_KNOBS ? GX_KNOB_ADC(tg_probe.slot) : TG_MUX_CH(tg_probe.slot - GX_KNOBS),
+                  FM1_ADC_CON_SDK);
     gx_in.adc_busy = 1;
 }
 

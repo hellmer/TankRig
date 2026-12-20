@@ -7,11 +7,13 @@
  *       PIN PC05 1->0
  *     names the pin that changed (1 = high, 0 = low; with the pull-up a switch to ground reads 0 pressed);
  *   - turn each knob from one end to the other: lines like
+ *       KNOB 06 512
+ *     name the multiplexer position that moved (0..7 on SARADC channel 3, 8..15 on channel 8), and
  *       ADC 06 512
- *     name the SARADC channel that moved (printed when it moves by more than TG_ADC_STEP).
+ *     a raw SARADC channel (each printed when it moves by more than TG_ADC_STEP).
  * Commands (each followed by Enter):
  *   g     the port registers as the boot loader left them, and the pins now watched
- *   k     every SARADC channel's current reading
+ *   k     every SARADC channel's and multiplexer position's current reading
  *   dig   the ADC-capable pins become digital inputs with pull-ups too (a footswitch on one of them shows)
  *   ana   back to the default: those pins analog
  *   q     the runtime's status line every 0.5 s on / off (off at start)
@@ -24,10 +26,28 @@
 
 #define TG_ADC_STEP 24u
 
-static uint16_t adc_shown[GX_KNOBS];
-static uint32_t adc_ready;
-
 static void put2(uint32_t v) { gx_putc((char)('0' + v / 10u % 10u)); gx_putc((char)('0' + v % 10u)); }
+
+static uint16_t adc_shown[GX_KNOBS], mux_shown[TG_MUX_N];
+static uint32_t adc_ready, mux_ready;
+
+/* one reading that moved by more than TG_ADC_STEP since it was last shown: "<label> nn value" */
+static void show_moved(const char *label, uint32_t i, uint32_t v, uint16_t *shown, uint32_t *ready)
+{
+    if (!(*ready >> i & 1u)) {
+        shown[i] = (uint16_t)v;
+        *ready |= 1u << i;
+        return;
+    }
+    if (v > shown[i] + TG_ADC_STEP || v + TG_ADC_STEP < shown[i]) {
+        shown[i] = (uint16_t)v;
+        gx_puts(label);
+        put2(i);
+        gx_putd(" ", v);
+        gx_puts("\r\n");
+    }
+}
+
 
 static void app_init(void) { gx_quiet = 1; }   /* events only; 'q' brings the status line back */
 
@@ -67,35 +87,23 @@ static void app_poll(uint32_t now_ms)
     }
     if (gx_in.adc_rounds < 2u)                   /* let every channel be read once first */
         return;
-    for (ch = 0; ch < GX_KNOBS; ch++) {
-        uint32_t v = gx_in.knob[ch];
-        if (!(adc_ready >> ch & 1u)) {
-            adc_shown[ch] = (uint16_t)v;
-            adc_ready |= 1u << ch;
-            continue;
-        }
-        if (v > adc_shown[ch] + TG_ADC_STEP || v + TG_ADC_STEP < adc_shown[ch]) {
-            adc_shown[ch] = (uint16_t)v;
-            gx_puts("ADC ");
-            put2(ch);
-            gx_putd(" ", v);
-            gx_puts("\r\n");
-        }
-    }
+    for (ch = 0; ch < GX_KNOBS; ch++)
+        show_moved("ADC ", ch, gx_in.knob[ch], adc_shown, &adc_ready);
+    for (ch = 0; ch < TG_MUX_N; ch++)
+        show_moved("KNOB ", ch, tg_probe.mux[ch], mux_shown, &mux_ready);
 }
 
 static void show_regs(void)
 {
     static const char *names[6] = {"OUT=", "IN=", "DIR=", "DIE=", "PU=", "PD="};
     uint32_t p, r;
-    for (p = 0; p <= TG_PORTS; p++) {
+    for (p = 0; p < TG_PORTS; p++) {
         gx_puts("boot P");
         gx_putc(tg_port_name[p]);
         gx_putc(' ');
         for (r = 0; r < 6u; r++)
             gx_puthex(names[r], tg_probe.boot[p][r]);
-        if (p < TG_PORTS)
-            gx_puthex("watched=", tg_probe.mask[p]);
+        gx_puthex("watched=", tg_probe.mask[p]);
         gx_puts("\r\n");
     }
     gx_putd("digital_adc=", (uint32_t)tg_probe.digital_adc);
@@ -116,6 +124,12 @@ static int app_command(const char *line, uint32_t n)
             gx_puts("ADC ");
             put2(ch);
             gx_putd(" ", gx_in.knob[ch]);
+            gx_puts(ch % 4u == 3u ? "\r\n" : "  ");
+        }
+        for (ch = 0; ch < TG_MUX_N; ch++) {
+            gx_puts("KNOB ");
+            put2(ch);
+            gx_putd(" ", tg_probe.mux[ch]);
             gx_puts(ch % 4u == 3u ? "\r\n" : "  ");
         }
         return 1;

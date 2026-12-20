@@ -43,6 +43,27 @@ Leído en el `app.bin` de fábrica 099 (descifrado con `jl_package.py`, desensam
 Encaja con la primera prueba de la sonda (2026-12-20): con la selección al aire, solo se movía un knob en el canal 3,
 y no salían eventos de los footswitches porque la sonda no vigilaba el puerto H.
 
+## Mapa de controles verificado con la sonda v2 (2026-12-20)
+
+**Knobs**, de izquierda a derecha y de arriba abajo, con su posición en los multiplexores (todos recorren 0..~1020):
+
+| Knob | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Posición | 0 | 4 | 2 | 1 | 6 | 5 | 3 | 7 | 8 | 12 | 10 | 14 | 9 | 13 | 11 |
+
+Las posiciones 0–7 van por el canal 3 del ADC y las 8–15 por el canal 8. La posición 15 no tiene knob.
+
+**Footswitches** (pisado = 0):
+
+| Pedal | Pin | Nota |
+|---|---|---|
+| A | `PA10` (canal 2 del ADC) | Sin pull-up queda al aire: en reposo lee ~420 en el ADC y vuelve despacio al soltar. El firmware de fábrica lo lee como digital, así que necesita pull-up. Pin deducido del firmware; el canal 2 = `PA10` falta confirmarlo |
+| B | `PH9` | Deducido por el orden; falta probarlo solo |
+| C | `PH7` | También baja `PH8` |
+| D | `PH6` | También baja `PH4` |
+
+Los canales 0, 12 y 13 del ADC flotan: no son controles.
+
 ## Preparación en Linux (una vez)
 
 Los comandos valen para bash y para fish. `4c4a`: firmware de fábrica y bootloader (JieLi); `1209`: firmware propio.

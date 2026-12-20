@@ -1,14 +1,17 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* The Tank-G effects chain (see fx_chain.h).
+/* The Tank-G effects chain (see fx_chain.h). The signal is stereo float from the input on (the left input feeds
+ * both sides), so the blocks can go in any order.
  *
  * Overdrive: a 120 Hz high-pass ahead of the clipper (keeps the low end from turning to mud), gain 1.5x to
  * 300x, a soft clipper with a little asymmetry (even harmonics, as a diode pair that does not quite match),
  * a DC blocker, then a two-pole low-pass tone control (600 Hz to 8 kHz) and the level.
- * Delay: one 16-bit line of up to 1.2 s; the repeats darken (a 4.5 kHz low-pass in the loop). Turning the time
- * glides it, so the repeats bend instead of clicking. Switched off, it stops taking input and the repeats
- * already in it fade out (trails).
- * Switching the overdrive or the master mute crossfades over one block (about 1.5 ms): no clicks. */
+ * Delay: one 16-bit line of up to 1.2 s fed with the sum of both sides; the repeats darken (a low-pass in the
+ * loop, the tone parameter). Turning the time glides it, so the repeats bend instead of clicking. Switched off,
+ * it stops taking input and the repeats already in it fade out (trails).
+ * Reverb: fx_reverb.c (GalaxiaSDK examples/reverb), with its own crossfading bypass.
+ * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
+ * fades out, swaps and fades back in. */
 #include "fx_chain.h"
 #include "fx_dsp.h"
 #include "fx_reverb.h"
@@ -16,19 +19,49 @@
 #define DLY_LEN 52992u                          /* 1.2 s at 44.1 kHz */
 #define DLY_MIN 0.04f                           /* seconds */
 #define DLY_MAX 1.18f
+#define FRAMES_MAX 128u
 
-struct fx_controls fx_ctl = {400, 600, 600, 400, 400, 400, 1023, 0, 0, 0, 0};
+volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
+    [FX_GLOBAL] = {1023, FX_OD, FX_DLY, FX_RV, 0},
+    [FX_OD] = {0, 400, 600, 512},
+    [FX_DLY] = {0, 400, 400, 400, 700},
+    [FX_RV] = {0, 512, 512, 400, 0, 768},
+};
+const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N};
+const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
+    [FX_GLOBAL] = {1023, 3, 3, 3, 1},
+    [FX_OD] = {1, 1023, 1023, 1023},
+    [FX_DLY] = {1, 1023, 1023, 1023, 1023},
+    [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
+};
 
 static int16_t dly_mem[DLY_LEN];
 static struct mfx_line dly = {dly_mem, DLY_LEN, 0};
 static float dly_time, dly_lp, dly_in;          /* dly_in: the input gain, glides 0 <-> 1 with the switch */
-static float od_hp, od_dc_x, od_dc_y, od_t1, od_t2, od_mix;
-static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet;
+static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
+static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
+static uint8_t order[3] = {FX_OD, FX_DLY, FX_RV}, started;
+static float buf_l[FRAMES_MAX], buf_r[FRAMES_MAX];
 
 void fx_init(void)
 {
     rv_init();
-    dly_time = DLY_MIN * MFX_SR;
+}
+
+int fx_set(uint32_t block, uint32_t param, uint32_t v)
+{
+    if (block >= FX_BLOCKS || param >= fx_nparams[block] || v > fx_pmax[block][param])
+        return 0;
+    if (block == FX_GLOBAL && param >= G_SLOT1 && param <= G_SLOT3) {
+        uint32_t s;                             /* the order stays a permutation: swap with the slot that had v */
+        if (v < FX_OD)
+            return 0;
+        for (s = G_SLOT1; s <= G_SLOT3; s++)
+            if (fx_p[FX_GLOBAL][s] == v)
+                fx_p[FX_GLOBAL][s] = fx_p[FX_GLOBAL][param];
+    }
+    fx_p[block][param] = (uint16_t)v;
+    return 1;
 }
 
 /* asymmetric soft clip: the positive side clips a little later than the negative one */
@@ -37,79 +70,128 @@ static inline float od_clip(float x)
     return mfx_soft(x >= 0.0f ? x * 0.85f : x) * (x >= 0.0f ? 1.1f : 1.0f);
 }
 
-void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
+static void overdrive(uint32_t frames)
 {
-    const float to_f = 1.0f / 8388608.0f, k = 1.0f / 1023.0f;
-    const float hp_c = mfx_lp_coef(120.0f), dc_c = 0.995f, dly_lp_c = mfx_lp_coef(4500.0f);
-    float gain_t, level_t, vol_t, tone_t, fb_t, wet_t, time_t, on_t, in_t;
-    float d_gain, d_level, d_vol, d_tone, d_fb, d_wet, d_on, d_in, inv = 1.0f / (float)frames;
-    uint32_t n;
-
-    /* targets, once per block */
-    gain_t = mfx_expo((float)fx_ctl.drive * k, 1.5f, 300.0f);
-    tone_t = mfx_lp_coef(mfx_expo((float)fx_ctl.tone * k, 600.0f, 8000.0f));
-    level_t = (float)fx_ctl.od_level * k;
-    level_t = 0.5f * level_t * level_t;         /* the clipper peaks near full scale: half way is about the guitar's level */
-    on_t = fx_ctl.od_on ? 1.0f : 0.0f;
-    time_t = (float)fx_ctl.time * k;
-    time_t = mfx_clamp((DLY_MIN + (DLY_MAX - DLY_MIN) * time_t * time_t) * MFX_SR, 1.0f, (float)(DLY_LEN - 4u));
-    fb_t = 0.9f * (float)fx_ctl.feedback * k;
-    wet_t = (float)fx_ctl.dly_mix * k;
-    in_t = fx_ctl.dly_on ? 1.0f : 0.0f;
-    vol_t = fx_ctl.mute ? 0.0f : (float)fx_ctl.volume * k;
-    vol_t = fx_ctl.volume >= 1015u && !fx_ctl.mute ? 1.0f : vol_t * vol_t;
-    if (s_gain == 0.0f) {                       /* first block: start at the targets */
-        s_gain = gain_t; s_tone = tone_t; s_level = level_t; s_fb = fb_t; s_wet = wet_t;
-        dly_time = time_t;
-    }
+    const float k = 1.0f / 1023.0f, hp_c = mfx_lp_coef(120.0f), dc_c = 0.995f, inv = 1.0f / (float)frames;
+    float gain_t, tone_t, level_t, on_t, d_gain, d_tone, d_level, d_on;
+    uint32_t n, c;
+    gain_t = mfx_expo((float)fx_p[FX_OD][OD_DRIVE] * k, 1.5f, 300.0f);
+    tone_t = mfx_lp_coef(mfx_expo((float)fx_p[FX_OD][OD_TONE] * k, 600.0f, 8000.0f));
+    level_t = (float)fx_p[FX_OD][OD_LEVEL] * k;
+    level_t = 0.5f * level_t * level_t;         /* the clipper peaks near full scale: half way is about the guitar's */
+    on_t = fx_p[FX_OD][P_ON] ? 1.0f : 0.0f;
+    if (!started) { s_gain = gain_t; s_tone = tone_t; s_level = level_t; }
     d_gain = (gain_t - s_gain) * inv;
     d_tone = (tone_t - s_tone) * inv;
     d_level = (level_t - s_level) * inv;
     d_on = (on_t - od_mix) * inv;
+    for (n = 0; n < frames; n++) {
+        float g, t, lv, m;
+        s_gain += d_gain; s_tone += d_tone; s_level += d_level; od_mix += d_on;
+        g = s_gain; t = s_tone; lv = s_level; m = od_mix;
+        for (c = 0; c < 2u; c++) {
+            float *b = c ? buf_r : buf_l, x = b[n], h;
+            od_hp[c] += hp_c * (x - od_hp[c]);
+            h = od_clip((x - od_hp[c]) * g);
+            od_dc_y[c] = h - od_dc_x[c] + dc_c * od_dc_y[c];   /* DC blocker (the asymmetry leaves an offset) */
+            od_dc_x[c] = h;
+            od_t1[c] += t * (od_dc_y[c] - od_t1[c]);
+            od_t2[c] += t * (od_t1[c] - od_t2[c]);
+            b[n] = x + m * (od_t2[c] * lv - x);
+        }
+    }
+    s_gain = gain_t; s_tone = tone_t; s_level = level_t; od_mix = on_t;
+}
+
+static void delay(uint32_t frames)
+{
+    const float k = 1.0f / 1023.0f, inv = 1.0f / (float)frames;
+    float time_t, fb_t, wet_t, in_t, tone_t, d_fb, d_wet, d_in, d_tone;
+    uint32_t n;
+    time_t = (float)fx_p[FX_DLY][DLY_TIME] * k;
+    time_t = mfx_clamp((DLY_MIN + (DLY_MAX - DLY_MIN) * time_t * time_t) * MFX_SR, 1.0f, (float)(DLY_LEN - 4u));
+    fb_t = 0.9f * (float)fx_p[FX_DLY][DLY_REPEATS] * k;
+    wet_t = (float)fx_p[FX_DLY][DLY_MIX] * k;
+    in_t = fx_p[FX_DLY][P_ON] ? 1.0f : 0.0f;
+    tone_t = mfx_lp_coef(mfx_expo((float)fx_p[FX_DLY][DLY_TONE] * k, 800.0f, 12000.0f));
+    if (!started) { s_fb = fb_t; s_wet = wet_t; s_dtone = tone_t; dly_time = time_t; }
     d_fb = (fb_t - s_fb) * inv;
     d_wet = (wet_t - s_wet) * inv;
     d_in = (in_t - dly_in) * inv;
-    d_vol = (vol_t - s_vol) * inv;
-
+    d_tone = (tone_t - s_dtone) * inv;
     for (n = 0; n < frames; n++) {
-        float x = (float)in[2 * n] * to_f, y, h, w;
-
-        /* overdrive */
-        s_gain += d_gain; s_tone += d_tone; s_level += d_level; od_mix += d_on;
-        od_hp += hp_c * (x - od_hp);
-        h = od_clip((x - od_hp) * s_gain);
-        od_dc_y = h - od_dc_x + dc_c * od_dc_y;  /* DC blocker (the asymmetry leaves an offset) */
-        od_dc_x = h;
-        od_t1 += s_tone * (od_dc_y - od_t1);
-        od_t2 += s_tone * (od_t1 - od_t2);
-        y = x + od_mix * (od_t2 * s_level - x);
-
-        /* delay */
-        s_fb += d_fb; s_wet += d_wet; dly_in += d_in;
+        float w;
+        s_fb += d_fb; s_wet += d_wet; dly_in += d_in; s_dtone += d_tone;
         dly_time += 0.0004f * (time_t - dly_time);
         w = mfx_line_read(&dly, dly_time);
-        dly_lp += dly_lp_c * (w - dly_lp);
-        mfx_line_write(&dly, dly_in * y + s_fb * dly_lp);
-        y += s_wet * dly_lp;
-
-        y = mfx_clamp(y, -0.999f, 0.999f) * 8388607.0f;
-        out[2 * n] = out[2 * n + 1] = (int32_t)y;
+        dly_lp += s_dtone * (w - dly_lp);
+        mfx_line_write(&dly, dly_in * 0.5f * (buf_l[n] + buf_r[n]) + s_fb * dly_lp);
+        buf_l[n] += s_wet * dly_lp;
+        buf_r[n] += s_wet * dly_lp;
     }
-    s_gain = gain_t; s_tone = tone_t; s_level = level_t; od_mix = on_t;
-    s_fb = fb_t; s_wet = wet_t; dly_in = in_t;
+    s_fb = fb_t; s_wet = wet_t; dly_in = in_t; s_dtone = tone_t;
+}
 
-    /* reverb (it has its own bypass crossfade, rv_ctl.bypass) */
-    rv_ctl.bypass = !fx_ctl.rv_on;
-    rv_process(out, out, frames, 1);
+static void reverb(uint32_t frames)
+{
+    uint32_t size = fx_p[FX_RV][RV_SIZE];
+    rv_ctl.decay = fx_p[FX_RV][RV_DECAY];
+    rv_ctl.tone = fx_p[FX_RV][RV_TONE];
+    rv_ctl.mix = fx_p[FX_RV][RV_MIX];
+    rv_ctl.predelay = fx_p[FX_RV][RV_PREDELAY];
+    rv_ctl.size = (uint8_t)((size * 9u) >> 10);  /* 0..1023 -> 0..8 */
+    rv_ctl.level = 512;                          /* unity */
+    rv_ctl.bypass = !fx_p[FX_RV][P_ON];
+    rv_process_f(buf_l, buf_r, frames);
+}
 
-    /* master volume and mute */
+void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
+{
+    const float to_f = 1.0f / 8388608.0f, k = 1.0f / 1023.0f;
+    uint32_t n, s, want[3], same, ok;
+    float vol_t, d_vol, ord_t, d_ord;
+
+    if (frames > FRAMES_MAX)
+        frames = FRAMES_MAX;
+    for (n = 0; n < frames; n++)
+        buf_l[n] = buf_r[n] = (float)in[2 * n] * to_f;
+
+    /* the chain order: a change fades the output out over one block, then swaps and fades back in */
+    for (s = 0; s < 3u; s++)
+        want[s] = fx_p[FX_GLOBAL][G_SLOT1 + s];
+    ok = want[0] != want[1] && want[1] != want[2] && want[0] != want[2] &&
+         want[0] >= FX_OD && want[0] <= FX_RV && want[1] >= FX_OD && want[1] <= FX_RV &&
+         want[2] >= FX_OD && want[2] <= FX_RV;   /* (a torn read while it changes: keep the old one) */
+    same = !ok || (want[0] == order[0] && want[1] == order[1] && want[2] == order[2]);
+    if (!same && s_order == 0.0f) {
+        for (s = 0; s < 3u; s++)
+            order[s] = (uint8_t)want[s];
+        same = 1;
+    }
+    ord_t = same ? 1.0f : 0.0f;
+
+    for (s = 0; s < 3u; s++) {
+        switch (order[s]) {
+        case FX_OD: overdrive(frames); break;
+        case FX_DLY: delay(frames); break;
+        case FX_RV: reverb(frames); break;
+        }
+    }
+    started = 1;
+
+    /* master volume, mute and the order fade */
+    vol_t = fx_p[FX_GLOBAL][G_MUTE] ? 0.0f : (float)fx_p[FX_GLOBAL][G_VOLUME] * k;
+    vol_t = fx_p[FX_GLOBAL][G_VOLUME] >= 1015u && !fx_p[FX_GLOBAL][G_MUTE] ? 1.0f : vol_t * vol_t;
+    d_vol = (vol_t - s_vol) / (float)frames;
+    d_ord = (ord_t - s_order) / (float)frames;
     for (n = 0; n < frames; n++) {
-        float v;
+        float g;
         s_vol += d_vol;
-        v = (float)out[2 * n] * s_vol;
-        out[2 * n] = (int32_t)v;
-        v = (float)out[2 * n + 1] * s_vol;
-        out[2 * n + 1] = (int32_t)v;
+        s_order += d_ord;
+        g = s_vol * s_order * 8388607.0f;
+        out[2 * n] = (int32_t)(mfx_clamp(buf_l[n], -0.999f, 0.999f) * g);
+        out[2 * n + 1] = (int32_t)(mfx_clamp(buf_r[n], -0.999f, 0.999f) * g);
     }
     s_vol = vol_t;
+    s_order = ord_t;
 }

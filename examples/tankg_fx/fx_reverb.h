@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 David Hilowitz */
+ * Copyright (C) 2026 David Hilowitz
+ * tankg-fw (2026-12-20): rv_process_f, float buffers. */
 /* Galaxia stereo reverb: predelay -> two allpass diffusers -> 8-line feedback delay network
  * (Hadamard feedback, one-pole damping per line) -> two decorrelated outputs.
  *
@@ -17,5 +18,5 @@ extern struct rv_controls rv_ctl;
 extern const uint32_t rv_bytes;                            /* the reverb's buffers, for the status line */
 
 void rv_init(void);
-/* in, out: interleaved signed 24-bit stereo, frames frames; mono_input: the left input feeds both */
-void rv_process(const int32_t *in, int32_t *out, uint32_t frames, uint32_t mono_input);
+/* in place, float, full scale +-1 (tankg-fw: the chain's buffers) */
+void rv_process_f(float *l, float *r, uint32_t frames);

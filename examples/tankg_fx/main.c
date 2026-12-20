@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Tank-G effects: overdrive -> delay -> reverb (fx_chain.c, fx_reverb.c from examples/reverb).
- * Knobs, numbered left to right, top to bottom, as in docs/TANKG.md:
- *   1 master volume (fully clockwise: unity)
- *   2 drive   3 tone   4 level                  overdrive
- *   5 time (40 ms .. 1.2 s)   6 repeats   7 mix  delay
- *   8 decay   9 tone   10 mix                   reverb
- * Footswitches: A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute.
- * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows which effects are on and the
- * input and output peaks (0..8388607, full scale) since the last line.
+/* Tank-G effects: overdrive, delay and reverb in any order (fx_chain.c; the reverb is GalaxiaSDK's
+ * examples/reverb), edited from the browser (tools/editor, the protocol in docs/EDITOR.md).
+ *   knob 1             master volume (fully clockwise: unity)
+ *   knob 10            reverb mix
+ *   knobs 2..9, 11..15 nothing yet
+ *   footswitches       A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
+ * A knob takes over its parameter when it is turned: until then the editor's value stays.
+ * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows the chain and the input and
+ * output peaks (0..8388607, full scale) since the last line.
  * Start with the amplifier or headphones turned down. */
 #define GX_USB_PRODUCT "Tank-G FX"
 #define GX_MIDI_UPDATE 0                    /* installs go through tools/gx_flash.py only */
@@ -16,18 +16,100 @@
 #define GX_UPDATE_ID "SDK-TankG_902"
 #include "gx_runtime.c"
 #include "fx_chain.h"
-#include "fx_reverb.h"
 
-enum { K_VOL, K_DRIVE, K_TONE, K_OD_LEVEL, K_TIME, K_FB, K_DLY_MIX, K_RV_DECAY, K_RV_TONE, K_RV_MIX, K_N };
-static uint32_t held[K_N];
+/* ---- the editor's MIDI protocol (docs/EDITOR.md): NRPN on channel 16 ---- */
+#define ED_CH 15u
+#define ED_VERSION 1u
+enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119 };
+
+static uint8_t ed_dirty[FX_BLOCKS];         /* bit p: parameter p to send */
+static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
+
+static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= (uint8_t)(1u << param); }
+
+static void ed_dump(void)
+{
+    uint32_t b;
+    ed_hello = 1;
+    for (b = 0; b < FX_BLOCKS; b++)
+        ed_dirty[b] = (uint8_t)((1u << fx_nparams[b]) - 1u);
+    ed_dump_end = 1;
+}
+
+static int ed_cc(uint32_t cc, uint32_t v)
+{
+    return midi_out_try(0x0Bu | (0xB0u | ED_CH) << 8 | (cc & 0x7Fu) << 16 | (v & 0x7Fu) << 24);
+}
+
+static void ed_send(void)                   /* a few messages a call, while the out ring has room */
+{
+    uint32_t b, p;
+    if (midi_out_room() < 8u)
+        return;
+    if (ed_hello) {
+        ed_cc(CC_HELLO, ED_VERSION);
+        ed_hello = 0;
+        return;
+    }
+    for (b = 0; b < FX_BLOCKS; b++)
+        for (p = 0; p < fx_nparams[b]; p++)
+            if (ed_dirty[b] & (1u << p)) {
+                uint32_t v = fx_p[b][p];
+                ed_dirty[b] &= (uint8_t)~(1u << p);
+                ed_cc(CC_BLOCK, b);
+                ed_cc(CC_PARAM, p);
+                ed_cc(CC_DATA_MSB, v >> 7);
+                ed_cc(CC_DATA_LSB, v & 0x7Fu);
+                return;
+            }
+    if (ed_dump_end) {
+        ed_cc(CC_DUMP, 2);
+        ed_dump_end = 0;
+    }
+}
+
+static void ed_receive(void)
+{
+    while (mi_r != mi_w) {
+        uint32_t pkt = midi_in_q[mi_r % MQ], st = (pkt >> 8) & 0xFFu, cc = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
+        RING_PUBLISH();
+        mi_r++;
+        if (st != (0xB0u | ED_CH))
+            continue;
+        switch (cc) {
+        case CC_BLOCK: ed_block = (uint8_t)v; break;
+        case CC_PARAM: ed_param = (uint8_t)v; break;
+        case CC_DATA_MSB: ed_msb = (uint8_t)v; break;
+        case CC_DATA_LSB:
+            if (fx_set(ed_block, ed_param, (uint32_t)ed_msb << 7 | v)) {
+                if (ed_block == FX_GLOBAL && ed_param >= G_SLOT1 && ed_param <= G_SLOT3)
+                    ed_dirty[FX_GLOBAL] |= (1u << G_SLOT1) | (1u << G_SLOT2) | (1u << G_SLOT3);   /* (a swap) */
+            } else if (ed_block < FX_BLOCKS && ed_param < fx_nparams[ed_block]) {
+                ed_mark(ed_block, ed_param);    /* refused: tell the editor the value that stands */
+            }
+            break;
+        case CC_DUMP:
+            if (v == 1u) ed_dump();
+            break;
+        }
+    }
+}
+
+/* ---- knobs, footswitches ---- */
+static const struct { uint8_t knob, block, param; } knob_map[] = {
+    {0, FX_GLOBAL, G_VOLUME},
+    {9, FX_RV, RV_MIX},
+};
+#define KNOBS_USED (sizeof knob_map / sizeof knob_map[0])
+static uint32_t held[KNOBS_USED], last[KNOBS_USED];
 static volatile int32_t peak_in, peak_out;
 
 static void app_init(void)
 {
+    uint32_t i;
     fx_init();
-    rv_ctl.size = 6;
-    rv_ctl.predelay = 0;
-    rv_ctl.level = 512;                     /* unity */
+    for (i = 0; i < KNOBS_USED; i++)
+        last[i] = 0xFFFFu;
 }
 
 static int32_t mag(int32_t v) { return v < 0 ? -v : v; }
@@ -45,28 +127,33 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
     peak_out = po;
 }
 
-static uint16_t knob(uint32_t k) { return (uint16_t)gx_knob_steady(&held[k], gx_in.knob[k]); }
+static void toggle(uint32_t block, uint32_t param)
+{
+    fx_set(block, param, !fx_p[block][param]);
+    ed_mark(block, param);
+}
 
 static void app_poll(uint32_t now_ms)
 {
-    static uint32_t prev;
-    uint32_t sw = gx_in.switches, down = sw & ~prev;
-    (void)now_ms;
+    static uint32_t prev, settled;
+    uint32_t sw = gx_in.switches, down = sw & ~prev, i;
     prev = sw;
-    if (down & GX_SW_A) fx_ctl.od_on ^= 1u;
-    if (down & GX_SW_B) fx_ctl.dly_on ^= 1u;
-    if (down & GX_SW_C) fx_ctl.rv_on ^= 1u;
-    if (down & GX_SW_D) fx_ctl.mute ^= 1u;
-    fx_ctl.volume = knob(K_VOL);
-    fx_ctl.drive = knob(K_DRIVE);
-    fx_ctl.tone = knob(K_TONE);
-    fx_ctl.od_level = knob(K_OD_LEVEL);
-    fx_ctl.time = knob(K_TIME);
-    fx_ctl.feedback = knob(K_FB);
-    fx_ctl.dly_mix = knob(K_DLY_MIX);
-    rv_ctl.decay = knob(K_RV_DECAY);
-    rv_ctl.tone = knob(K_RV_TONE);
-    rv_ctl.mix = knob(K_RV_MIX);
+    if (down & GX_SW_A) toggle(FX_OD, P_ON);
+    if (down & GX_SW_B) toggle(FX_DLY, P_ON);
+    if (down & GX_SW_C) toggle(FX_RV, P_ON);
+    if (down & GX_SW_D) toggle(FX_GLOBAL, G_MUTE);
+    if (!settled && now_ms > 300u)          /* the knobs' first readings set their parameters */
+        settled = 1;
+    for (i = 0; settled && i < KNOBS_USED; i++) {
+        uint32_t v = gx_knob_steady(&held[i], gx_in.knob[knob_map[i].knob]);
+        if (v != last[i]) {
+            last[i] = v;
+            fx_set(knob_map[i].block, knob_map[i].param, v);
+            ed_mark(knob_map[i].block, knob_map[i].param);
+        }
+    }
+    ed_receive();
+    ed_send();
 }
 
 static int app_command(const char *line, uint32_t n)
@@ -81,11 +168,12 @@ static int app_command(const char *line, uint32_t n)
 
 static void app_status(void)
 {
-    gx_putd("od=", fx_ctl.od_on);
-    gx_putd("dly=", fx_ctl.dly_on);
-    gx_putd("rv=", fx_ctl.rv_on);
-    gx_putd("mute=", fx_ctl.mute);
-    gx_putd("vol=", fx_ctl.volume);
+    gx_putd("chain=", fx_p[FX_GLOBAL][G_SLOT1] * 100u + fx_p[FX_GLOBAL][G_SLOT2] * 10u + fx_p[FX_GLOBAL][G_SLOT3]);
+    gx_putd("od=", fx_p[FX_OD][P_ON]);
+    gx_putd("dly=", fx_p[FX_DLY][P_ON]);
+    gx_putd("rv=", fx_p[FX_RV][P_ON]);
+    gx_putd("mute=", fx_p[FX_GLOBAL][G_MUTE]);
+    gx_putd("vol=", fx_p[FX_GLOBAL][G_VOLUME]);
     gx_putd("peak_in=", (uint32_t)peak_in);
     gx_putd("peak_out=", (uint32_t)peak_out);
     peak_in = 0;

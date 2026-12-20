@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 David Hilowitz */
+ * Copyright (C) 2026 David Hilowitz
+ * tankg-fw (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain. */
 /* Galaxia stereo reverb (see fx_reverb.h). The decay setting is the T60 before the tone filter in the
  * loop, which takes a little more each pass: at 1 kHz with the tone fully up, a 3.23 s setting predicts
  * 3.15 s. Measured on a Galaxia through its analog jacks: 3.09-3.14 s, L/R correlation 0.15, 12 % of the
@@ -75,9 +76,9 @@ static float allpass(uint32_t i, float x)
     return d - g * v;
 }
 
-void rv_process(const int32_t *in, int32_t *out, uint32_t frames, uint32_t mono_input)
+void rv_process_f(float *l, float *r, uint32_t frames)
 {
-    const float to_f = 1.0f / 8388608.0f, to_i = 8388607.0f, k = 1.0f / 1023.0f;
+    const float k = 1.0f / 1023.0f;
     uint32_t len[LINES], i, n, pre, size_step, freeze = rv_ctl.freeze;
     float gain[LINES], size, decay, t60, cutoff, damp, in_gain;
     float mix_t, level_t, byp_t, d_mix, d_level, d_byp;
@@ -103,8 +104,8 @@ void rv_process(const int32_t *in, int32_t *out, uint32_t frames, uint32_t mono_
     d_byp = (byp_t - s_bypass) / (float)frames;
 
     for (n = 0; n < frames; n++) {
-        float xl = (float)in[2 * n] * to_f;
-        float xr = mono_input ? xl : (float)in[2 * n + 1] * to_f;
+        float xl = l[n];
+        float xr = r[n];
         float x, y[LINES], h[LINES], wl, wr, wet, dry, ol, or_;
         uint32_t rp, s, j;
 
@@ -148,10 +149,8 @@ void rv_process(const int32_t *in, int32_t *out, uint32_t frames, uint32_t mono_
         or_ = (dry * xr + wet * wr) * s_level;
         ol = s_bypass * xl + (1.0f - s_bypass) * ol;
         or_ = s_bypass * xr + (1.0f - s_bypass) * or_;
-        if (ol > 0.999f) ol = 0.999f; else if (ol < -0.999f) ol = -0.999f;
-        if (or_ > 0.999f) or_ = 0.999f; else if (or_ < -0.999f) or_ = -0.999f;
-        out[2 * n] = (int32_t)(ol * to_i);
-        out[2 * n + 1] = (int32_t)(or_ * to_i);
+        l[n] = ol;
+        r[n] = or_;
     }
     s_mix = mix_t;
     s_level = level_t;

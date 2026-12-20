@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     Copyright (C) 2026 tankg-fw contributors
+     The Tank-G FX editor: the effects chain and its parameters, over Web MIDI (protocol: docs/EDITOR.md). -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tank-G FX · editor</title>
+<style>
+  :root {
+    --bg: #15171a; --panel: #1f2226; --panel2: #272b30; --line: #353a41; --text: #e8e6e3; --dim: #9aa0a6;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --ok: #4cc38a; --bad: #e05a4f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  #status { color: var(--dim); font-size: 13px; flex: 1; }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+           padding: 7px 14px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button.primary { background: #2d6a4f; border-color: #2d6a4f; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 24px 0 10px; font-weight: 600; }
+  .chain { display: flex; align-items: center; gap: 0; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 10px; padding: 18px; overflow-x: auto; }
+  .io { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; padding: 0 8px; }
+  .wire { flex: 0 0 28px; height: 2px; background: var(--line); }
+  .block { flex: 0 0 150px; border: 2px solid var(--line); border-radius: 10px; background: var(--panel2);
+           padding: 12px; cursor: grab; user-select: none; position: relative; transition: border-color .15s, opacity .15s; }
+  .block.off { opacity: .55; }
+  .block.sel { box-shadow: 0 0 0 2px var(--text) inset; }
+  .block .name { font-weight: 600; }
+  .block .sub { color: var(--dim); font-size: 12px; }
+  .block .led { position: absolute; top: 12px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: #444; }
+  .block.on .led { background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .block.on { border-color: var(--c); }
+  .block .foot { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .block .arrows button { padding: 2px 8px; font-size: 12px; }
+  .block.dragging { opacity: .3; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .panel-head .title { font-size: 17px; font-weight: 600; flex: 1; }
+  .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px 24px; }
+  .param label { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-bottom: 4px; }
+  .param label b { color: var(--text); font-weight: 500; }
+  input[type=range] { width: 100%; accent-color: var(--c, #ccc); }
+  .global { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; }
+  .toggle { min-width: 92px; }
+  .toggle.on { background: var(--c, #2d6a4f); border-color: var(--c, #2d6a4f); color: #111; font-weight: 600; }
+  .hint { color: var(--dim); font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tank-G FX</h1>
+  <span id="status">Sin conectar</span>
+  <button id="reload" hidden>Leer del pedal</button>
+  <button id="connect" class="primary">Conectar</button>
+</header>
+<main>
+  <h2>Cadena</h2>
+  <div class="chain" id="chain"></div>
+  <p class="hint">Arrastra los bloques (o usa las flechas) para cambiar el orden. Haz clic en un bloque para ver sus
+    parámetros. Los pedales A, B y C del Tank-G encienden y apagan overdrive, delay y reverb; el D es mute.</p>
+
+  <h2>Parámetros</h2>
+  <div class="panel" id="panel"></div>
+
+  <h2>General</h2>
+  <div class="panel global" id="global"></div>
+</main>
+<script>
+"use strict";
+// ---- the model: the same numbers as the firmware (examples/tankg_fx/fx_chain.h) ----
+const CH = 15;                                        // MIDI channel 16
+const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119 };
+const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
+const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
+const pct = (v) => Math.round(v / 10.23) + " %";
+const BLOCKS = {
+  1: { key: "od", name: "Overdrive", sub: "Pedal A", color: "var(--od)", params: [
+        { p: 1, name: "Drive", fmt: v => pct(v) },
+        { p: 2, name: "Tono", fmt: v => hz(expo(v / 1023, 600, 8000)) },
+        { p: 3, name: "Nivel", fmt: v => pct(v) } ] },
+  2: { key: "dly", name: "Delay", sub: "Pedal B", color: "var(--dly)", params: [
+        { p: 1, name: "Tiempo", fmt: v => Math.round(40 + 1140 * (v / 1023) ** 2) + " ms" },
+        { p: 2, name: "Repeticiones", fmt: v => pct(v) },
+        { p: 3, name: "Mezcla", fmt: v => pct(v) },
+        { p: 4, name: "Tono de las repeticiones", fmt: v => hz(expo(v / 1023, 800, 12000)) } ] },
+  3: { key: "rv", name: "Reverb", sub: "Pedal C", color: "var(--rv)", params: [
+        { p: 1, name: "Decay", fmt: v => (0.3 + 11.7 * (v / 1023) ** 2).toFixed(1) + " s" },
+        { p: 2, name: "Tono", fmt: v => hz(1500 * Math.exp(2.07944154 * v / 1023)) },
+        { p: 3, name: "Mezcla", fmt: v => pct(v) },
+        { p: 4, name: "Predelay", fmt: v => Math.round(v / 1023 * 120) + " ms" },
+        { p: 5, name: "Tamaño", fmt: v => (((v * 9) >> 10) + 1) + " / 9" } ] },
+};
+// state[block][param]: the firmware's defaults until the pedal answers
+const state = { 0: [1023, 1, 2, 3, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768] };
+let selected = 1, sliding = null;
+
+// ---- MIDI ----
+let out = null, inp = null, rx = { block: 0, param: 0, msb: 0 };
+const pending = new Map();                            // "b.p" -> value, sent at most every 25 ms
+let flushTimer = null;
+
+function setStatus(text, cls) { const s = document.getElementById("status"); s.textContent = text; s.className = cls || ""; }
+
+function sendNow(b, p, v) {
+  if (!out) return;
+  out.send([0xB0 | CH, CC.BLOCK, b]); out.send([0xB0 | CH, CC.PARAM, p]);
+  out.send([0xB0 | CH, CC.MSB, v >> 7]); out.send([0xB0 | CH, CC.LSB, v & 0x7F]);
+}
+function send(b, p, v) {
+  pending.set(b + "." + p, v);
+  if (!flushTimer) flushTimer = setTimeout(() => {
+    flushTimer = null;
+    for (const [k, val] of pending) { const [bb, pp] = k.split(".").map(Number); sendNow(bb, pp, val); }
+    pending.clear();
+  }, 25);
+}
+function requestDump() { if (out) out.send([0xB0 | CH, CC.DUMP, 1]); }
+
+function onMidi(e) {
+  const [st, cc, v] = e.data;
+  if (st !== (0xB0 | CH)) return;
+  if (cc === CC.BLOCK) rx.block = v;
+  else if (cc === CC.PARAM) rx.param = v;
+  else if (cc === CC.MSB) rx.msb = v;
+  else if (cc === CC.LSB) {
+    if (state[rx.block] && rx.param < state[rx.block].length && !pending.has(rx.block + "." + rx.param)) {
+      state[rx.block][rx.param] = (rx.msb << 7) | v;
+      scheduleRender();
+    }
+  } else if (cc === CC.HELLO) setStatus("Conectado al Tank-G (protocolo v" + v + ")", "ok");
+  else if (cc === CC.DUMP && v === 2) setStatus("Conectado al Tank-G: estado leído", "ok");
+}
+
+async function connect() {
+  if (!navigator.requestMIDIAccess) { setStatus("Este navegador no tiene Web MIDI: abre la página en Chrome o Edge, en localhost.", "bad"); return; }
+  let access;
+  try { access = await navigator.requestMIDIAccess(); }
+  catch (err) { setStatus("Sin permiso para MIDI: " + err.message, "bad"); return; }
+  const pick = (ports) => [...ports.values()].find(p => /tank-g/i.test(p.name));
+  out = pick(access.outputs); inp = pick(access.inputs);
+  if (!out || !inp) { out = inp = null; setStatus("No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.", "bad"); return; }
+  inp.onmidimessage = onMidi;
+  access.onstatechange = () => { if (out && out.state === "disconnected") { out = inp = null; setStatus("Pedal desconectado", "bad"); document.getElementById("reload").hidden = true; } };
+  setStatus("Conectado a " + out.name + ", leyendo…");
+  document.getElementById("reload").hidden = false;
+  requestDump();
+}
+
+// ---- the view ----
+let renderQueued = false;
+function scheduleRender() { if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; render(); }); } }
+
+function setParam(b, p, v) { state[b][p] = v; send(b, p, v); }
+
+function moveBlock(blockId, toSlot) {                 // toSlot 0..2
+  const order = state[0].slice(1, 4), from = order.indexOf(blockId);
+  if (from < 0 || toSlot < 0 || toSlot > 2 || from === toSlot) return;
+  order.splice(from, 1); order.splice(toSlot, 0, blockId);
+  for (let s = 0; s < 3; s++) state[0][1 + s] = order[s];
+  // the firmware keeps a permutation by swapping, so send the slots front to back: each one lands
+  for (let s = 0; s < 3; s++) sendNow(0, 1 + s, order[s]);
+  render();
+}
+
+function renderChain() {
+  const chain = document.getElementById("chain");
+  chain.innerHTML = "";
+  const io = (t) => { const d = document.createElement("div"); d.className = "io"; d.textContent = t; return d; };
+  const wire = () => { const d = document.createElement("div"); d.className = "wire"; return d; };
+  chain.append(io("Entrada"));
+  state[0].slice(1, 4).forEach((id, slot) => {
+    const B = BLOCKS[id], on = !!state[id][0];
+    const el = document.createElement("div");
+    el.className = "block" + (on ? " on" : " off") + (selected === id ? " sel" : "");
+    el.style.setProperty("--c", B.color);
+    el.draggable = true;
+    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.sub}</div>
+      <div class="foot"><button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>
+      <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button></span></div>`;
+    el.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { selected = id; render(); } });
+    const [tog, left, right] = el.querySelectorAll("button");
+    tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
+    left.onclick = () => moveBlock(id, slot - 1);
+    right.onclick = () => moveBlock(id, slot + 1);
+    el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", String(id)); el.classList.add("dragging"); });
+    el.addEventListener("dragend", () => el.classList.remove("dragging"));
+    el.addEventListener("dragover", (e) => e.preventDefault());
+    el.addEventListener("drop", (e) => { e.preventDefault(); moveBlock(Number(e.dataTransfer.getData("text/plain")), slot); });
+    chain.append(wire(), el);
+  });
+  chain.append(wire(), io("Salida"));
+}
+
+function slider(label, value, fmt, color, oninput) {
+  const d = document.createElement("div");
+  d.className = "param";
+  d.style.setProperty("--c", color);
+  d.innerHTML = `<label><span>${label}</span><b>${fmt(value)}</b></label><input type="range" min="0" max="1023" value="${value}">`;
+  const r = d.querySelector("input"), b = d.querySelector("b");
+  r.addEventListener("input", () => { const v = Number(r.value); b.textContent = fmt(v); oninput(v); });
+  return d;
+}
+
+function renderPanel() {
+  const panel = document.getElementById("panel"), B = BLOCKS[selected], on = !!state[selected][0];
+  if (sliding && panel.contains(sliding)) return;     // (a slider held: redraw when it is let go)
+  panel.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "panel-head";
+  head.innerHTML = `<span class="title" style="color:${B.color}">${B.name}</span>
+    <button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>`;
+  head.querySelector("button").onclick = () => { setParam(selected, 0, on ? 0 : 1); render(); };
+  const grid = document.createElement("div");
+  grid.className = "params";
+  for (const P of B.params)
+    grid.append(slider(P.name, state[selected][P.p], P.fmt, B.color, (v) => setParam(selected, P.p, v)));
+  panel.append(head, grid);
+}
+
+function renderGlobal() {
+  const g = document.getElementById("global"), mute = !!state[0][4];
+  if (sliding && g.contains(sliding)) return;
+  g.innerHTML = "";
+  g.append(slider("Volumen general (knob 1)", state[0][0], v => v >= 1015 ? "100 %" : pct(v), "#ccc", (v) => setParam(0, 0, v)));
+  const m = document.createElement("button");
+  m.className = "toggle" + (mute ? " on" : "");
+  m.style.setProperty("--c", "var(--bad)");
+  m.textContent = mute ? "MUTE" : "Mute";
+  m.onclick = () => { setParam(0, 4, mute ? 0 : 1); render(); };
+  g.append(m);
+}
+
+function render() { renderChain(); renderPanel(); renderGlobal(); }
+
+document.getElementById("connect").onclick = connect;
+document.getElementById("reload").onclick = requestDump;
+// sliding: the slider under the pointer, while held
+document.addEventListener("pointerdown", (e) => { if (e.target.type === "range") sliding = e.target; });
+window.addEventListener("pointerup", () => { if (sliding) { sliding = null; scheduleRender(); } });
+render();
+</script>
+</body>
+</html>

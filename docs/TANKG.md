@@ -153,17 +153,19 @@ problema está en la salida; si `peak_in` no se mueve, en la entrada.
 
 ## Fase 2: efectos (`examples/tankg_fx`)
 
-Overdrive → delay → reverb → volumen general. La reverb es la de `examples/reverb` de GalaxiaSDK; el overdrive y
-el delay son nuevos (`fx_chain.c`).
+Overdrive, delay y reverb en el orden que quieras, y después el volumen general. La reverb es la de
+`examples/reverb` de GalaxiaSDK; el overdrive y el delay son nuevos (`fx_chain.c`). La cadena y los parámetros se
+editan desde el navegador: ver [EDITOR.md](EDITOR.md).
 
 | Control | Función |
 |---|---|
 | Knob 1 | Volumen general (a tope: ganancia 1) |
-| Knobs 2, 3, 4 | Overdrive: drive, tono, nivel |
-| Knobs 5, 6, 7 | Delay: tiempo (40 ms a 1,2 s), repeticiones, mezcla |
-| Knobs 8, 9, 10 | Reverb: decay, tono, mezcla |
+| Knob 10 | Mezcla de la reverb |
+| Knobs 2–9 y 11–15 | Nada, de momento |
 | Pedal A, B, C | Overdrive, delay y reverb on / off (al apagar el delay, las repeticiones se apagan solas) |
 | Pedal D | Mute |
+
+Un knob manda sobre su parámetro cuando lo giras; hasta entonces vale lo que pongas en el editor.
 
 ```
 JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_fx

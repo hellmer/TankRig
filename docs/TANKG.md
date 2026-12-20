@@ -150,3 +150,23 @@ problema está en la salida; si `peak_in` no se mueve, en la entrada.
 **Suena** (20 dic 2026). La consola acepta además `o c0 1` (pin como salida, a 1 o 0), `i c0` (pin como entrada) y
 `s` (estado de los puertos A, B, C y H), para probar pines sin volver a instalar.
 
+
+## Fase 2: efectos (`examples/tankg_fx`)
+
+Overdrive → delay → reverb → volumen general. La reverb es la de `examples/reverb` de GalaxiaSDK; el overdrive y
+el delay son nuevos (`fx_chain.c`).
+
+| Control | Función |
+|---|---|
+| Knob 1 | Volumen general (a tope: ganancia 1) |
+| Knobs 2, 3, 4 | Overdrive: drive, tono, nivel |
+| Knobs 5, 6, 7 | Delay: tiempo (40 ms a 1,2 s), repeticiones, mezcla |
+| Knobs 8, 9, 10 | Reverb: decay, tono, mezcla |
+| Pedal A, B, C | Overdrive, delay y reverb on / off (al apagar el delay, las repeticiones se apagan solas) |
+| Pedal D | Mute |
+
+```
+JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_fx
+python3 tools/gx_softkey.py
+python3 tools/gx_flash.py install build/tankg_fx/tankg_fx.bin ~/Descargas/backup_20261217_115324/flash_full_1MiB.bin
+```

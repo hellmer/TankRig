@@ -156,7 +156,7 @@ const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_
 // block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
 const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4;
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
-const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, N: 45 };
+const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 47 };
 const BLOCK_IDS = [1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16];
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
@@ -288,8 +288,8 @@ function onMidi(e) {
     if (rx.block === 6 && rx.param < ST.N) {        // the meters, and the tuner's readings
       const val = (rx.msb << 7) | v, was = state[6][rx.param];
       state[6][rx.param] = val;
-      if ((rx.param === ST.POOL || rx.param === ST.POOL_ALL || rx.param === ST.CPU1) && val !== was) scheduleRender();   // («Añadir», the second core)
-      if (rx.param >= ST.TUNER) {
+      if ((rx.param === ST.POOL || rx.param === ST.POOL_ALL || rx.param === ST.CPU1 || rx.param === ST.OVERLOAD || rx.param === ST.WDT_BOOT) && val !== was) scheduleRender();   // («Añadir», the second core)
+      if (rx.param >= ST.TUNER && rx.param < ST.TUNER + 3) {
         if (rx.param === ST.TUNER) tuner.hi = val;
         else if (rx.param === ST.TUNER + 1) tuner.lo = val;
         else { tuner.chz = tuner.hi << 14 | tuner.lo; tuner.seen = true; tuner.at = performance.now(); scheduleTuner(); }
@@ -649,7 +649,9 @@ function renderMeters() {
       <td class="n cpu">${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td>
       <td class="n">${kib} KiB</td></tr>`;
   }
-  m.innerHTML = `
+  const warn = (S[ST.OVERLOAD] ? `<div class="hint" style="margin:0 0 8px;color:var(--bad);border-color:var(--bad)"><b>Sin CPU:</b> el pedal se quedaba sin tiempo para procesar el audio y apagó ${S[ST.OVERLOAD] > 1 ? S[ST.OVERLOAD] + " veces " : ""}NAM (o todos los bloques) para no colgarse. Quita bloques o apaga «Correr a 48 kHz».</div>` : "")
+             + (S[ST.WDT_BOOT] ? `<div class="hint" style="margin:0 0 8px;color:var(--bad);border-color:var(--bad)">El pedal se había colgado y se reinició: ha arrancado con NAM apagado.</div>` : "");
+  m.innerHTML = warn + `
     <div class="meter"><label><span>CPU de la cadena (media · pico)</span><b>${pm(S[0])} · ${pm(S[1])}</b></label>
       <div class="bar${level(S[1])}"><div class="fill" style="width:${Math.min(100, S[0] / 10)}%"></div>
       <div class="peak" style="left:${Math.min(99.6, S[1] / 10)}%"></div></div></div>

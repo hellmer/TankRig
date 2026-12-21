@@ -156,12 +156,16 @@ static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
 #define ST_CPU_B 8u
 #define ST_MEM_B 25u
 #define ST_TUNER 42u
-#define STATS_N 45u
+#define ST_OVERLOAD 45u                     /* 45: times the overload guard switched blocks off; 46: started after a
+                                             * watchdog reset (NAM left off) */
+#define STATS_N 47u
 #define TUNER_BITS (7ull << ST_TUNER)
 static uint16_t stats[STATS_N];
 static uint64_t stats_dirty;
 static uint8_t ed_live;
 static volatile uint32_t audio_ticks, audio_peak;
+static volatile uint32_t overloads;             /* the overload guard (app_audio) */
+static uint8_t wdt_boot;                        /* this start followed a watchdog reset */
 uint32_t fx_ticks(void) { return fm1_ticks(); }
 static uint8_t nam_result;                  /* 0 none, 1 loaded, 2 refused: sent once */
 static uint32_t nam_words, nam_chunk, nam_wacc, nam_sum, nam_receiving;
@@ -369,12 +373,14 @@ static void stats_update(uint32_t now_ms)
     stats[5] = (uint16_t)(!fx_p[FX_GLOBAL][G_CPU1] ? 0u : fm1_cpu1_on ? 1u : 2u);
     stats[6] = (uint16_t)((fx_pool_used() + 1023u) / 1024u);
     stats[7] = (uint16_t)(fx_pool_bytes() / 1024u);
+    stats[ST_OVERLOAD] = (uint16_t)(overloads > 16383u ? 16383u : overloads);
+    stats[ST_OVERLOAD + 1u] = wdt_boot;
     for (b = 1; b < FX_BLOCKS; b++) {
         stats[ST_CPU_B + b] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
         stats[ST_MEM_B + b] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
     }
     if (ed_live)
-        stats_dirty |= (1ull << ST_TUNER) - 1u;
+        stats_dirty |= ((1ull << STATS_N) - 1u) & ~TUNER_BITS;
 }
 
 static void ed_receive(void)
@@ -435,11 +441,17 @@ static void app_init(void)
     st_cfg_boot(fs_cfg, sizeof fs_cfg);         /* the saved footswitch settings, if any */
     fs_changed = 0;
     st_boot();                                  /* (before the audio: the last preset's parameters) */
+    if (GX_DBG[DBG_P3RST] & 4u) {               /* the watchdog reset us (P3 reset source, kept by the runtime
+                                                 * before .bss is cleared): start with NAM off, in case it was that */
+        wdt_boot = 1;
+        fx_p[FX_NAM][P_ON] = 0;
+    }
     for (i = 0; i < KNOBS_USED; i++)
         last[i] = 0xFFFFu;
 }
 
 static int32_t mag(int32_t v) { return v < 0 ? -v : v; }
+static uint32_t over_run;
 
 static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
 {
@@ -449,6 +461,21 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
     fx_process(in, out, frames);
     dt = fm1_ticks() - t0;
     audio_ticks += dt;
+    /* the overload guard: three blocks in a row past 90 % of the block's time leave nothing for the main loop
+     * (USB, the editor, the watchdog): NAM goes off, and if that was not it, every block */
+    if (dt > BLOCK_TICKS * 9u / 10u) {
+        if (++over_run >= 3u) {
+            uint32_t b;
+            over_run = 0;
+            if (fx_p[FX_NAM][P_ON])
+                fx_p[FX_NAM][P_ON] = 0;
+            else
+                for (b = FX_OD; b < FX_BLOCKS; b++)
+                    if (FX_IS_BLOCK(b)) fx_p[b][P_ON] = 0;
+            overloads++;
+        }
+    } else
+        over_run = 0;
     if (dt > audio_peak) audio_peak = dt;
     for (i = 0; i < frames; i++) {
         if (mag(in[2 * i]) > pi) pi = mag(in[2 * i]);
@@ -518,6 +545,13 @@ static void app_poll(uint32_t now_ms)
             ed_mark(knob_map[i].block, knob_map[i].param);
         }
     }
+    {
+        static uint32_t seen;
+        if (overloads != seen) {                /* the guard switched blocks off: the editor shows it */
+            seen = overloads;
+            ed_all_params();
+        }
+    }
     fx_poll(now_ms);
     panel_poll();
     stats_update(now_ms);
@@ -567,6 +601,8 @@ static void app_status(void)
     gx_putd("fx_peak_pm=", stats[1]);
     gx_putd("mute=", fx_p[FX_GLOBAL][G_MUTE]);
     gx_putd("pool_kib=", stats[6]);
+    gx_putd("overloads=", overloads);
+    gx_putd("wdt_boot=", wdt_boot);
     gx_putd("cpu1=", stats[5]);
     if (fx_p[FX_GLOBAL][G_TUNER])
         gx_putd("tuner_chz=", tuner_chz);

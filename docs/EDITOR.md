@@ -146,4 +146,4 @@ Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha
 audio que llegaron tarde desde el arranque; 5 segundo núcleo (0 apagado, 1 funcionando, 2 retirado: un núcleo); 6
 memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16), en milésimas;
 25 + b su memoria, en KiB. Y el afinador, en cuanto tiene una lectura nueva: 42 y 43 la frecuencia en centésimas de
-hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador.
+hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido).

@@ -38,7 +38,7 @@ segundo núcleo). Cada bloque de audio termina el último trozo del anterior, as
 todo el tiempo; a cambio, con dos núcleos NAM va 32 muestras (0,73 ms) tarde (al cambiar de uno a dos, NAM vuelve a
 entrar desde el silencio). En algunas unidades de esta familia de chips el segundo núcleo lee mal la RAM
 compartida bajo carga: el firmware lo vigila y, si falla, lo retira y sigue con un núcleo hasta apagar (el medidor dice
-«no disponible»). Medido en un Tank-G v2: 10 minutos con NAM a 48 kHz sin un solo fallo.
+«no disponible»). Viene encendido. Medido en un Tank-G v2: 10 minutos con NAM a 48 kHz sin un solo fallo.
 
 ## NAM
 

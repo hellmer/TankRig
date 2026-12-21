@@ -514,7 +514,7 @@ function namLoader() {
     <div style="margin-top:8px">Captura NAM A2 (se usa su versión Lite, la de 3 canales). Se guarda en el hueco elegido del
     pedal (16 huecos) con su nombre, su salida y su ajuste de 48 kHz; «Usar» la vuelve a cargar. Un preset recuerda la
     captura que usa. Mientras carga una captura el bloque NAM se calla un momento. El pedal funciona a 44,1 kHz; una captura de 48 kHz corrida tal cual suena con su ecualización un 8 % más
-    grave, así que «Correr a 48 kHz» la remuestrea (un 10 % más de CPU) y suena como en el plugin. Se activa solo al
+    grave, así que «Correr a 48 kHz» la remuestrea (gasta algo más de CPU) y suena como en el plugin. Se activa solo al
     cargar una captura de 48 kHz.</div>`;
   const st = d.querySelector(".nam-state");
   const curName = curModel < N_MODELS && models[curModel] ? models[curModel] : namName;

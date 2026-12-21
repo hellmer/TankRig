@@ -36,7 +36,7 @@
 #define FRAMES_MAX 128u
 
 volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
-    [FX_GLOBAL] = {1023, 0, 0, 0, FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV, 0, 0, 0},
+    [FX_GLOBAL] = {1023, 0, 0, 1, FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV, 0, 0, 0},
     [FX_OD] = {0, 400, 600, 512},
     [FX_DLY] = {0, 400, 400, 400, 700},
     [FX_RV] = {0, 512, 512, 400, 0, 768},
@@ -82,7 +82,7 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 /* ---- the memory pool ---- */
 #define DLY_BYTES (DLY_LEN * 2u)
 #define RV_BYTES ((1499u + 1877u + 2251u + 2647u + 3001u + 3373u + 3797u + 4373u + 347u + 557u + 5292u) * 4u)
-#define NAM_BYTES (7803u * 3u * 4u + (33u * 16u + 33u * 20u + 256u + 512u) * 4u)   /* its history + the resampler */
+#define NAM_BYTES (7803u * 3u * 4u + (81u * 16u + 74u * 20u) * 2u + (144u + 200u) * 4u)   /* its history + the resampler */
 #define PITCH_BYTES (3000u * 4u)
 /* the pool: the RAM the rest of the firmware leaves (about 2 KiB stay free), so the chain holds as much as fits:
  * the five first blocks all at once take 321 KiB; the ping-pong alone 259 KiB */

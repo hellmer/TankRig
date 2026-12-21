@@ -27,6 +27,9 @@ anterior, con la misma entrada.
   nueva el bloque NAM se calla, y arranca con fundido como siempre), líneas de retardo del tamaño de la lectura más
   lejana (pitch: 3000 muestras). Los filtros del remuestreo guardan solo media tabla: la fase PH − p es la fase p
   al revés.
+- **Remuestreo con fases exactas y en enteros** (21 dic): 160/147 da 160 fases de subida y 147 de bajada, cada una con
+  sus tomas (16 bits), en vez de calcular dos fases vecinas e interpolar: la mitad de tomas por muestra, y cada una con
+  un producto-suma de 64 bits. Misma respuesta y mismo residuo (`tests/resample_test.c`).
 - **NAM en enteros** (21 dic): medido instrucción a instrucción en el pedal (360 MHz), una suma o un producto float
   cuesta 2 ciclos; un producto-suma de 64 bits, 2; una instrucción con dos productos-suma de 16 bits, 1; leer una
   palabra, 2. Por eso las convoluciones van en 16 bits (un peso por dos muestras en cada instrucción, con el error de
@@ -42,7 +45,7 @@ anterior, con la misma entrada.
   están en una reserva común (`pool` en fx_chain.c) y solo los ocupa un bloque que está en la cadena. Un bloque
   nuevo pide su memoria con un `X_attach(mem)` y declara su tamaño; `fx_init` comprueba que cuadra.
 - **Lo que no se toca**: el delay ya guarda en 16 bits (decisión de GalaxiaSDK, 90 dB de rango); la reverb y el
-  predelay siguen en float, y el remuestreo 44,1↔48 kHz mantiene sus 64 fases. Bajar cualquiera de ellos ahorraría
+  predelay siguen en float, y el remuestreo 44,1↔48 kHz mantiene sus 16 y 20 tomas. Bajar cualquiera de ellos ahorraría
   memoria pero empeoraría el sonido.
 
 - **Efectos de GalaxiaSDK** (`fx_mfx.c`): el código de cada efecto queda tal cual (su salida es idéntica bit a bit a

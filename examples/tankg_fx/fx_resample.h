@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
 /* 44.1 <-> 48 kHz around a block that wants 48 kHz (a NAM capture trained at 48 kHz): windowed-sinc interpolation,
- * 16 taps up, 20 down, cut at 19.8 kHz, 64 phases with linear interpolation between them. About 0.8 ms of delay. */
+ * 16 taps up, 20 down, cut at 19.8 kHz. About 0.8 ms of delay. */
 #pragma once
 #include <stdint.h>
 

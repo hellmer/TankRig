@@ -1,0 +1,168 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 tankg-fw contributors */
+/* 20. Resonance remover: finds the narrow peaks that stick out of the spectrum (the fizz and the whistles an amp
+ * capture or a cabinet can leave, a ringing room note) and cuts each with a narrow filter while it is there.
+ *   main  sensitivity: a peak counts once it stands 12 dB (at 0) to 3 dB (at 1) above its surroundings
+ *   a     depth: the most it cuts, 0 to 18 dB                    c  release: how fast a cut lets go, 1 s to 50 ms
+ *   b     from where it looks: 300 Hz to 4 kHz (up to 12 kHz)
+ * Every fourth block (11.6 ms) it looks at the last 256 samples (Hann window, FFT: 172 Hz a bin; each bin's power
+ * averaged over the last looks, 60 ms), compares each bin with the average of the bins around it (a third of an octave), and takes the four peaks that stand out most. Four
+ * bell filters (Q 5) follow them: a filter that is cutting keeps its frequency while its peak stays within a bin and
+ * a half; a free one moves to a new peak. A cut grows in about 20 ms and lets go as the release says. */
+#include "fx_multi.h"
+#include "fx_biquad.h"
+
+#define N 256u
+#define LOG2N 8u
+#define BANDS 4u
+#define LOOK_EVERY 4u                           /* blocks */
+
+struct state {
+    uint32_t started, pos, blocks;
+    float ring[N];
+    float re[N], im[N], tw[N / 2][2];
+    float pw[N / 2], db[N / 2], sum[N / 2 + 1];   /* each bin's power, averaged over the looks (60 ms) */
+    float hz[BANDS], cut[BANDS], want[BANDS];   /* each filter: where, its cut now and the cut wanted (dB, <= 0) */
+    struct bq f[BANDS];
+    struct bq_st z[2][BANDS];
+};
+_Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "resonance remover: more than the arena");
+
+static inline float log2_fast(float x)          /* within 0.09 of log2 (the float's exponent, a straight mantissa) */
+{
+    union { float f; int32_t i; } u = {x};
+    return (float)(u.i - 0x3F800000) * (1.0f / 8388608.0f);
+}
+
+/* in place, radix 2, s->re / s->im: the bit reversal and the stages from first_len up to last_len (2 .. N) */
+static void fft(struct state *s, uint32_t first_len, uint32_t last_len)
+{
+    uint32_t i, j, len, k;
+    for (i = 1, j = 0; first_len == 2u && i < N; i++) {   /* bit reversal */
+        uint32_t bit = N >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j |= bit;
+        if (i < j) {
+            float t = s->re[i]; s->re[i] = s->re[j]; s->re[j] = t;
+            t = s->im[i]; s->im[i] = s->im[j]; s->im[j] = t;
+        }
+    }
+    for (len = first_len; len <= last_len; len <<= 1) {
+        const uint32_t half = len >> 1, step = N / len;
+        for (i = 0; i < N; i += len)
+            for (k = 0; k < half; k++) {
+                const float wr = s->tw[k * step][0], wi = s->tw[k * step][1];
+                float *ar = &s->re[i + k], *ai = &s->im[i + k], *br = &s->re[i + k + half], *bi = &s->im[i + k + half];
+                const float tr = wr * *br - wi * *bi, ti = wr * *bi + wi * *br;
+                *br = *ar - tr; *bi = *ai - ti;
+                *ar += tr; *ai += ti;
+            }
+    }
+}
+
+static void look_begin(struct state *s)        /* the window and the FFT's first four stages */
+{
+    uint32_t i;
+    for (i = 0; i < N; i++) {                   /* the window, oldest first */
+        float w = 0.5f - 0.5f * s->tw[i & (N / 2 - 1u)][0] * (i < N / 2 ? 1.0f : -1.0f);   /* cos(2 pi i / N) */
+        s->re[i] = s->ring[(s->pos + i) & (N - 1u)] * w;
+        s->im[i] = 0.0f;
+    }
+    fft(s, 2u, 16u);
+}
+
+static void look(struct state *s, const struct mfx_knobs *k)   /* the rest of the FFT, the peaks, the filters */
+{
+    const float thr = 12.0f - 9.0f * k->main, depth = 18.0f * k->a;
+    const float rel = 1.0f - mfx_expo(k->c, 0.0116f, 0.21f);     /* per look: 11.6 ms against 1 s .. 55 ms */
+    const uint32_t lo = (uint32_t)(mfx_expo(k->b, 300.0f, 4000.0f) * (float)N / MFX_SR) + 1u;
+    const uint32_t hi = (uint32_t)(12000.0f * (float)N / MFX_SR);
+    uint32_t i, b, npk = 0;
+    float top = -200.0f, ex[BANDS] = {0}, at[BANDS] = {0};
+    fft(s, 32u, N);
+    s->sum[0] = 0.0f;
+    for (i = 0; i < N / 2; i++) {               /* each bin's level in dB, and a running sum for the averages */
+        s->pw[i] += 0.2f * (s->re[i] * s->re[i] + s->im[i] * s->im[i] - s->pw[i]);   /* (one look of noise is too
+                                                 * jagged: its bins scatter by 5 to 10 dB) */
+        s->db[i] = 3.0103f * log2_fast(s->pw[i] + 1e-12f);
+        if (i >= lo && s->db[i] > top) top = s->db[i];
+        s->sum[i + 1] = s->sum[i] + s->db[i];
+    }
+    for (i = lo; i <= hi && i + 1u < N / 2; i++) {
+        uint32_t w = i / 12u > 2u ? i / 12u : 2u, a = i > w ? i - w : 0u, z = i + w + 1u < N / 2 ? i + w + 1u : N / 2;
+        float around, e;
+        if (s->db[i] < s->db[i - 1] || s->db[i] < s->db[i + 1] || s->db[i] < top - 50.0f)
+            continue;                           /* not a peak, or in the noise */
+        around = (s->sum[z] - s->sum[a] - s->db[i]) / (float)(z - a - 1u);
+        e = s->db[i] - around - thr;
+        if (e <= 0.0f)
+            continue;
+        if (npk == BANDS && e <= ex[BANDS - 1u])
+            continue;                           /* keep the four largest, largest first */
+        b = npk < BANDS ? npk++ : BANDS - 1u;
+        for (; b && ex[b - 1u] < e; b--) { ex[b] = ex[b - 1u]; at[b] = at[b - 1u]; }
+        {
+            float d = s->db[i - 1] - 2.0f * s->db[i] + s->db[i + 1];   /* the peak between bins (a parabola) */
+            ex[b] = e;
+            at[b] = ((float)i + (d < 0.0f ? 0.5f * (s->db[i - 1] - s->db[i + 1]) / d : 0.0f)) * MFX_SR / (float)N;
+        }
+    }
+    for (b = 0; b < BANDS; b++)
+        s->want[b] = 0.0f;
+    for (i = 0; i < npk; i++) {                 /* each peak to the filter on it, else to a free one */
+        uint32_t use = BANDS;
+        float c = -(ex[i] + 3.0f > depth ? depth : ex[i] + 3.0f);
+        for (b = 0; b < BANDS; b++)
+            if (s->hz[b] > 0.0f && (s->hz[b] - at[i] < 260.0f && at[i] - s->hz[b] < 260.0f)) { use = b; break; }
+        for (b = 0; use == BANDS && b < BANDS; b++)
+            if (s->cut[b] > -0.5f && s->want[b] == 0.0f) { use = b; s->hz[b] = at[i]; }
+        if (use < BANDS && c < s->want[use])
+            s->want[use] = c;
+    }
+    for (b = 0; b < BANDS; b++) {
+        float c = s->cut[b];
+        c = s->want[b] < c ? c + 0.45f * (s->want[b] - c) : s->want[b] + rel * (c - s->want[b]);
+        c = c > -0.05f && s->want[b] == 0.0f ? 0.0f : c;
+        if (s->cut[b] == 0.0f && c != 0.0f)     /* waking up: from a clean state */
+            s->z[0][b] = s->z[1][b] = (struct bq_st){0.0f, 0.0f};
+        s->cut[b] = c;
+        if (s->hz[b] > 0.0f)
+            s->f[b] = bq_design(0, s->hz[b], s->cut[b], 5.0f);
+    }
+}
+
+static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
+{
+    struct state *s = p;
+    uint32_t n, b, side;
+    if (!s->started) {                          /* the FFT's turns: e^(-2 pi i k / N) */
+        for (n = 0; n < N / 2; n++) {
+            float sn, cs;
+            bq_sincos(2.0f * MFX_PI * (float)n / (float)N, &sn, &cs);
+            s->tw[n][0] = cs;
+            s->tw[n][1] = -sn;
+        }
+        s->started = 1;
+    }
+    for (n = 0; n < frames; n++) {              /* what it listens to: the left side (or the only one) */
+        s->ring[s->pos] = l[n];
+        s->pos = (s->pos + 1u) & (N - 1u);
+    }
+    if (++s->blocks == LOOK_EVERY - 1u)         /* (split over two blocks: half the peak load) */
+        look_begin(s);
+    else if (s->blocks >= LOOK_EVERY) {
+        s->blocks = 0;
+        look(s, k);
+    }
+    for (b = 0; b < BANDS; b++) {
+        if (s->cut[b] == 0.0f)
+            continue;                           /* a filter at rest: nothing to do */
+        for (side = 0; side < (r == l ? 1u : 2u); side++) {
+            float *x = side ? r : l;
+            for (n = 0; n < frames; n++)
+                x[n] = bq_run(&s->f[b], &s->z[side][b], x[n]);
+        }
+    }
+}
+
+const struct mfx_effect mfx_dereso = {"Resonance remover", sizeof(struct state), process};

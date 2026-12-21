@@ -45,10 +45,13 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
 | Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 404 KiB de memoria | Sin probar |
 | Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
-| Efectos disponibles | Parcial | 15: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi, puerta de ruido, fuzz (UltraRig: 40) | Sin oír los nuevos |
+| Efectos disponibles | Parcial | 17: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi, puerta de ruido, fuzz, ecualizador, antirresonancias (UltraRig: 40) | Sin oír los nuevos |
 | Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Parcial | un overdrive genérico y un fuzz con dos tipos, Big Muff y Fuzz Face (`fx_m_fuzz.c`: sobremuestreo 2x y recorte antialiasing); TS9, Klon y RAT faltan | Sin oír |
 | Puerta de ruido | Hecho | `fx_m_gate.c`: umbral, cierre y cuánto cierra; histéresis de 6 dB y 40 ms de espera, sin cortar un si grave que se apaga | Sin oír |
-| Wah, Whammy, compresor, ecualizador | Falta | | — |
+| Sin clics al cambiar | Hecho | NAM y el pitch se funden en 12 ms al encender y apagar; NAM arranca desde silencio (no con lo que oyó la última vez); al cambiar de captura la anterior se funde a silencio antes de cargar la nueva, y la carga no deja pasar la señal seca; cambiar 44,1/48 kHz se funde y arranca de nuevo; un orden nuevo de la cadena se funde 12 ms en cada sentido | Sin oír |
+| Ecualizador | Hecho | `fx_m_eq.c`: graves (estante a 100 Hz), medios (campana, 150 Hz–5 kHz) y agudos (estante a 3,5 kHz), ±15 dB | Sin oír |
+| Antirresonancias (quitar fizz y pitidos, como hacen plugins tipo OffFizzer) | Hecho | `fx_m_dereso.c`, diseño propio: cada 11,6 ms mira el espectro (FFT de 256), busca hasta 4 picos estrechos que sobresalen de lo que tienen alrededor y los corta con filtros estrechos mientras están | Sin oír |
+| Wah, Whammy, compresor | Falta | | — |
 | Cadenas en paralelo A/B, L/R «Wide» | Falta | la cadena es en serie | — |
 | Herramientas de bajo (EQ 6 bandas, crossover) | Falta | (el Tank-B no es nuestro objetivo; el afinador sí llega al Si grave) | — |
 | Optimización de CPU y memoria | Hecho, regla fija | docs/OPTIMIZACION.md; medidores por bloque en el editor | Sin medir los nuevos |
@@ -67,15 +70,15 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Presets | Hecho | 15 (UltraRig: 32), con cadena, parámetros, captura y pedales; vuelve el último al encender | Sin probar |
 | Escenas por preset | Falta | se podría guardar 4 juegos de on/off y parámetros por preset | — |
 | Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales | Sin probar |
-| Colores de los LED de los pedales | Falta | localizados en el firmware de fábrica (12 LED WS2812 por SPI1, PC10); falta el controlador | — |
+| Colores de los LED de los pedales | Hecho | 3 LED por pedal: el color del bloque que enciende su toque (fuerte encendido, tenue apagado), rojo el mute, blanco los cambios de preset, amarillo el tap tempo, cian el afinador; apagados al afinar | Sin ver: el orden de colores (verde, rojo, azul) y qué grupo es cada pedal están deducidos |
 | Tap tempo | Parcial | solo el delay; el eco de cinta, el ping-pong y las modulaciones aceptan tempo pero no está conectado | Sin probar |
 | Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, como el de fábrica: la nota en la pantalla (punto = sostenido) y los LED de los knobs como aguja (29 pasos) | Sin probar |
-| Pantalla y LED de los knobs | Parcial | sabemos manejarlos (registro de 29 bits, leído del firmware de fábrica); hoy solo los usa el afinador | Sin probar |
+| Pantalla y LED de los knobs | Parcial | registro de 29 bits, leído del firmware de fábrica; el afinador y el número de preset; los LED de los knobs, encendidos como en el arranque de fábrica | Sin ver |
 | Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, siempre en alta calidad y con los graves cuidados (bajo) | Sin oír |
 | Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
 | Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
 | Luz trasera como vúmetro | Falta | | — |
-| Número de preset en la pantalla | Falta | la pantalla es de un dígito de 7 segmentos con punto | — |
+| Número de preset en la pantalla | Hecho | un dígito: presets 1..9 y A b C d E F (10..15); un guion sin preset | Sin ver |
 | Cambio de preset sin cortes | Parcial | hay un fundido de un bloque al cambiar la cadena; un preset con otra captura NAM tarda en leerla | Sin medir |
 
 ## 7. Conectividad

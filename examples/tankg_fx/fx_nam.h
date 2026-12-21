@@ -20,6 +20,10 @@ int nam_rx_end(uint32_t count);
 void nam_rx_raw(uint32_t i, uint32_t bits);
 uint32_t nam_word(uint32_t i);              /* the loaded model's word i, in that layout */
 int nam_loaded(void);
+int nam_loading(void);                      /* a model is coming in (silent meanwhile) */
+void nam_quiet(int on);                     /* 1: fade the output out (the audio; nam_rx_begin waits for it) */
+int nam_is_quiet(void);
+void nam_restart(void);                     /* the next block starts from an empty history (and fades in) */
 extern const uint32_t nam_bytes;            /* the memory nam_attach wants (its history) */
 void nam_attach(float *mem);                /* the history, lent by the chain while NAM is in it; starts it clean */
 

@@ -1,7 +1,7 @@
 # Editor de la cadena de efectos
 
 `tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI). Sirve para:
-montar la cadena (hasta 8 bloques de 15: puerta de ruido, fuzz, overdrive, delay, reverb, NAM, pitch shifter y los
+montar la cadena (hasta 8 bloques de 17: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive, delay, reverb, NAM, pitch shifter y los
 efectos de GalaxiaSDK: chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate y lo-fi), ordenarla arrastrando o con las flechas,
 encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
 segundo núcleo para NAM, guardar presets y capturas NAM en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
@@ -155,10 +155,12 @@ página muestre el que vale).
 | 16 lo-fi | 0 on; 1 crush (44,1 kHz a 1,5 kHz); 2 bits (16 a 3); 3 tono; 4 drive; 5 mezcla |
 | 17 puerta de ruido | 0 on; 1 umbral (−80 a −30 dBFS); 2 cierre (20 ms–0,8 s); 3 cuánto cierra (10 a 90 dB); 5 mezcla. Mejor la primera de la cadena |
 | 18 fuzz | 0 on; 1 fuzz; 2 tono (Big Muff: graves a agudos pasando por el hueco de medios; Fuzz Face: oscuro a brillante); 3 volumen; 4 tipo (hasta la mitad Big Muff, desde la mitad Fuzz Face); 5 mezcla (a la mitad entra el limpio entero: los graves del bajo) |
+| 19 ecualizador | 0 on; 1 graves (estante a 100 Hz, ±15 dB, 0 a la mitad); 2 medios (campana Q 0,9, ±15 dB); 3 frecuencia de medios (150 Hz–5 kHz); 4 agudos (estante a 3,5 kHz, ±15 dB); 5 mezcla |
+| 20 antirresonancias | 0 on; 1 sensibilidad (un pico cuenta si sobresale 12 a 3 dB de lo de alrededor); 2 profundidad (corte máximo, 0 a 18 dB); 3 desde (300 Hz–4 kHz, hasta 12 kHz); 4 recuperación (1 s a 55 ms); 5 mezcla. Muy sensible y desde abajo también toca los armónicos de las notas |
 
 Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
 0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de
 audio que llegaron tarde desde el arranque; 5 segundo núcleo (0 apagado, 1 funcionando, 2 retirado: un núcleo); 6
 memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16), en milésimas;
 25 + b su memoria, en KiB. Y el afinador, en cuanto tiene una lectura nueva: 42 y 43 la frecuencia en centésimas de
-hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido). 47 y 48: la CPU de los bloques 17 y 18; 49 y 50: su memoria.
+hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido). 47 y 48: la CPU de los bloques 17 y 18; 49 y 50: su memoria; 51 y 52: la CPU de los bloques 19 y 20; 53 y 54: su memoria.

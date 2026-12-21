@@ -149,7 +149,8 @@ static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
 /* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
  *   0 CPU average and 1 peak (per mille of the audio block), 2 RAM used and 3 RAM in all (KiB), 4 late blocks,
  *   5 the second core (0 off, 1 working, 2 retired: one core), 6 the blocks' memory pool used and 7 its size (KiB),
- *   8 + b each block's CPU (per mille), 25 + b its memory (KiB), b = 1..16; for b = 17, 18: 30 + b and 32 + b
+ *   8 + b each block's CPU (per mille), 25 + b its memory (KiB), b = 1..16; for b = 17, 18: 30 + b and 32 + b;
+ *   for b = 19, 20: 32 + b and 34 + b
  * and the tuner, as soon as it has a new reading: 42 / 43 the frequency in hundredths of a hertz (high / low 14
  * bits), then 44 its counter (the reading is complete when the counter arrives) */
 #define FX_STATS 6u
@@ -158,8 +159,8 @@ static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
 #define ST_TUNER 42u
 #define ST_OVERLOAD 45u                     /* 45: times the overload guard switched blocks off; 46: started after a
                                              * watchdog reset (NAM left off) */
-#define ST_HI_B 30u                         /* blocks 17 and 18: CPU 47, 48, memory 49, 50 */
-#define STATS_N 51u
+#define ST_HI_B 30u                         /* blocks 17 and 18: CPU 47, 48, memory 49, 50; 19, 20: 51, 52 and 53, 54 */
+#define STATS_N 55u
 #define TUNER_BITS (7ull << ST_TUNER)
 static uint16_t stats[STATS_N];
 static uint64_t stats_dirty;
@@ -377,7 +378,8 @@ static void stats_update(uint32_t now_ms)
     stats[ST_OVERLOAD] = (uint16_t)(overloads > 16383u ? 16383u : overloads);
     stats[ST_OVERLOAD + 1u] = wdt_boot;
     for (b = 1; b < FX_BLOCKS; b++) {
-        uint32_t c = b <= 16u ? ST_CPU_B + b : ST_HI_B + b, m = b <= 16u ? ST_MEM_B + b : ST_HI_B + 2u + b;
+        uint32_t c = b <= 16u ? ST_CPU_B + b : b <= 18u ? ST_HI_B + b : ST_HI_B + 2u + b;
+        uint32_t m = b <= 16u ? ST_MEM_B + b : b <= 18u ? ST_HI_B + 2u + b : ST_HI_B + 4u + b;
         stats[c] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
         stats[m] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
     }
@@ -513,13 +515,71 @@ static uint32_t tuner_panel_word(uint32_t f)
     return 0x10000000u | (uint32_t)tg_note_seg[best] << 16 | ((p & 1) ? 3u << ((p - 1) / 2) : 1u << (p / 2));
 }
 
+/* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none; the
+ * knob LEDs and the indicators as the stock start leaves them */
+static const uint8_t tg_digit_seg[16] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F,
+                                         0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71};   /* 0..9, A b C d E F */
+static uint32_t preset_panel_word(void)
+{
+    const uint32_t p = st_cur_preset, seg = p < ST_PRESETS ? tg_digit_seg[p + 1u] : 0x40u;
+    return (TG_PANEL_BOOT & ~(0xFFu << 16)) | seg << 16;
+}
+
 static void panel_poll(void)
 {
     static uint32_t shown = TG_PANEL_BOOT;
-    uint32_t w = fx_p[FX_GLOBAL][G_TUNER] ? tuner_panel_word(tuner_chz) : TG_PANEL_BOOT;
+    uint32_t w = fx_p[FX_GLOBAL][G_TUNER] ? tuner_panel_word(tuner_chz) : preset_panel_word();
     if (w != shown) {
         shown = w;
         gx_panel(w);
+    }
+}
+
+/* ---- the footswitch LEDs: each switch shows what its tap does. A block: its colour in the editor, bright while on,
+ * faint while off; the mute: red while muted; a preset change: white, bright on the preset it calls; tap tempo:
+ * yellow; the tuner: cyan; nothing: dark. All dark while tuning (as the stock firmware). ---- */
+static const uint8_t block_rgb[FX_BLOCKS][3] = {
+    [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
+    [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_CHORUS] = {0x5E, 0xC4, 0xD6},
+    [FX_FLANGER] = {0x8F, 0x9B, 0xFF}, [FX_PHASER] = {0xC7, 0x7D, 0xFF}, [FX_TREMOLO] = {0xFF, 0x9F, 0x5A},
+    [FX_TAPE] = {0xD9, 0xB2, 0x6F}, [FX_PINGPONG] = {0x4F, 0xD1, 0xA5}, [FX_PLATE] = {0x9A, 0xD0, 0xFF},
+    [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
+    [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9},
+};
+#define LED_BRIGHT 3u                           /* the colour >> this: a WS2812 at full is blinding */
+#define LED_FAINT 6u
+
+static void leds_poll(void)
+{
+    static uint8_t shown[TG_LEDS * 3u], sent;
+    uint8_t want[TG_LEDS * 3u];
+    uint32_t sw, i;
+    for (sw = 0; sw < FS_SWITCHES; sw++) {
+        const uint32_t a = fs_cfg[sw * FG_N + FG_TAP], t = a >> 7, arg = a & 0x7Fu;
+        uint8_t c[3] = {0, 0, 0};
+        uint32_t sh = LED_FAINT;
+        if ((t == FA_TOGGLE || t == FA_MOMENTARY) && FX_IS_BLOCK(arg)) {
+            c[0] = block_rgb[arg][0]; c[1] = block_rgb[arg][1]; c[2] = block_rgb[arg][2];
+            sh = fx_p[arg][P_ON] ? LED_BRIGHT : LED_FAINT;
+        } else if (t == FA_MUTE || t == FA_MUTE_MOM) {
+            c[0] = 0xFF;
+            sh = fx_p[FX_GLOBAL][G_MUTE] ? LED_BRIGHT : LED_FAINT;
+        } else if (t == FA_PRESET_NEXT || t == FA_PRESET_PREV || t == FA_PRESET) {
+            c[0] = c[1] = c[2] = 0xC0;
+            sh = t == FA_PRESET && arg == st_cur_preset ? LED_BRIGHT : LED_FAINT;
+        } else if (t == FA_TAP_TEMPO) {
+            c[0] = 0xFF; c[1] = 0xC0;
+        } else if (t == FA_TUNER) {
+            c[1] = 0xC0; c[2] = 0xFF;
+        }
+        for (i = 0; i < 9u; i++)
+            want[sw * 9u + i] = fx_p[FX_GLOBAL][G_TUNER] ? 0u : (uint8_t)(c[i % 3u] >> sh);
+    }
+    for (i = 0; i < sizeof want && want[i] == shown[i]; i++)
+        ;
+    if ((i < sizeof want || !sent) && tg_leds(want) == 0) {
+        for (i = 0; i < sizeof want; i++) shown[i] = want[i];
+        sent = 1;
     }
 }
 
@@ -556,6 +616,7 @@ static void app_poll(uint32_t now_ms)
     }
     fx_poll(now_ms);
     panel_poll();
+    leds_poll();
     stats_update(now_ms);
     ed_receive();
     ed_send();

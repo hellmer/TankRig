@@ -12,10 +12,10 @@
  * Reverb: fx_reverb.c (GalaxiaSDK examples/reverb), with its own crossfading bypass.
  * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
  * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
- * Blocks 9..18: GalaxiaSDK's effects, the noise gate and the fuzz, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
+ * Blocks 9..20: GalaxiaSDK's effects, the noise gate, the fuzz, the equaliser and the resonance remover, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
  * the output. NAM's work can be shared with the second core (global parameter 3; fx_nam.c).
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
- * fades out, swaps and fades back in.
+ * fades out, swaps and fades back in, 12 ms each way; NAM and the pitch crossfade over 12 ms too.
  *
  * Memory: a slot can be empty, and only the blocks in the chain hold their buffers. They share one pool (arena),
  * laid out in block order at the swap, while the output is faded out: a block that stays where it was keeps its
@@ -52,9 +52,11 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_LOFI] = {0, 500, 500, 600, 300, 1023},
     [FX_GATE] = {0, 512, 400, 1023, 0, 1023},   /* -55 dBFS, 80 ms, closes all the way (90 dB); all wet */
     [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
+    [FX_EQ] = {0, 512, 512, 512, 512, 1023},    /* flat */
+    [FX_DERESO] = {0, 512, 600, 600, 400, 1023},   /* 7.5 dB above, cuts up to 10.5 dB, from 1.4 kHz, 0.3 s */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, 0, 0, 0,
-                                       M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N};
+                                       M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
                    FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1},   /* (slots: 0 empty) */
@@ -66,7 +68,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_CHORUS] = MFX_MAX, [FX_FLANGER] = MFX_MAX, [FX_PHASER] = MFX_MAX, [FX_TREMOLO] = MFX_MAX,
     [FX_TAPE] = MFX_MAX, [FX_PINGPONG] = MFX_MAX, [FX_PLATE] = MFX_MAX, [FX_LOFI] = MFX_MAX,
-    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX,
+    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_EQ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
 };
 
 static struct mfx_line dly = {0, DLY_LEN, 0};    /* its line: DLY_LEN int16 of the pool */
@@ -75,6 +77,7 @@ static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
 static uint8_t order[FX_SLOTS], started;        /* (all empty until the first block lays the chain out) */
 static float nam_mix, ps_mix;
+static uint8_t nam_rate, nam_idle = 1;        /* the rate NAM runs at; it was off (its history is stale) */
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
 static uint32_t dly_quiet;
@@ -316,7 +319,9 @@ static void mono_in(uint32_t frames)
 
 static void mono_out(uint32_t frames, float *mix, float target)
 {
-    const float d = (target - *mix) / (float)frames;
+    /* at most a quarter of the way a block: switching crossfades over 12 ms */
+    const float step = target - *mix > 0.25f ? 0.25f : target - *mix < -0.25f ? -0.25f : target - *mix;
+    const float d = step / (float)frames;
     uint32_t n;
     float m = *mix;
     if (!stereo)
@@ -331,7 +336,7 @@ static void mono_out(uint32_t frames, float *mix, float target)
             buf_l[n] += m * (mono[n] - buf_l[n]);
             buf_r[n] += m * (mono[n] - buf_r[n]);
         }
-    *mix = target;
+    *mix = step == target - *mix ? target : *mix + step;
 }
 
 struct nam_gains { float in, out; };
@@ -343,16 +348,33 @@ static void nam48(float *y, uint32_t n, void *arg)
 
 static void nam(uint32_t frames)
 {
-    const float k = 1.0f / 1023.0f, on = fx_p[FX_NAM][P_ON] && nam_loaded() ? 1.0f : 0.0f;
+    /* (while a model comes in it stays on, silent: a load does not let the dry signal through for a moment) */
+    const float k = 1.0f / 1023.0f, on = fx_p[FX_NAM][P_ON] && (nam_loaded() || nam_loading()) ? 1.0f : 0.0f;
+    const uint8_t rate = fx_p[FX_NAM][NAM_RATE48] != 0;
     struct nam_gains g;
     if (on == 0.0f && nam_mix == 0.0f) {
         rs_reset();                             /* (the next start resamples from silence) */
+        nam_rate = rate;
+        nam_idle = 1;
         return;
+    }
+    if (nam_idle) {                             /* back on: from silence, not from what it heard last time */
+        nam_idle = 0;
+        nam_restart();
+    }
+    if (rate != nam_rate) {                     /* a new rate: fade out at the old one, then start over at the new */
+        nam_quiet(1);
+        if (nam_is_quiet()) {
+            nam_quiet(0);
+            nam_rate = rate;
+            rs_reset();
+            nam_restart();
+        }
     }
     g.in = db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k);
     g.out = db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k);
     mono_in(frames);
-    if (fx_p[FX_NAM][NAM_RATE48])               /* a 48 kHz capture: run it at 48 kHz */
+    if (nam_rate)                               /* a 48 kHz capture: run it at 48 kHz */
         rs_process(mono, frames, nam48, &g);
     else {
         rs_reset();
@@ -467,6 +489,8 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
         vol_t = fx_p[FX_GLOBAL][G_VOLUME] >= 1015u && !silent ? 1.0f : vol_t * vol_t;
     }
     d_vol = (vol_t - s_vol) / (float)frames;
+    if (ord_t - s_order > 0.25f) ord_t = s_order + 0.25f;   /* a new order fades out and in over 12 ms each way */
+    if (ord_t - s_order < -0.25f) ord_t = s_order - 0.25f;
     d_ord = (ord_t - s_order) / (float)frames;
     for (n = 0; n < frames; n++) {
         float g;

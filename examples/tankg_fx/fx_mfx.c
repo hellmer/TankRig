@@ -11,10 +11,10 @@
 #define N_MFX (FX_BLOCKS - FX_MFX_FIRST)
 
 static const struct mfx_effect *const effect[N_MFX] = {
-    &mfx_chorus, &mfx_flanger, &mfx_phaser, &mfx_tremolo, &mfx_tape, &mfx_pingpong, &mfx_plate, &mfx_lofi, &mfx_gate, &mfx_fuzz,
+    &mfx_chorus, &mfx_flanger, &mfx_phaser, &mfx_tremolo, &mfx_tape, &mfx_pingpong, &mfx_plate, &mfx_lofi, &mfx_gate, &mfx_fuzz, &mfx_eq, &mfx_dereso,
 };
 /* how long a tail can ring after the input stops (0: no tail), in samples: the line's length */
-static const uint32_t tail[N_MFX] = {0, 0, 0, 0, 46000u, 2u * 66176u, 2u * 44118u, 0, 0, 0};
+static const uint32_t tail[N_MFX] = {0, 0, 0, 0, 46000u, 2u * 66176u, 2u * 44118u, 0, 0, 0, 0, 0};
 
 static struct mb {
     void *st;
@@ -45,19 +45,19 @@ static void clear(struct mb *m, uint32_t i)
 }
 
 /* the two sides alike after the effect, for an alike input: only the tape always; the tremolo with no pan; the
- * lo-fi, the gate and the fuzz (the same arithmetic on both) */
+ * lo-fi and ours, 17 on (the same arithmetic on both) */
 static int stays_mono(uint32_t i, const struct mfx_knobs *k)
 {
     const uint32_t b = FX_MFX_FIRST + i;
-    return b == FX_TAPE || b == FX_LOFI || b == FX_GATE || b == FX_FUZZ || (b == FX_TREMOLO && k->c == 0.0f);
+    return b == FX_TAPE || b == FX_LOFI || b >= FX_GATE || (b == FX_TREMOLO && k->c == 0.0f);
 }
 
-/* the effect on l and r; the gate and the fuzz on a mono signal take r == l as one side: half the work */
+/* the effect on l and r; ours (17 on) on a mono signal take r == l as one side: half the work */
 static void run(uint32_t i, void *st, float *l, float *r, uint32_t frames, const struct mfx_knobs *k, uint8_t stereo)
 {
     const uint32_t b = FX_MFX_FIRST + i;
     uint32_t n;
-    if (!stereo && (b == FX_GATE || b == FX_FUZZ)) {
+    if (!stereo && b >= FX_GATE) {
         effect[i]->process(st, l, l, frames, k);
         for (n = 0; n < frames; n++) r[n] = l[n];
     } else

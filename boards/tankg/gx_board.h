@@ -16,7 +16,11 @@
  *              PA2 clock (rises with the data set), PA3 data, bit 28 first; PA1 low. Bits 0..14 the knob LEDs,
  *              16..22 segments a..g, 23 the dot, 27 and 28 two indicators (the stock tuner lights 28), 24..26
  *              unknown. gx_panel(word) sends one word (about 0.1 ms, main loop)
- *   LEDs       the footswitch RGB LEDs (12, WS2812 on SPI1 / PC10) not driven yet: gx_led() does nothing
+ *   LEDs       the footswitch RGB LEDs: 12, three a switch (switch * 3 + 0..2), WS2812-type on PC10 through SPI1 with
+ *              DMA, as the stock firmware 099 drives them (read from its code, not yet checked on a unit): IOMAP_CON1
+ *              |= 0x10, SPI1 CON 0x4021, BAUD 9, one SPI byte a bit (0x60 a 0, 0x7E a 1), 36 zero bytes (the reset)
+ *              and 24 bytes a LED, sent as green, red, blue (WS2812's order: assumed, not checked). tg_leds(rgb)
+ *              starts a frame if the last one is out; gx_led() does nothing
  *
  *   gx_board_init(), gx_scan_tick() (10 kHz), gx_audio_init(...): as on the Galaxia */
 #pragma once
@@ -74,6 +78,48 @@ static void tg__out(uint32_t port, uint32_t mask, uint32_t high)
 }
 
 static void gx_led(int red, int green) { (void)red; (void)green; }
+
+#define TG_SPI1_CON (*(volatile uint32_t *)0x11D00u)
+#define TG_SPI1_BAUD (*(volatile uint32_t *)0x11D04u)
+#define TG_SPI1_ADR (*(volatile uint32_t *)0x11D0Cu)
+#define TG_SPI1_CNT (*(volatile uint32_t *)0x11D10u)
+#define TG_IOMAP_CON1 (*(volatile uint32_t *)0x51020u)
+#define TG_LEDS 12u
+#define TG_LED_RESET 36u
+static uint8_t tg_led_buf[TG_LED_RESET + TG_LEDS * 24u] __attribute__((aligned(4)));   /* (DMA from RAM) */
+static uint8_t tg_led_on;
+static uint32_t tg_led_t;                       /* when the last frame started */
+
+static void tg_leds_init(void)
+{
+    uint32_t i;
+    for (i = 0; i < TG_LED_RESET; i++) tg_led_buf[i] = 0;
+    TG_IOMAP_CON1 |= 0x10u;
+    FM1_PR(FM1_PC, FM1_OUT) &= ~(1u << 10);
+    FM1_PR(FM1_PC, FM1_DIR) &= ~(1u << 10);
+    TG_SPI1_CON = 0x4021u;
+    TG_SPI1_BAUD = 9u;
+    tg_led_on = 1;
+}
+
+/* rgb: 12 x (red, green, blue); 0: started, -1: the last frame is still going out */
+static int tg_leds(const uint8_t *rgb)
+{
+    uint32_t i, b;
+    uint8_t *o = tg_led_buf + TG_LED_RESET;
+    if (!tg_led_on) tg_leds_init();
+    else if (!(TG_SPI1_CON & 0x8000u) && fm1_ticks() - tg_led_t < 720000u) return -1;   /* (out in 0.4 ms: 2 at most) */
+    for (i = 0; i < TG_LEDS; i++) {
+        const uint8_t c[3] = {rgb[3 * i + 1], rgb[3 * i], rgb[3 * i + 2]};
+        for (b = 0; b < 24u; b++)
+            *o++ = (c[b >> 3] >> (7u - (b & 7u)) & 1u) ? 0x7Eu : 0x60u;
+    }
+    TG_SPI1_CON |= 0x4000u;                    /* (clears the done flag) */
+    TG_SPI1_ADR = (uint32_t)(uintptr_t)tg_led_buf;
+    TG_SPI1_CNT = sizeof tg_led_buf;
+    tg_led_t = fm1_ticks();
+    return 0;
+}
 
 #define TG_PANEL_BITS 29u
 #define TG_PANEL_BOOT 0x1FFFFFFFu                  /* what gx_board_init leaves in it (29 ones, as the stock start) */

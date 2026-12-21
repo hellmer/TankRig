@@ -70,6 +70,9 @@ anterior, con la misma entrada.
   antialiasing de primer orden (la media del recorte entre dos muestras, con su primitiva): el aliasing de una nota de
   2,5 kHz con todo el fuzz baja de −25 a −38 dB (Big Muff) y de −26 a −47 dB (Fuzz Face). Big Muff 84 ‰, Fuzz Face
   68 ‰; sin el antialiasing serían 62 y 53.
+- **Ecualizador y antirresonancias** (`fx_m_eq.c`, `fx_m_dereso.c`): el ecualizador calcula sus coeficientes solo
+  cuando se mueve un knob (17 ‰). Las antirresonancias miran el espectro cada cuatro bloques, con la FFT repartida en
+  dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula.
 - **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
   y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
   misma salida bit a bit. La segunda mitad del último trozo pasa al bloque siguiente: 4 pasos por bloque en vez de 5

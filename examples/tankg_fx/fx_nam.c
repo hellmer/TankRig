@@ -57,6 +57,14 @@ static int32_t rec0[SUB * 7u], rec1[SUB * 7u];
 static float obuf[NAM_FRAMES + SUB] __attribute__((section(".bss.ram3")));
 static uint32_t o_n, pend_nf, pend_S;
 static float fade;                              /* fades in after a new model (its history starts empty) */
+/* no clicks: nam_quiet(1) fades the output out over 512 samples (quiet_ack once silent); a load waits for it, so the
+ * old model fades instead of stopping; nam_restart() starts the history over (a stale one would click) */
+static volatile uint8_t quiet_req, quiet_ack, restart_req;
+static float q_gain = 1.0f;
+void nam_quiet(int on) { quiet_req = (uint8_t)(on != 0); if (!on) quiet_ack = 0; }
+int nam_is_quiet(void) { return quiet_ack; }
+void nam_restart(void) { restart_req = 1; }
+int nam_loading(void) { return w_state == W_LOADING; }
 
 /* The convolutions' numbers: weights scaled by a power of two per layer, so that a sum can not overflow 32 bits; inputs
  * by one that starts high and halves when a sample does not fit (h_scale), with the rounding error carried to the next
@@ -122,8 +130,13 @@ static uint32_t place(uint32_t i)
 
 /* the audio interrupt only reads the weights in W_NEW/W_RUN, and it preempts this loop, never the other way round,
  * so once w_state is W_LOADING the main loop owns them */
+extern uint32_t fx_ticks(void);
 void nam_rx_begin(void)
 {
+    uint32_t t0 = fx_ticks();
+    nam_quiet(1);                               /* the old model fades out first (at most 30 ms: it may not be running) */
+    while (w_state == W_RUN && !quiet_ack && fx_ticks() - t0 < 10800000u)
+        ;
     w_state = W_LOADING;
     __asm__ volatile("" ::: "memory");
     loaded = 0;
@@ -155,6 +168,7 @@ void nam_rx_word(uint32_t index, uint32_t bits)
 
 int nam_rx_end(uint32_t count)
 {
+    nam_quiet(0);
     if (rx_bad || count != NAM_WEIGHTS || w_state != W_LOADING) {
         w_state = W_NONE;                       /* half a model is no model: the signal passes */
         return 0;
@@ -485,7 +499,7 @@ static uint8_t use_cpu1, two, cpu1_state;
 void nam_cpu1(int on) { use_cpu1 = (uint8_t)on; }
 int nam_cpu1_state(void) { return cpu1_state; }
 
-void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
+static void run(float *x, uint32_t frames, float in_gain, float out_gain)
 {
     uint32_t n, sub;
     uint8_t st = w_state;
@@ -508,6 +522,10 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
     }
     if (use_cpu1 != two) {                      /* one core <-> two: the pipeline starts empty */
         two = use_cpu1;
+        reset_history();
+    }
+    if (restart_req) {
+        restart_req = 0;
         reset_history();
     }
     /* sub-blocks of about the same size: with two cores a short one saves nothing, as it goes at the same time as the
@@ -562,4 +580,20 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
     o_n -= frames;                              /* what is left: SUB - pend_nf samples */
     for (n = 0; n < o_n; n++)
         obuf[n] = obuf[n + frames];
+}
+
+void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
+{
+    uint32_t n;
+    run(x, frames, in_gain, out_gain);
+    if (!quiet_req) {
+        q_gain = 1.0f;
+        return;
+    }
+    for (n = 0; n < frames; n++) {              /* fading out for a load or a change of rate */
+        q_gain = q_gain > 1.0f / 512.0f ? q_gain - 1.0f / 512.0f : 0.0f;
+        x[n] *= q_gain;
+    }
+    if (q_gain == 0.0f || w_state != W_RUN)
+        quiet_ack = 1;
 }

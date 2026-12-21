@@ -188,7 +188,8 @@ const BLOCKS = {
         { p: 1, name: "Semitonos", max: 48, fmt: v => (v > 24 ? "+" : "") + (v - 24) },
         { p: 2, name: "Cents", max: 200, fmt: v => (v > 100 ? "+" : "") + (v - 100) },
         { p: 3, name: "Mezcla", fmt: v => pct(v) },
-        { p: 4, name: "Tracking de notas graves", toggle: true } ] },
+        { p: 4, name: "Tracking de notas graves (solo en calidad normal)", toggle: true },
+        { p: 5, name: "Alta calidad", toggle: true } ] },
   // GalaxiaSDK's effects (examples/multifx): its four knobs, then the mix (dry full up to noon, then the wet takes over)
   9: { key: "cho", name: "Chorus", sub: "GalaxiaSDK", color: "var(--cho)", params: [
         { p: 1, name: "Profundidad", fmt: v => (0.2 + 3.8 * v / 1023).toFixed(1) + " ms" },
@@ -234,7 +235,7 @@ const BLOCKS = {
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
-                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1], 6: new Array(ST.N).fill(0),
+                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1, 0], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
                 9: [0, 400, 300, 700, 700, 512], 10: [0, 400, 300, 700, 600, 512], 11: [0, 300, 700, 400, 400, 512],
                 12: [0, 500, 600, 200, 0, 1023], 13: [0, 500, 450, 400, 300, 400], 14: [0, 450, 450, 600, 800, 400],
@@ -419,7 +420,7 @@ function renderChain() {
 }
 
 // the memory each block takes while in the chain (KiB), for «Añadir»: what the firmware's pool lends it
-const blockKiB = { 1: 0, 2: 104, 3: 114, 4: 91, 5: 12, 9: 9, 10: 9, 11: 1, 12: 1, 13: 90, 14: 259, 15: 166, 16: 1 };
+const blockKiB = { 1: 0, 2: 104, 3: 114, 4: 91, 5: 21, 9: 9, 10: 9, 11: 1, 12: 1, 13: 90, 14: 259, 15: 166, 16: 1 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {

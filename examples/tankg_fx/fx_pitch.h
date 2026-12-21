@@ -9,6 +9,9 @@
 
 /* in place, mono, frames <= 128. semis -24..24, cents -100..100; tracking 0/1 */
 void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracking);
+/* high quality: one head, spliced where the signal matches (chords too), read through a 16-tap filter */
+void pitch_hq(float *x, uint32_t frames, float ratio, float mix);
+void pitch_hq_detect(void);                 /* the main loop, every few ms, instead of pitch_detect */
 void pitch_feed(const float *x, uint32_t frames);   /* off: keep the line current, nothing else */
 /* the main loop, every few ms: finds the period from what the audio left in the decimated ring */
 void pitch_detect(void);

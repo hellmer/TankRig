@@ -32,7 +32,7 @@ enum { P_ON, OD_DRIVE = 1, OD_TONE, OD_LEVEL, OD_N };
 enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
 enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
-enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_TRACK, PS_N };
+enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_TRACK, PS_HQ, PS_N };
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];

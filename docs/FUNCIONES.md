@@ -43,7 +43,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
 | Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
-| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 380 KiB de memoria | Sin probar |
+| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 404 KiB de memoria | Sin probar |
 | Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
 | Efectos disponibles | Parcial | 13: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi (UltraRig: 40) | Sin oír los nuevos |
 | Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Falta | un overdrive genérico; los demás serían bloques nuevos | — |
@@ -70,7 +70,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Tap tempo | Parcial | solo el delay; el eco de cinta, el ping-pong y las modulaciones aceptan tempo pero no está conectado | Sin probar |
 | Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, como el de fábrica: la nota en la pantalla (punto = sostenido) y los LED de los knobs como aguja (29 pasos) | Sin probar |
 | Pantalla y LED de los knobs | Parcial | sabemos manejarlos (registro de 29 bits, leído del firmware de fábrica); hoy solo los usa el afinador | Sin probar |
-| Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, con tracking de graves | Sin oír |
+| Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, con tracking de graves o en alta calidad (botón en el bloque) | Sin oír |
 | Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
 | Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
 | Luz trasera como vúmetro | Falta | | — |

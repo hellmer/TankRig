@@ -25,7 +25,7 @@ anterior, con la misma entrada.
 - **Memoria justa**: historiales del tamaño justo (NAM: lookback + 64 columnas por capa, en sub-bloques de 32
   muestras), sin copias de recepción y un solo juego de pesos NAM (llegan ya colocados; mientras llega una captura
   nueva el bloque NAM se calla, y arranca con fundido como siempre), líneas de retardo del tamaño de la lectura más
-  lejana (pitch: 3000 muestras). Los filtros del remuestreo guardan solo media tabla: la fase PH − p es la fase p
+  lejana (pitch: 4096 muestras). Los filtros del remuestreo guardan solo media tabla: la fase PH − p es la fase p
   al revés.
 - **Remuestreo con fases exactas y en enteros** (21 dic): 160/147 da 160 fases de subida y 147 de bajada, cada una con
   sus tomas (16 bits), en vez de calcular dos fases vecinas e interpolar: la mitad de tomas por muestra, y cada una con
@@ -67,8 +67,16 @@ anterior, con la misma entrada.
   principio (los punteros de escritura de esas capas se restauran: cada capa reescribe las mismas columnas).
 - **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
   cada 40 ms y solo con el afinador encendido.
-- **Reserva**: 380 KiB, lo que deja libre el resto del firmware (quedan ~2 KiB de RAM). Los bloques empiezan
+- **Reserva**: 404 KiB, lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
   alineados a 8 bytes.
+- **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y
+  `.bss.ram3`, 11 KiB entre los datos que sobreviven a un reinicio y los del cargador. Se ponen a cero al arrancar,
+  como `.bss`. Ahí están los pesos NAM, el afinador, los detectores del pitch, el anillo de grabación USB y los buffers
+  de un bloque de audio: 24 KiB más para la reserva. Los de DMA no se han movido.
+- **Pitch en alta calidad**: línea en enteros de 32 bits (2^24 = 1,0) con las primeras 16 muestras repetidas al final,
+  tomas de 16 bits copiadas a la RAM y el bucle en ensamblador. Al empalmar, las dos ventanas se copian juntas una vez
+  y se comparan en 9 sitios. En el pedal, en milésimas del bloque: normal 35; alta calidad 22 a 44 según los semitonos
+  (+12: 36), con picos de 67 al empalmar.
 
 ## Para un bloque nuevo
 

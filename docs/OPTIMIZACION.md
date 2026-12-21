@@ -22,19 +22,22 @@ anterior, con la misma entrada.
   fundido, deja de correr y se limpia al volver.
 - **Mono mientras se pueda**: hasta la reverb las dos salidas son iguales, así que el overdrive, el delay, NAM y el
   pitch trabajan sobre un solo lado y lo copian.
-- **Memoria justa**: historiales del tamaño exacto (NAM: lookback + 32 columnas por capa, en sub-bloques de 32
+- **Memoria justa**: historiales del tamaño justo (NAM: lookback + 64 columnas por capa, en sub-bloques de 32
   muestras), sin copias de recepción y un solo juego de pesos NAM (llegan ya colocados; mientras llega una captura
   nueva el bloque NAM se calla, y arranca con fundido como siempre), líneas de retardo del tamaño de la lectura más
   lejana (pitch: 3000 muestras). Los filtros del remuestreo guardan solo media tabla: la fase PH − p es la fase p
   al revés.
-- **Bucles sin spills**: en NAM cada muestra lleva sus tres sumas en registros por todas las tomas de la capa; las
-  muestras van en tramos donde ninguna toma da la vuelta al anillo, así cada lectura es puntero más desplazamiento
-  (3,9 instrucciones por multiplicación-suma, antes 5). Procesar dos muestras a la vez para compartir las cargas de
-  pesos se probó y fue peor: no caben en los registros.
-- **NAM en coma fija: probado y descartado** (21 dic, commit 42660c4, revertido): señales Q23 y sumas de 64 bits con
-  `r1_r0 += a * b (s)`. Precisión casi igual que float, pero en el pedal fue MÁS lento (un núcleo 278 % frente a
-  174 % en float; dos núcleos 182 % frente a 111 %). Antes de otra reescritura, medir en el pedal el coste real de
-  cada instrucción (microbench).
+- **NAM en enteros** (21 dic): medido instrucción a instrucción en el pedal (360 MHz), una suma o un producto float
+  cuesta 2 ciclos; un producto-suma de 64 bits, 2; una instrucción con dos productos-suma de 16 bits, 1; leer una
+  palabra, 2. Por eso las convoluciones van en 16 bits (un peso por dos muestras en cada instrucción, con el error de
+  redondeo sumado a la muestra siguiente) y la activación, la mezcla y el 1x1 en 32 bits con productos de 64. Los
+  bucles están en ensamblador (`tools/gen_nam_conv.py` genera `fx_nam_conv.h`) y `fx_nam.c` lleva la misma cuenta en
+  C, igual bit a bit. Las escalas se ajustan solas por capa. `nam_process` con un núcleo: 174 % → 81 %. Lo que manda
+  ahora son las lecturas de memoria.
+- **Historiales sin vuelta**: cada anillo repite al final sus 32 primeras columnas, así ninguna lectura de un
+  sub-bloque da la vuelta y no hay que partir los bucles (ahorró unos 1300 ciclos por muestra).
+- **Un primer intento en coma fija fue más lento** (commit 42660c4, revertido): señales Q23 y todo con productos de 64
+  bits, sin los de 16 (278 % con un núcleo).
 - **Memoria según la cadena**: los buffers grandes (delay, reverb, historial NAM con su remuestreo, línea del pitch)
   están en una reserva común (`pool` en fx_chain.c) y solo los ocupa un bloque que está en la cadena. Un bloque
   nuevo pide su memoria con un `X_attach(mem)` y declara su tamaño; `fx_init` comprueba que cuadra.
@@ -50,7 +53,8 @@ anterior, con la misma entrada.
   reverb 34 y el overdrive 6.
 - **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
   y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
-  misma salida bit a bit, sin retardo añadido. Si el núcleo 1 falla a mitad de un trabajo, el 0 lo repite desde el
+  misma salida bit a bit. La segunda mitad del último trozo pasa al bloque siguiente: 4 pasos por bloque en vez de 5
+  (uno solo con primera mitad y otro solo con segunda), a cambio de 32 muestras (0,73 ms) de retardo. Si el núcleo 1 falla a mitad de un trabajo, el 0 lo repite desde el
   principio (los punteros de escritura de esas capas se restauran: cada capa reescribe las mismas columnas).
 - **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
   cada 40 ms y solo con el afinador encendido.

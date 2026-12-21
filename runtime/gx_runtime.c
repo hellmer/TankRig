@@ -699,6 +699,13 @@ static void app_main(void)
 #endif
     stage(21);
 #if GX_CPU1
+    {   /* a bar set by another build is lifted (fm1_cpu1.h): this build's id, from when it was compiled */
+        static const char when[] = __DATE__ " " __TIME__;
+        uint32_t id = 2166136261u, i;
+        for (i = 0; when[i]; i++)
+            id = (id ^ (uint8_t)when[i]) * 16777619u;
+        fm1_cpu1_bar_build(id);
+    }
     fm1_cpu1_start();                           /* before the audio and the timers, interrupts off (fm1_cpu1.h) */
 #endif
     app_init();

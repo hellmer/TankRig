@@ -34,9 +34,11 @@ lo-fi y el trémolo sin paneo no convierten la señal en estéreo, así que lo q
 El AC791N tiene dos núcleos. Con **Segundo núcleo para NAM** (en General) el bloque NAM reparte su trabajo: el segundo
 núcleo calcula la primera mitad de las capas de un trozo de 32 muestras mientras el primero calcula la segunda mitad
 del trozo anterior. La salida es idéntica bit a bit (comprobado en el ordenador, también con un hilo real haciendo de
-segundo núcleo) y no añade retardo. En algunas unidades de esta familia de chips el segundo núcleo lee mal la RAM
+segundo núcleo). Cada bloque de audio termina el último trozo del anterior, así que los dos núcleos trabajan a la vez
+todo el tiempo; a cambio, con dos núcleos NAM va 32 muestras (0,73 ms) tarde (al cambiar de uno a dos, NAM vuelve a
+entrar desde el silencio). En algunas unidades de esta familia de chips el segundo núcleo lee mal la RAM
 compartida bajo carga: el firmware lo vigila y, si falla, lo retira y sigue con un núcleo hasta apagar (el medidor dice
-«no disponible»). Viene apagado hasta medirlo en tu pedal.
+«no disponible»). Medido en un Tank-G v2: 10 minutos con NAM a 48 kHz sin un solo fallo.
 
 ## NAM
 
@@ -48,8 +50,8 @@ según su `loudness`, como el normalizado del plugin de NAM.
 El pedal funciona a 44,1 kHz y las capturas suelen ser de 48 kHz. Corrida tal cual, una captura de 48 kHz suena con
 toda su ecualización un 8 % más grave (casi semitono y medio). Con **Correr a 48 kHz** (se activa solo si el `.nam`
 dice 48 kHz) el bloque remuestrea a 48 kHz, corre el modelo ahí y vuelve a 44,1 kHz (`fx_resample.c`: sinc con
-ventana, plano hasta 15 kHz, −0,3 dB a 15 kHz, residuo por debajo de −50 dB, 0,4 ms de retardo). Cuesta un 10 % más
-de CPU en el bloque NAM.
+ventana, plano hasta 15 kHz, −0,3 dB a 15 kHz, residuo por debajo de −50 dB, 0,4 ms de retardo). En el pedal
+sube la carga total unos 27 puntos (45 % → 72 %), así que pide el segundo núcleo: con uno solo no cabe.
 
 El motor (`examples/tankg_fx/fx_nam.c`) es código nuevo en C que sigue la forma y el orden de pesos de `a2_fast` de
 NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementación de referencia: error máximo 3·10⁻⁷.

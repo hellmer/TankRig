@@ -15,7 +15,8 @@
 #define M_HDR 32u
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
-#define P_BYTES 112u
+#define P_BYTES 136u                            /* (version 1, before the footswitches: 112) */
+#define P_SW 112u                               /* the footswitches' 12 actions, version 2 */
 #define LOG_ENTRY 8u
 #define CHUNK 64u
 #define QLEN 4u
@@ -66,6 +67,10 @@ static void bytes_set(uint8_t *p, uint32_t v, uint32_t n) { while (n--) *p++ = (
 static void bytes_cpy(void *d, const void *s, uint32_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; }
 
 static int is_magic(const uint8_t *p, char c3) { return p[0] == 'T' && p[1] == 'G' && p[2] == (uint8_t)c3 && p[3] == '1'; }
+static uint32_t preset_version(const uint8_t *p)
+{
+    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && (p[3] == '1' || p[3] == '2') ? p[3] - '0' : 0u;
+}
 
 /* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
 static uint32_t stream_off(uint32_t k, uint32_t s) { return MODEL_AT(k) + (s / USABLE) * SECTOR + s % USABLE; }
@@ -93,10 +98,10 @@ static void dir_set(int model, uint32_t i, int used, const char *name)
 
 static int preset_valid(const uint8_t *b)
 {
-    uint32_t c = 0xFFFFFFFFu, i;
-    if (!is_magic(b, 'P'))
+    uint32_t c = 0xFFFFFFFFu, i, v = preset_version(b);
+    if (!v)
         return 0;
-    for (i = 8; i < P_BYTES; i++)
+    for (i = 8; i < (v == 1u ? P_SW : P_BYTES); i++)
         c = crc32_byte(c, b[i]);
     return ~c == rd32(b + 4);
 }
@@ -114,6 +119,12 @@ static void preset_apply(const uint8_t *b)
                 continue;
             fx_set(blk, p, v[0] | (uint32_t)v[1] << 8);
         }
+    if (preset_version(b) >= 2u) {              /* its footswitches (those that change presets stay as they are) */
+        uint16_t a[FS_SWITCHES * FG_N];
+        for (p = 0; p < FS_SWITCHES * FG_N; p++)
+            a[p] = (uint16_t)(b[P_SW + 2u * p] | b[P_SW + 2u * p + 1u] << 8);
+        fs_preset_apply(a);
+    }
     st_applied = 1;
     fs_preset_loaded();
 }
@@ -122,7 +133,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
 {
     uint32_t c = 0xFFFFFFFFu, i, blk, p;
     bytes_set(b, 0xFF, PAGE);
-    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '1';
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '2';
     bytes_cpy(b + 8, name, ST_NAME);
     b[24] = (uint8_t)model;
     for (i = 0; i < FX_SLOTS; i++)
@@ -134,6 +145,10 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
             b[32u + ((blk - 1u) * 8u + p) * 2u] = (uint8_t)v;
             b[33u + ((blk - 1u) * 8u + p) * 2u] = (uint8_t)(v >> 8);
         }
+    for (i = 0; i < FS_SWITCHES * FG_N; i++) {
+        b[P_SW + 2u * i] = (uint8_t)fs_cfg[i];
+        b[P_SW + 2u * i + 1u] = (uint8_t)(fs_cfg[i] >> 8);
+    }
     for (i = 8; i < P_BYTES; i++)
         c = crc32_byte(c, b[i]);
     wr32(b + 4, ~c);

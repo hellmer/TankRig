@@ -65,6 +65,24 @@ int fs_set(uint32_t p, uint32_t v)
 
 void fs_preset_loaded(void) { gen++; }
 
+static int nav(uint32_t v) { uint32_t t = TYPE(v); return t == FA_PRESET_NEXT || t == FA_PRESET_PREV || t == FA_PRESET; }
+
+void fs_preset_apply(const uint16_t *a)
+{
+    uint32_t s, g;
+    for (s = 0; s < FS_SWITCHES; s++) {
+        uint16_t *c = &fs_cfg[s * FG_N];
+        for (g = 0; g < FG_N; g++) {
+            uint32_t v = a[s * FG_N + g];
+            if (!nav(c[g]) && !nav(v) && valid(g, v))
+                c[g] = (uint16_t)v;
+        }
+        if ((TYPE(c[FG_TAP]) == FA_MOMENTARY || TYPE(c[FG_TAP]) == FA_MUTE_MOM) && (c[FG_DOUBLE] || c[FG_LONG]))
+            c[FG_TAP] = (uint16_t)(TYPE(c[FG_TAP]) == FA_MUTE_MOM ? FA_MUTE << 7 : FA_TOGGLE << 7 | ARG(c[FG_TAP]));
+    }                                           /* (a momentary tap next to a kept preset change: a toggle) */
+    fs_dirty = (uint16_t)((1u << FS_PARAMS) - 1u);
+}
+
 static uint32_t isqrt(uint32_t x)
 {
     uint32_t r = 0, b = 1u << 30;

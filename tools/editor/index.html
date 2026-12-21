@@ -539,7 +539,7 @@ function renderPresets() {
   if (el.contains(document.activeElement) && document.activeElement.type === "text") return;   // (typing a name)
   if (!storeSeen) { el.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx v3 o posterior) para ver sus presets.</div>`; return; }
   el.innerHTML = `<div class="bar-row"><input type="text" maxlength="16" placeholder="Nombre del preset" value="${esc(presetName)}">
-    <span class="hint" style="margin:0;border:0;padding:0">«Guardar» guarda en ese hueco la cadena, los parámetros de cada bloque y la captura NAM en uso. El último preset cargado o guardado vuelve al encender.</span>
+    <span class="hint" style="margin:0;border:0;padding:0">«Guardar» guarda en ese hueco la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. El último preset cargado o guardado vuelve al encender.</span>
     <span id="store-msg">${esc(storeMsg)}</span></div>
     <div class="slots">${presets.map((p, i) => `<div class="slot${i === curPreset ? " cur" : ""}" data-i="${i}">
       <span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : "vacío"}</span>
@@ -578,8 +578,9 @@ function renderSwitches() {
     </div>`).join("")}</div><div class="params" style="margin-top:14px"></div>
     <div class="hint">El toque actúa al pisar si ese pedal no tiene doble toque ni pulsación larga. Con pulsación larga actúa al
     soltar; con doble toque espera la ventana de doble toque por si llega la segunda pisada. Un momentáneo dura lo que
-    lo pisas y deja ese pedal sin doble toque ni pulsación larga. La configuración es la misma para todos los presets y
-    el pedal la guarda sola.</div>`;
+    lo pisas y deja ese pedal sin doble toque ni pulsación larga. Cada preset guarda sus pedales al pulsar «Guardar» en
+    Presets. Las acciones de cambiar de preset (siguiente, anterior o un preset fijo) son iguales en todos los presets,
+    para que siempre puedas salir de uno con los pies.</div>`;
   for (const sel of el.querySelectorAll("select"))
     sel.onchange = () => { const p = Number(sel.dataset.p), v = Number(sel.value);
       state[SWB][p] = v;

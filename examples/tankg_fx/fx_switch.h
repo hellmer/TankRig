@@ -8,6 +8,7 @@
  * A momentary action on the tap (block or mute) is on while held and goes back on release: that switch then has no
  * double tap or long press. A preset loaded while it is held leaves the preset's value alone on release.
  *
+ * Each preset keeps its own actions, except the preset changes, which are the same in every preset (fs_preset_apply).
  * An action is type << 7 | argument (the editor's 14-bit NRPN value): */
 #pragma once
 #include <stdint.h>
@@ -39,6 +40,9 @@ void fs_defaults(void);
 int fs_set(uint32_t p, uint32_t v);             /* 0: refused */
 /* main loop: the debounced switches (bit n: switch n down) and the time */
 void fs_poll(uint32_t down_bits, uint32_t now_ms);
-void fs_preset_loaded(void);                    /* (momentary actions held across it: leave the new values) */
+void fs_preset_loaded(void);
+/* a preset's footswitch actions (12, as params 0..11): each slot takes the preset's, except where either is a
+ * preset change (next, previous, fixed), which stays as it is in every preset, so a preset can always be left */
+void fs_preset_apply(const uint16_t *a);                    /* (momentary actions held across it: leave the new values) */
 /* what an action does to the chain and to the editor (main.c) */
 void fs_mark(uint32_t block, uint32_t param);   /* a parameter the switch changed: tell the editor */

@@ -78,8 +78,10 @@ Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Par�
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
 encender/apagar el bloque (argumento 1..5); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset siguiente;
 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay. Los momentáneos solo van en el toque y
-dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Es una configuración global, no por preset;
-el pedal la guarda en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
+dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
+(formato de preset 2; un preset de formato 1 no las cambia). Al cargarlo, cada hueco toma la del preset salvo que la
+actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay
+ahora, con los tiempos, se guarda además en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una

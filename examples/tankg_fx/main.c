@@ -596,7 +596,6 @@ static void app_status(void)
     gx_putd("rv=", fx_p[FX_RV][P_ON]);
     gx_putd("nam=", fx_p[FX_NAM][P_ON] + 2u * nam_loaded());
     gx_putd("ps=", fx_p[FX_PITCH][P_ON]);
-    gx_putd("period=", pitch_period);
     gx_putd("fx_avg_pm=", stats[0]);
     gx_putd("fx_peak_pm=", stats[1]);
     gx_putd("mute=", fx_p[FX_GLOBAL][G_MUTE]);

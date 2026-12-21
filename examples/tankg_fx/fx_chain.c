@@ -41,7 +41,7 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_DLY] = {0, 400, 400, 400, 700},
     [FX_RV] = {0, 512, 512, 400, 0, 768},
     [FX_NAM] = {0, 568, 731, 0, 1},             /* input +8 dB, output 0 dB, at 48 kHz */
-    [FX_PITCH] = {0, 36, 100, 1023, 1, 0},      /* +12 semitones, all wet, tracking on, normal quality */
+    [FX_PITCH] = {0, 36, 100, 1023},            /* +12 semitones, all wet */
     [FX_CHORUS] = {0, 400, 300, 700, 700, 512}, /* (mix at noon: dry and wet both full, as in GalaxiaSDK) */
     [FX_FLANGER] = {0, 400, 300, 700, 600, 512},
     [FX_PHASER] = {0, 300, 700, 400, 400, 512},
@@ -60,7 +60,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_DLY] = {1, 1023, 1023, 1023, 1023},
     [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
     [FX_NAM] = {1, 1023, 1023, 0, 1},           /* (loaded: read only, fx_poll sets it) */
-    [FX_PITCH] = {1, 48, 200, 1023, 1, 1},
+    [FX_PITCH] = {1, 48, 200, 1023},
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_CHORUS] = MFX_MAX, [FX_FLANGER] = MFX_MAX, [FX_PHASER] = MFX_MAX, [FX_TREMOLO] = MFX_MAX,
     [FX_TAPE] = MFX_MAX, [FX_PINGPONG] = MFX_MAX, [FX_PLATE] = MFX_MAX, [FX_LOFI] = MFX_MAX,
@@ -367,11 +367,7 @@ static void pitch(uint32_t frames)
         pitch_feed(mono, frames);
         return;
     }
-    const float ratio = mfx_exp2(semis * (1.0f / 12.0f)), mix = (float)fx_p[FX_PITCH][PS_MIX] * (1.0f / 1023.0f);
-    if (fx_p[FX_PITCH][PS_HQ])
-        pitch_hq(mono, frames, ratio, mix);
-    else
-        pitch_process(mono, frames, ratio, mix, fx_p[FX_PITCH][PS_TRACK] != 0);
+    pitch_process(mono, frames, mfx_exp2(semis * (1.0f / 12.0f)), (float)fx_p[FX_PITCH][PS_MIX] * (1.0f / 1023.0f));
     mono_out(frames, &ps_mix, on);
 }
 
@@ -381,12 +377,9 @@ void fx_poll(uint32_t now)
     fx_p[FX_NAM][NAM_LOADED] = (uint16_t)nam_loaded();
     if (fx_p[FX_GLOBAL][G_TUNER])
         tuner_detect(now);
-    if ((in_chain >> FX_PITCH & 1u) && fx_p[FX_PITCH][P_ON] && (fx_p[FX_PITCH][PS_TRACK] || fx_p[FX_PITCH][PS_HQ]) && now - last >= 20u) {
+    if ((in_chain >> FX_PITCH & 1u) && fx_p[FX_PITCH][P_ON] && now - last >= 20u) {
         last = now;
-        if (fx_p[FX_PITCH][PS_HQ])
-            pitch_hq_detect();
-        else
-            pitch_detect();
+        pitch_detect();
     }
 }
 

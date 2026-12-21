@@ -2,29 +2,17 @@
  * Copyright (C) 2026 tankg-fw contributors */
 /* Pitch shifter (see fx_pitch.h).
  *
- * Each head reads the line at a delay d that moves by (1 - ratio) a sample: it falls when shifting up, grows when
- * shifting down. When it leaves its window (length J) it jumps to half a window from the other head; its gain
- * (sin^2 over its window) is zero there, while the other head, mid-window, carries the sound. Without tracking J is
- * fixed (30 ms). With it, half a window is a whole number of periods (J about 45 ms, at least two periods): the two
- * heads then always read the waveform in phase, so the crossfade neither cancels nor beats, which is what makes
- * low notes warble and thin out. The gains are normalized by their sum (the two windows can differ for a moment
- * after the pitch changes).
- *
- * High quality (pitch_hq): one head carries the sound, and only when it runs out of line does another one take over,
- * L samples away, in a 10 ms fade. L is where the signal looks most like itself (pitch_hq_detect, main loop: a
- * normalized autocorrelation; then a search around it, to a fraction of a sample, at the splice), so chords splice
- * too, not only single notes, and most of the time there is nothing to cancel or beat. The fade's gains keep the
- * level whatever the two sides have in common. Reads go through a 16-tap sinc instead of a straight line between two
- * samples. */
+ * A head reads the line at a delay that falls when shifting up and grows when shifting down. One head carries the
+ * sound, and only when it runs out of line does another one take over, L samples away, in a 10 ms fade. L is where the
+ * signal looks most like itself (pitch_detect, main loop: a normalized autocorrelation; then a search around it, to a
+ * fraction of a sample, at the splice), so there is no note to guess wrong, fifths splice too, and most of the time
+ * there is nothing to cancel or beat. The fade's gains keep the level whatever the two sides have in common. Reads go
+ * through a 16-tap sinc. */
 #include "fx_pitch.h"
 #include "fx_pitch_taps.h"
 
 #define PLEN 4096u                              /* 93 ms; the farthest read is about 92 ms back */
 #define TAPS 16u
-#define DMIN 64.0f                              /* the nearest a head reads: room for the block's writes */
-#define J_FIXED 1323.0f                         /* 30 ms */
-#define J_TRACK 1985.0f                         /* 45 ms */
-#define J_MAX 2900.0f
 #define DEC 4u                                  /* the detector's decimation */
 #define DLEN 1024u
 
@@ -33,14 +21,12 @@
 static int32_t *line;
 static int16_t *taps;
 static uint32_t wpos;
-static float d[2] = {DMIN, DMIN + 0.5f * J_FIXED}, J[2] = {J_FIXED, J_FIXED};
 static int16_t dec[DLEN] __attribute__((section(".bss.ram2")));                      /* the input at 11 kHz, for the detector */
-static float at_env, at_last;                   /* high quality: the input's slope, to find attacks */
-static uint8_t hq_on;                           /* the high quality heads are placed */
+static float at_env, at_last;                   /* the input's slope, to find attacks */
+static uint8_t placed;                           /* the head is placed */
 static volatile uint32_t dec_w;
 static float dec_acc;
 static uint32_t dec_n;
-volatile uint16_t pitch_period;
 #define ONE 16777216.0f
 const uint32_t pitch_bytes = (PLEN + TAPS) * sizeof(int32_t) + sizeof pitch_taps;
 
@@ -49,48 +35,15 @@ void pitch_attach(float *mem)
     uint32_t n;
     line = (int32_t *)mem;
     at_env = at_last = 0.0f;
-    hq_on = 0;
+    placed = 0;
     taps = (int16_t *)(line + PLEN + TAPS);
     for (n = 0; n < PLEN + TAPS; n++) line[n] = 0;
     for (n = 0; n < sizeof pitch_taps / 2u; n++) taps[n] = pitch_taps[n / TAPS][n % TAPS];
 }
 
-static float next_j(int tracking)                /* the window: twice a whole number of periods when tracking */
-{
-    uint32_t p = pitch_period;
-    float n, j;
-    if (!tracking || p == 0u)
-        return tracking ? J_TRACK : J_FIXED;
-    n = (float)(uint32_t)(0.5f * J_TRACK / (float)p + 0.5f);
-    if (n < 1.0f) n = 1.0f;
-    j = 2.0f * n * (float)p;
-    while (j > J_MAX && n > 1.0f) {
-        n -= 1.0f;
-        j = 2.0f * n * (float)p;
-    }
-    return j > J_MAX ? J_MAX : j;
-}
-
 static inline float mfx_clamp_p(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
-static inline float win(float pos, float len)   /* sin^2(pi pos / len), pos in 0..len: a parabola pair */
-{
-    float t = pos / len, s;
-    if (t <= 0.0f || t >= 1.0f) return 0.0f;
-    s = 4.0f * t * (1.0f - t);                  /* close to sin(pi t) */
-    return s * s;
-}
-
-static inline float tap(float delay)
-{
-    uint32_t i = (uint32_t)delay;
-    float f = delay - (float)i, a, b;
-    a = (float)line[(wpos - i) & (PLEN - 1u)];
-    b = (float)line[(wpos - i - 1u) & (PLEN - 1u)];
-    return (a + f * (b - a)) * (1.0f / ONE);
-}
-
-static inline void push(float in)               /* a sample into the line and the detectors' input */
+static inline void push(float in)               /* a sample into the line and the detector's input */
 {
     const int32_t v = (int32_t)(mfx_clamp_p(in, -15.0f, 15.0f) * ONE);
     line[wpos] = v;
@@ -110,51 +63,23 @@ static inline void push(float in)               /* a sample into the line and th
 void pitch_feed(const float *x, uint32_t frames)
 {
     uint32_t n;
-    hq_on = 0;
+    placed = 0;
     for (n = 0; n < frames; n++) {
         push(x[n]);
         wpos = (wpos + 1u) & (PLEN - 1u);
     }
 }
 
-void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracking)
-{
-    const float step = 1.0f - ratio;
-    uint32_t n, h;
-    hq_on = 0;
-    for (n = 0; n < frames; n++) {
-        float in = x[n], y = 0.0f, gs = 0.0f;
-        push(in);
-        for (h = 0; h < 2u; h++)
-            d[h] += step;
-        for (h = 0; h < 2u; h++) {
-            float g;
-            if (d[h] < DMIN || d[h] > DMIN + J[h]) {   /* out of its window: half a window from the other head */
-                J[h] = next_j(tracking);
-                d[h] = d[h ^ 1u] + (d[h] < DMIN ? 0.5f : -0.5f) * J[h];
-                d[h] = mfx_clamp_p(d[h], DMIN, DMIN + J[h]);
-            }
-            g = win(d[h] - DMIN, J[h]);
-            y += g * tap(d[h]);
-            gs += g;
-        }
-        y = gs > 0.05f ? y / gs : y * 20.0f;
-        x[n] = in + mix * (y - in);
-        wpos = (wpos + 1u) & (PLEN - 1u);
-    }
-}
-
-/* ---- high quality ---- */
 #define CHUNK 32u                               /* a splice starts at one of these */
 #define NEAR (TAPS / 2u + 2u)                   /* the least delay a head reads at */
 #define FADE 448u                               /* 10 ms; shorter for large shifts up, which use up the line faster */
 #define L_MIN 441u                              /* the splice's jump: 10 to 55 ms, for a bass's low fifths and fourths */
 #define L_MAX 2404u
 #define Q 20u                                   /* read points: 12 bits of line, 20 of fraction (they wrap by themselves) */
-static uint32_t hq_pos[2];                      /* the head that carries the sound, the one taking over */
-static float hq_t, hq_dt;                       /* the fade: 0 to 1, and its step per sample; no step: one head */
-static float hq_rho;                            /* how alike the two sides are, 0..1 */
-static volatile uint16_t hq_jump = 882;         /* from the main loop */
+static uint32_t head[2];                      /* the head that carries the sound, the one taking over */
+static float fade_t, fade_dt;                       /* the fade: 0 to 1, and its step per sample; no step: one head */
+static float alike;                            /* how alike the two sides are, 0..1 */
+static volatile uint16_t best_jump = 882;         /* from the main loop */
 
 /* n outputs from the read point p on */
 struct run { const int16_t *k; const int32_t *line; float *out; uint32_t n, p, step; };
@@ -218,7 +143,7 @@ static uint32_t match(uint32_t p, int32_t jump, uint32_t delay)
         const float l = c[best - 1], r = c[best + 1], den = l - 2.0f * top + r;
         if (den < -1e-6f) frac = 0.5f * (l - r) / den;
     }
-    hq_rho = top < 0.0f ? 0.0f : top > 1.0f ? 1.0f : top;
+    alike = top < 0.0f ? 0.0f : top > 1.0f ? 1.0f : top;
     return p - ((uint32_t)(base + 2 * (best - 4)) << Q) - (uint32_t)(int32_t)(2.0f * frac * (float)(1u << Q));
 }
 
@@ -253,26 +178,26 @@ static void attack_find(const float *x, uint32_t n)     /* a chunk of input: doe
 
 static void splice(int32_t jump, uint32_t delay, uint32_t len)
 {
-    hq_pos[1] = match(hq_pos[0], jump, delay);
-    hq_t = 0.0f;
-    hq_dt = 1.0f / (float)len;
+    head[1] = match(head[0], jump, delay);
+    fade_t = 0.0f;
+    fade_dt = 1.0f / (float)len;
 }
 
-void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
+void pitch_process(float *x, uint32_t frames, float ratio, float mix)
 {
     const uint32_t step = (uint32_t)(ratio * (float)(1u << Q) + 0.5f);
     const float over = ratio > 1.0f ? ratio - 1.0f : 0.0f;
     uint32_t n, i, now, len = FADE;
     float y[2][CHUNK];
-    int32_t jump = hq_jump;
+    int32_t jump = best_jump;
     /* upwards the fade itself uses up the line: jumps long enough (whole ones: still in step), and the fade to fit */
-    while ((float)jump < 320.0f * over) jump += hq_jump;
+    while ((float)jump < 320.0f * over) jump += best_jump;
     while (len > CHUNK && ((float)(len + 2u * CHUNK) * over > (float)jump ||
                            (float)(len + CHUNK) * over + (float)jump > (float)(PLEN - 440u))) len -= CHUNK;
-    if (!hq_on) {
-        hq_on = 1;
-        hq_pos[0] = (wpos - 600u) << Q;
-        hq_dt = 0.0f;
+    if (!placed) {
+        placed = 1;
+        head[0] = (wpos - 600u) << Q;
+        fade_dt = 0.0f;
     }
     now = wpos;
     for (n = 0; n < frames; n++) {              /* the whole block in: a read may be up to its end */
@@ -281,16 +206,16 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
     }
     for (n = 0; n < frames; n += CHUNK) {
         const uint32_t nf = frames - n < CHUNK ? frames - n : CHUNK;
-        struct run j = {taps, line, y[0], nf, hq_pos[0], step};
-        const uint32_t d = (now - (hq_pos[0] >> Q)) & (PLEN - 1u);          /* the delay */
+        struct run j = {taps, line, y[0], nf, head[0], step};
+        const uint32_t d = (now - (head[0] >> Q)) & (PLEN - 1u);          /* the delay */
         attack_find(x + n, nf);
         now += nf;
         if (at_new && step > 1u << Q) {
             const uint32_t da = d + nf;                                     /* (from the newest sample now) */
             const float left = da > at_age ? (float)(da - at_age) / ratio : 0.0f;   /* until it reads the attack */
-            if (hq_dt != 0.0f) {                /* in a fade: over before that */
-                if ((1.0f - hq_t) > hq_dt * left)
-                    hq_dt = (1.0f - hq_t) / (left > (float)CHUNK ? left : (float)CHUNK);
+            if (fade_dt != 0.0f) {                /* in a fade: over before that */
+                if ((1.0f - fade_t) > fade_dt * left)
+                    fade_dt = (1.0f - fade_t) / (left > (float)CHUNK ? left : (float)CHUNK);
             } else {
                 float want = ROOM * over + ratio * (float)(NEAR + FADE_NEAR + CHUNK);
                 int32_t back = 0;
@@ -301,7 +226,7 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
                     splice(back, d, left < (float)CHUNK ? CHUNK : left > (float)FADE ? FADE : (uint32_t)left);
                 at_new = 0;
             }
-        } else if (hq_dt == 0.0f) {
+        } else if (fade_dt == 0.0f) {
             uint32_t l = len;
             int32_t go = jump;
             if (step > 1u << Q) {
@@ -311,7 +236,7 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
                 if (over_it && l > FADE_NEAR) l = FADE_NEAR;
                 if (d <= NEAR + (uint32_t)((float)(l + 2u * CHUNK) * over)) {
                     if (over_it && since > (int32_t)(ATTACK + 200u)) {
-                        go = hq_jump;
+                        go = best_jump;
                         if (go > since - (int32_t)ATTACK) go = since - (int32_t)ATTACK;
                         while (l > CHUNK && (float)(l + 2u * CHUNK) * over > (float)go) l -= CHUNK;
                     }
@@ -322,20 +247,20 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
                 splice(-jump, d - (uint32_t)jump, l);
         }
         pitch_read(&j);
-        hq_pos[0] = j.p;
-        if (hq_dt != 0.0f) {
-            struct run k = {taps, line, y[1], nf, hq_pos[1], step};
+        head[0] = j.p;
+        if (fade_dt != 0.0f) {
+            struct run k = {taps, line, y[1], nf, head[1], step};
             pitch_read(&k);
-            hq_pos[1] = k.p;
-            for (i = 0; i < nf && hq_t < END; i++, hq_t += hq_dt) {
-                const float t = hq_t, b = t * t * (3.0f - 2.0f * t), a = 1.0f - b;
-                const float u = 2.0f * a * b * (1.0f - hq_rho);     /* the sum's power is 1 - u: / sqrt(1 - u) */
+            head[1] = k.p;
+            for (i = 0; i < nf && fade_t < END; i++, fade_t += fade_dt) {
+                const float t = fade_t, b = t * t * (3.0f - 2.0f * t), a = 1.0f - b;
+                const float u = 2.0f * a * b * (1.0f - alike);     /* the sum's power is 1 - u: / sqrt(1 - u) */
                 y[0][i] = (a * y[0][i] + b * y[1][i]) * (1.0f + u * (0.5f + u * (0.375f + u * 0.42f)));
             }
             for (; i < nf; i++) y[0][i] = y[1][i];
-            if (hq_t >= END) {
-                hq_pos[0] = hq_pos[1];
-                hq_dt = 0.0f;
+            if (fade_t >= END) {
+                head[0] = head[1];
+                fade_dt = 0.0f;
             }
         }
         for (i = 0; i < nf; i++) x[n + i] += mix * (y[0][i] - x[n + i]);
@@ -344,7 +269,7 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
 
 /* the main loop: the jump. The normalized autocorrelation of the last 23 ms at 11 kHz, for jumps of 10 to 55 ms; of
  * those nearly as good as the best, the shortest (the least delay) */
-void pitch_hq_detect(void)
+void pitch_detect(void)
 {
     enum { W = 256, A = L_MIN / DEC, B = L_MAX / DEC };
     static int16_t s[W + B] __attribute__((section(".bss.ram3")));
@@ -379,50 +304,5 @@ void pitch_hq_detect(void)
         bb = (bb * ea >> 13) + 1;
         if (ab * top_b > top * bb) { top = ab; top_b = bb; best = t; }
     }
-    if (best) hq_jump = (uint16_t)(best * DEC);
-}
-
-/* YIN on the last 300 + 276 decimated samples: lags 10..276 (1100 Hz down to 40 Hz). Integer, main loop. */
-#define YW 300u
-#define LAG_MIN 10u
-#define LAG_MAX 276u
-void pitch_detect(void)
-{
-    static int16_t s[YW + LAG_MAX] __attribute__((section(".bss.ram3")));
-    uint32_t end = dec_w, i, t, best = 0;
-    uint64_t cum = 0;
-    int64_t energy = 0;
-    for (i = 0; i < YW + LAG_MAX; i++)
-        s[i] = dec[(end - (YW + LAG_MAX) + i) & (DLEN - 1u)];
-    for (i = 0; i < YW; i++)
-        energy += (int32_t)(s[i] >> 5) * (s[i] >> 5);
-    if (energy < (int64_t)YW * 4) {             /* silence (below about -50 dBFS): keep the last period */
-        return;
-    }
-    for (t = 1; t <= LAG_MAX; t++) {
-        uint32_t acc = 0;
-        for (i = 0; i < YW; i++) {
-            int32_t e = (s[i] >> 5) - (s[i + t] >> 5);
-            acc += (uint32_t)(e * e);
-        }
-        cum += acc;
-        /* cumulative mean normalized difference below 0.15: acc * t < 0.15 * cum */
-        if (t >= LAG_MIN && (uint64_t)acc * t * 20u < cum * 3u) {
-            /* walk on to the bottom of this dip */
-            while (t < LAG_MAX) {
-                uint32_t a2 = 0;
-                for (i = 0; i < YW; i++) {
-                    int32_t e = (s[i] >> 5) - (s[i + t + 1u] >> 5);
-                    a2 += (uint32_t)(e * e);
-                }
-                if (a2 >= acc) break;
-                acc = a2;
-                t++;
-            }
-            best = t;
-            break;
-        }
-    }
-    if (best)
-        pitch_period = (uint16_t)(best * DEC);
+    if (best) best_jump = (uint16_t)(best * DEC);
 }

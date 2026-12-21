@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors
- * The pitch shifter's high quality mode on the computer: notes and a fifth, shifted, from very quiet to far too loud.
+ * The pitch shifter on the computer: notes and a fifth, shifted, from very quiet to far too loud.
  * What is not at the shifted notes' harmonics must stay well below them. And plucked notes an octave up: each pluck must
  * be heard once.
  *
@@ -50,8 +50,8 @@ static double again(float *x)
     }
     pitch_attach(aligned_mem);
     for (i = 0; i < N; i += 128) {
-        pitch_hq(x + i, 128, 2.0f, 1.0f);
-        if (i / 128 % 7 == 6) pitch_hq_detect();
+        pitch_process(x + i, 128, 2.0f, 1.0f);
+        if (i / 128 % 7 == 6) pitch_detect();
     }
     for (i = 0; i < N; i++) {                   /* the level at 4 kHz, 2 ms */
         double c = 0, q = 0;
@@ -94,8 +94,8 @@ int main(void)
         }
         pitch_attach(mem);
         for (i = 0; i < N; i += 128) {
-            pitch_hq(x + i, 128, (float)r, 1.0f);
-            if (i / 128 % 7 == 6) pitch_hq_detect();
+            pitch_process(x + i, 128, (float)r, 1.0f);
+            if (i / 128 % 7 == 6) pitch_detect();
         }
         for (i = 0; i < N; i++) if (!(fabsf(x[i]) < 1000)) { printf("not a number, or far too large\n"); bad = 1; break; }
         got = clean(x, f, nf);

@@ -71,12 +71,12 @@ anterior, con la misma entrada.
   alineados a 8 bytes.
 - **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y
   `.bss.ram3`, 11 KiB entre los datos que sobreviven a un reinicio y los del cargador. Se ponen a cero al arrancar,
-  como `.bss`. Ahí están los pesos NAM, el afinador, los detectores del pitch, el anillo de grabación USB y los buffers
+  como `.bss`. Ahí están los pesos NAM, el afinador, el detector del pitch, el anillo de grabación USB y los buffers
   de un bloque de audio: 24 KiB más para la reserva. Los de DMA no se han movido.
-- **Pitch en alta calidad**: línea en enteros de 32 bits (2^24 = 1,0) con las primeras 16 muestras repetidas al final,
+- **Pitch**: línea en enteros de 32 bits (2^24 = 1,0) con las primeras 16 muestras repetidas al final,
   tomas de 16 bits copiadas a la RAM y el bucle en ensamblador. Al empalmar, las dos ventanas se copian juntas una vez
-  y se comparan en 9 sitios. En el pedal, en milésimas del bloque: normal 35; alta calidad 22 a 44 según los semitonos
-  (+12: 36), con picos de 67 al empalmar.
+  y se comparan en 9 sitios. En el pedal, en milésimas del bloque: 24 a 46 según los semitonos
+  (+12: 39), con picos de 68 al empalmar.
 
 ## Para un bloque nuevo
 

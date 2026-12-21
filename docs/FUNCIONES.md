@@ -70,7 +70,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Tap tempo | Parcial | solo el delay; el eco de cinta, el ping-pong y las modulaciones aceptan tempo pero no está conectado | Sin probar |
 | Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, como el de fábrica: la nota en la pantalla (punto = sostenido) y los LED de los knobs como aguja (29 pasos) | Sin probar |
 | Pantalla y LED de los knobs | Parcial | sabemos manejarlos (registro de 29 bits, leído del firmware de fábrica); hoy solo los usa el afinador | Sin probar |
-| Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, con tracking de graves o en alta calidad (botón en el bloque) | Sin oír |
+| Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, siempre en alta calidad y con los graves cuidados (bajo) | Sin oír |
 | Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
 | Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
 | Luz trasera como vúmetro | Falta | | — |

@@ -15,7 +15,7 @@
  *   block 3 reverb: 0 on, 1 decay, 2 tone, 3 mix, 4 predelay, 5 size
  *   block 4 NAM: 0 on, 1 input (0..1023: -12..+24 dB), 2 output (-30..+12 dB), 3 a model is loaded (read only),
  *                4 run it at 48 kHz (resampled: for a capture trained at 48 kHz)
- *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix, 4 low-note tracking
+ *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix
  *   blocks 9..16, GalaxiaSDK's effects (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     9 chorus, 10 flanger, 11 phaser, 12 tremolo, 13 tape echo, 14 ping-pong delay, 15 plate reverb, 16 lo-fi */
 #pragma once
@@ -32,7 +32,7 @@ enum { P_ON, OD_DRIVE = 1, OD_TONE, OD_LEVEL, OD_N };
 enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
 enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
-enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_TRACK, PS_HQ, PS_N };
+enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_N };     /* (presets of older versions may hold a 4 and a 5: ignored) */
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];

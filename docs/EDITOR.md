@@ -58,25 +58,20 @@ NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementació
 
 ## Pitch shifter
 
-Dos cabezas de lectura sobre una línea de retardo, con fundido entre ellas (bajo retardo, unos 2 a 50 ms). Con
-**Tracking de notas graves** activado, el pedal mide la nota (YIN) y hace que la distancia entre las dos cabezas sea un
-número entero de periodos, con ventanas más largas: el fundido queda en fase y las notas graves dejan de "batir" y
-perder cuerpo. En el ordenador: un Mi grave (82 Hz) +12 da 164,6 Hz con tracking y un pico falso a 149 Hz sin él.
+Pensado para notas graves, hasta el Si de un bajo de 5 cuerdas (31 Hz). Suena una sola cabeza de lectura sobre una línea
+de retardo y solo se cambia a otra, en un fundido de 10 ms, cuando se le acaba la línea. El salto cae donde la señal más
+se parece a sí misma: no hay que adivinar la nota. Lee con un filtro de 16 tomas.
 
-Con **Alta calidad** suena una sola cabeza y solo se cambia a otra, en un fundido de 10 ms, cuando se le acaba la
-línea; el salto cae donde la señal más se parece a sí misma, y lee con un filtro de 16 tomas en vez de interpolar en
-línea recta (el tracking no hace falta: no se usa). Gasta de media lo mismo que el modo normal. En el ordenador
-(`tests/pitch_test.c` y tonos de prueba), lo que sobra en una nota suelta queda entre 50 y 75 dB por debajo hasta ±12
-semitonos (con el modo normal, entre 60 dB por debajo y más fuerte que la nota); en acordes la mejora es pequeña y
-depende del acorde: un acorde no se repite nunca igual, y ningún empalme lo arregla del todo. Las quintas y cuartas sí
-salen limpias, hasta la de Mi grave de un bajo (41 Hz): el salto llega a 55 ms, lo que tardan en repetirse. El retardo
-va de casi nada a lo que dura el salto: a +12, de media, 14 ms en un Mi de bajo y 26 ms en su quinta; los ataques, unos 16 ms y 20 ms.
+En el ordenador (`tests/pitch_test.c` y tonos de prueba), lo que sobra en una nota suelta queda entre 50 y 75 dB por
+debajo hasta ±12 semitonos. Las quintas y cuartas también salen limpias, hasta la de Mi grave de un bajo (41 Hz): el
+salto llega a 55 ms, lo que tardan en repetirse. Un acorde de más notas no se repite nunca igual, y ningún empalme lo
+arregla del todo.
 
-Al subir de tono, cada trozo de sonido se lee más de una vez, y un ataque leído dos veces se oye doble. En alta calidad
-el pedal detecta cada ataque, retrocede antes de llegar a él y ya no salta por encima (en `tests/pitch_test.c`, una
-púa repetida queda por debajo de lo medible; en el modo normal suena casi igual de fuerte que la primera).
+Al subir de tono, cada trozo de sonido se lee más de una vez, y un ataque leído dos veces se oye doble. El pedal detecta
+cada ataque, retrocede antes de llegar a él y ya no salta por encima. En quintas muy rápidas puede escapársele alguno.
+A +12, los ataques salen unos 16 ms después en notas sueltas y unos 20 ms en quintas.
 
-**Bajo y guitarra a la vez** (octava arriba): Semitonos +12, Alta calidad, y Mezcla al 50 % para sumar bajo y octava.
+**Bajo y octava a la vez**: Semitonos +12 y Mezcla al 50 %.
 
 ## Abrirlo
 
@@ -148,7 +143,7 @@ página muestre el que vale).
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
 | 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura); 4 correr a 48 kHz (0/1) |
-| 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla; 4 tracking de graves (0/1); 5 alta calidad (0/1) |
+| 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla |
 | 9 chorus | 0 on; 1 profundidad (0,2–4 ms); 2 velocidad (0,08–6 Hz); 3 anchura; 4 tono (1,5–16 kHz); 5 mezcla |
 | 10 flanger | 0 on; 1 manual (0,25–8 ms); 2 velocidad (0,03–4 Hz); 3 profundidad; 4 realimentación (− a la izquierda, + a la derecha); 5 mezcla |
 | 11 phaser | 0 on; 1 velocidad (0,05–8 Hz); 2 profundidad (0,5–5 octavas); 3 resonancia; 4 etapas (2, 4, 6, 8); 5 mezcla |

@@ -74,6 +74,8 @@ static uint8_t nam_rate, nam_idle = 1;        /* the rate NAM runs at; it was of
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
 static uint32_t dly_quiet;
+#define LIM_CEIL 0.97724f                       /* -0.2 dBFS */
+static float lim_g = 1.0f;                      /* the output limiter's gain */
 #define RAM3 __attribute__((section(".bss.ram3")))      /* (runtime/app.ld) */
 static float mono[FRAMES_MAX] RAM3, buf_l[FRAMES_MAX] RAM3, buf_r[FRAMES_MAX] RAM3;
 volatile uint32_t fx_block_ticks[FX_BLOCKS];
@@ -486,12 +488,22 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
     if (ord_t - s_order < -0.25f) ord_t = s_order - 0.25f;
     d_ord = (ord_t - s_order) / (float)frames;
     for (n = 0; n < frames; n++) {
-        float g;
+        float g, l, r, pk;
         s_vol += d_vol;
         s_order += d_ord;
-        g = s_vol * s_order * 8388607.0f;
-        out[2 * n] = (int32_t)(mfx_clamp(buf_l[n], -0.999f, 0.999f) * g);
-        out[2 * n + 1] = (int32_t)(mfx_clamp(buf_r[n], -0.999f, 0.999f) * g);
+        g = s_vol * s_order;
+        l = buf_l[n] * g;
+        r = buf_r[n] * g;
+        /* the limiter: never above -0.2 dBFS; a peak over it turns the gain down at once (both sides alike), and
+         * the gain comes back up over about 50 ms (no look-ahead: no added latency) */
+        pk = l < 0.0f ? -l : l;
+        if (r > pk) pk = r;
+        else if (-r > pk) pk = -r;
+        lim_g += (1.0f - lim_g) * 0.00045f;
+        if (pk * lim_g > LIM_CEIL)
+            lim_g = LIM_CEIL / pk;
+        out[2 * n] = (int32_t)(l * lim_g * 8388607.0f);
+        out[2 * n + 1] = (int32_t)(r * lim_g * 8388607.0f);
     }
     s_vol = vol_t;
     s_order = ord_t;

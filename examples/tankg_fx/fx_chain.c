@@ -12,7 +12,7 @@
  * Reverb: fx_reverb.c (GalaxiaSDK examples/reverb), with its own crossfading bypass.
  * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
  * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
- * Blocks 9..16: GalaxiaSDK's effects, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
+ * Blocks 9..18: GalaxiaSDK's effects, the noise gate and the fuzz, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
  * the output. NAM's work can be shared with the second core (global parameter 3; fx_nam.c).
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
  * fades out, swaps and fades back in.
@@ -50,9 +50,11 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_PINGPONG] = {0, 450, 450, 600, 800, 400},
     [FX_PLATE] = {0, 600, 100, 400, 400, 400},
     [FX_LOFI] = {0, 500, 500, 600, 300, 1023},
+    [FX_GATE] = {0, 512, 400, 1023, 0, 1023},   /* -55 dBFS, 80 ms, closes all the way (90 dB); all wet */
+    [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, 0, 0, 0,
-                                       M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N};
+                                       M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
                    FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1},   /* (slots: 0 empty) */
@@ -64,6 +66,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_CHORUS] = MFX_MAX, [FX_FLANGER] = MFX_MAX, [FX_PHASER] = MFX_MAX, [FX_TREMOLO] = MFX_MAX,
     [FX_TAPE] = MFX_MAX, [FX_PINGPONG] = MFX_MAX, [FX_PLATE] = MFX_MAX, [FX_LOFI] = MFX_MAX,
+    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX,
 };
 
 static struct mfx_line dly = {0, DLY_LEN, 0};    /* its line: DLY_LEN int16 of the pool */
@@ -81,11 +84,11 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 
 /* ---- the memory pool ---- */
 #define DLY_BYTES (DLY_LEN * 2u)
-#define RV_BYTES ((1499u + 1877u + 2251u + 2647u + 3001u + 3373u + 3797u + 4373u + 347u + 557u + 5292u) * 4u)
+#define RV_BYTES ((347u + 557u) * 4u + (1499u + 1877u + 2251u + 2647u + 3001u + 3373u + 3797u + 4373u + 5292u) * 2u)
 #define NAM_BYTES (7803u * 3u * 4u + (81u * 16u + 74u * 20u) * 2u + (144u + 200u) * 4u)   /* its history + the resampler */
 #define PITCH_BYTES ((4096u + 16u) * 4u + 129u * 32u)
 /* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
- * the five first blocks all at once take 321 KiB; the ping-pong alone 259 KiB */
+ * the five first blocks all at once take 269 KiB; the ping-pong alone 259 KiB */
 #define POOL_BYTES (404u * 1024u)
 static float pool[POOL_BYTES / 4u] __attribute__((aligned(8)));
 static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */

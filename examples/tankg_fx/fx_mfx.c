@@ -11,10 +11,10 @@
 #define N_MFX (FX_BLOCKS - FX_MFX_FIRST)
 
 static const struct mfx_effect *const effect[N_MFX] = {
-    &mfx_chorus, &mfx_flanger, &mfx_phaser, &mfx_tremolo, &mfx_tape, &mfx_pingpong, &mfx_plate, &mfx_lofi,
+    &mfx_chorus, &mfx_flanger, &mfx_phaser, &mfx_tremolo, &mfx_tape, &mfx_pingpong, &mfx_plate, &mfx_lofi, &mfx_gate, &mfx_fuzz,
 };
 /* how long a tail can ring after the input stops (0: no tail), in samples: the line's length */
-static const uint32_t tail[N_MFX] = {0, 0, 0, 0, 46000u, 2u * 66176u, 2u * 44118u, 0};
+static const uint32_t tail[N_MFX] = {0, 0, 0, 0, 46000u, 2u * 66176u, 2u * 44118u, 0, 0, 0};
 
 static struct mb {
     void *st;
@@ -45,11 +45,23 @@ static void clear(struct mb *m, uint32_t i)
 }
 
 /* the two sides alike after the effect, for an alike input: only the tape always; the tremolo with no pan; the
- * lo-fi (the same arithmetic on both) */
+ * lo-fi, the gate and the fuzz (the same arithmetic on both) */
 static int stays_mono(uint32_t i, const struct mfx_knobs *k)
 {
     const uint32_t b = FX_MFX_FIRST + i;
-    return b == FX_TAPE || b == FX_LOFI || (b == FX_TREMOLO && k->c == 0.0f);
+    return b == FX_TAPE || b == FX_LOFI || b == FX_GATE || b == FX_FUZZ || (b == FX_TREMOLO && k->c == 0.0f);
+}
+
+/* the effect on l and r; the gate and the fuzz on a mono signal take r == l as one side: half the work */
+static void run(uint32_t i, void *st, float *l, float *r, uint32_t frames, const struct mfx_knobs *k, uint8_t stereo)
+{
+    const uint32_t b = FX_MFX_FIRST + i;
+    uint32_t n;
+    if (!stereo && (b == FX_GATE || b == FX_FUZZ)) {
+        effect[i]->process(st, l, l, frames, k);
+        for (n = 0; n < frames; n++) r[n] = l[n];
+    } else
+        effect[i]->process(st, l, r, frames, k);
 }
 
 void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *stereo)
@@ -84,6 +96,13 @@ void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *ste
     d_in = (in_t - m->in) / (float)frames;
     if (!*stereo)
         for (n = 0; n < frames; n++) r[n] = l[n];
+    if (on_t == 1.0f && m->on == 1.0f && mix_t == 1.0f && m->mix == 1.0f && m->in == 1.0f) {
+        /* on and all wet, as it was: the effect alone (no dry to keep, nothing to blend) */
+        run(i, m->st, l, r, frames, &kn, *stereo);
+        if (!stays_mono(i, &kn))
+            *stereo = 1;
+        return;
+    }
     for (n = 0; n < frames; n++) {
         float g = m->in + d_in * (float)(n + 1u);
         dl[n] = l[n];
@@ -92,7 +111,7 @@ void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *ste
         r[n] *= g;
     }
     m->in = in_t;
-    effect[i]->process(m->st, l, r, frames, &kn);
+    run(i, m->st, l, r, frames, &kn, *stereo);
 
     /* the mix: the dry full up to noon, the wet full from noon; switched off, the dry alone (and an echo's tail) */
     d_on = (on_t - m->on) / (float)frames;

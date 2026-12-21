@@ -11,7 +11,7 @@
 <style>
   :root {
     --bg: #15171a; --panel: #1f2226; --panel2: #272b30; --line: #353a41; --text: #e8e6e3; --dim: #9aa0a6;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cho: #5ec4d6; --fla: #8f9bff; --pha: #c77dff; --tre: #ff9f5a; --tap: #d9b26f; --png: #4fd1a5; --pla: #9ad0ff; --lof: #e07a9a; --ok: #4cc38a; --bad: #e05a4f;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cho: #5ec4d6; --fla: #8f9bff; --pha: #c77dff; --tre: #ff9f5a; --tap: #d9b26f; --png: #4fd1a5; --pla: #9ad0ff; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --ok: #4cc38a; --bad: #e05a4f;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
@@ -156,8 +156,10 @@ const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_
 // block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
 const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4;
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
-const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 47 };
-const BLOCK_IDS = [1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16];
+const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 51 };
+const BLOCK_IDS = [17, 18, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16];
+// the meters' place for each block: 8 + id and 25 + id up to 16; 17 and 18 at 47, 48 and 49, 50
+const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : 30 + id, memAt = (id) => id <= 16 ? ST.MEM_B + id : 32 + id;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
 const pct = (v) => Math.round(v / 10.23) + " %";
@@ -229,6 +231,15 @@ const BLOCKS = {
         { p: 2, name: "Bits", fmt: v => (15 - 13 * v / 1023 + 1).toFixed(1) },
         { p: 3, name: "Tono", fmt: v => hz(expo(v / 1023, 800, 16000)) },
         { p: 4, name: "Drive", fmt: v => pct(v) }, MIX ] },
+  17: { key: "gat", name: "Puerta de ruido", sub: "Mejor al principio", color: "var(--gat)", params: [
+        { p: 1, name: "Umbral", fmt: v => Math.round(-80 + 50 * v / 1023) + " dBFS" },
+        { p: 2, name: "Cierre (release)", fmt: v => { const t = expo(v / 1023, 0.02, 0.8); return t < 1 ? Math.round(t * 1000) + " ms" : t.toFixed(2) + " s"; } },
+        { p: 3, name: "Cuánto cierra", fmt: v => "-" + Math.round(10 + 80 * v / 1023) + " dB" }, MIX ] },
+  18: { key: "fuz", name: "Fuzz", sub: "Big Muff · Fuzz Face", color: "var(--fuz)", params: [
+        { p: 1, name: "Fuzz", fmt: v => pct(v) },
+        { p: 2, name: "Tono", fmt: v => pct(v) },
+        { p: 3, name: "Volumen", fmt: v => pct(v) },
+        { p: 4, name: "Tipo", fmt: v => v < 512 ? "Big Muff" : "Fuzz Face" }, MIX ] },
 };
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
@@ -237,7 +248,8 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
                 9: [0, 400, 300, 700, 700, 512], 10: [0, 400, 300, 700, 600, 512], 11: [0, 300, 700, 400, 400, 512],
                 12: [0, 500, 600, 200, 0, 1023], 13: [0, 500, 450, 400, 300, 400], 14: [0, 450, 450, 600, 800, 400],
-                15: [0, 600, 100, 400, 400, 400], 16: [0, 500, 500, 600, 300, 1023] };
+                15: [0, 600, 100, 400, 400, 400], 16: [0, 500, 500, 600, 300, 1023],
+                17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023] };
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
@@ -418,7 +430,7 @@ function renderChain() {
 }
 
 // the memory each block takes while in the chain (KiB), for «Añadir»: what the firmware's pool lends it
-const blockKiB = { 1: 0, 2: 104, 3: 114, 4: 91, 5: 21, 9: 9, 10: 9, 11: 1, 12: 1, 13: 90, 14: 259, 15: 166, 16: 1 };
+const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, 9: 9, 10: 9, 11: 1, 12: 1, 13: 90, 14: 259, 15: 166, 16: 1, 17: 1, 18: 1 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {
@@ -636,13 +648,13 @@ const pm = (v) => (v / 10).toFixed(1) + " %";
 function renderMeters() {
   const m = document.getElementById("meters"), S = state[6];
   for (const el of document.querySelectorAll(".block"))
-    el.querySelector(".cpu").textContent = statsSeen ? "CPU " + pm(S[ST.CPU_B + Number(el.dataset.id)]) : "";
+    el.querySelector(".cpu").textContent = statsSeen ? "CPU " + pm(S[cpuAt(Number(el.dataset.id))]) : "";
   if (!statsSeen) { m.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx con medidores) para ver la carga.</div>`; return; }
   const level = (v) => v >= 900 ? " bad" : v >= 700 ? " warn" : "";
   const ramPct = S[3] ? 1000 * S[2] / S[3] : 0;
   let rows = "";
   for (const id of chainList()) {
-    const B = BLOCKS[id], cpu = S[ST.CPU_B + id], kib = S[ST.MEM_B + id];
+    const B = BLOCKS[id], cpu = S[cpuAt(id)], kib = S[memAt(id)];
     const inChain = true;
     rows += `<tr style="--c:${B.color}"><td class="name">${B.name}${!inChain ? " (fuera de la cadena)" : state[id][0] ? "" : " (apagado)"}</td>
       <td class="n cpu">${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td>

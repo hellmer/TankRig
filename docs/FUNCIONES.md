@@ -45,9 +45,10 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
 | Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 404 KiB de memoria | Sin probar |
 | Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
-| Efectos disponibles | Parcial | 13: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi (UltraRig: 40) | Sin oír los nuevos |
-| Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Falta | un overdrive genérico; los demás serían bloques nuevos | — |
-| Wah, Whammy, compresor, puerta de ruido, ecualizador | Falta | | — |
+| Efectos disponibles | Parcial | 15: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi, puerta de ruido, fuzz (UltraRig: 40) | Sin oír los nuevos |
+| Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Parcial | un overdrive genérico y un fuzz con dos tipos, Big Muff y Fuzz Face (`fx_m_fuzz.c`: sobremuestreo 2x y recorte antialiasing); TS9, Klon y RAT faltan | Sin oír |
+| Puerta de ruido | Hecho | `fx_m_gate.c`: umbral, cierre y cuánto cierra; histéresis de 6 dB y 40 ms de espera, sin cortar un si grave que se apaga | Sin oír |
+| Wah, Whammy, compresor, ecualizador | Falta | | — |
 | Cadenas en paralelo A/B, L/R «Wide» | Falta | la cadena es en serie | — |
 | Herramientas de bajo (EQ 6 bandas, crossover) | Falta | (el Tank-B no es nuestro objetivo; el afinador sí llega al Si grave) | — |
 | Optimización de CPU y memoria | Hecho, regla fija | docs/OPTIMIZACION.md; medidores por bloque en el editor | Sin medir los nuevos |
@@ -104,4 +105,4 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 2. Program Change por MIDI y exportar/importar presets: poco trabajo y muy útiles.
 3. Bloque de IR (convolución por particiones) con su banco en flash.
 4. Escenas por preset.
-5. Más pedales de distorsión con sobremuestreo, y puerta de ruido.
+5. Más pedales de distorsión con sobremuestreo (TS9, Klon, RAT).

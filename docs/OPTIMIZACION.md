@@ -50,16 +50,26 @@ anterior, con la misma entrada.
 - **Memoria según la cadena**: los buffers grandes (delay, reverb, historial NAM con su remuestreo, línea del pitch)
   están en una reserva común (`pool` en fx_chain.c) y solo los ocupa un bloque que está en la cadena. Un bloque
   nuevo pide su memoria con un `X_attach(mem)` y declara su tamaño; `fx_init` comprueba que cuadra.
-- **Lo que no se toca**: el delay ya guarda en 16 bits (decisión de GalaxiaSDK, 90 dB de rango); la reverb y el
-  predelay siguen en float, y el remuestreo 44,1↔48 kHz mantiene sus 16 y 20 tomas. Bajar cualquiera de ellos ahorraría
-  memoria pero empeoraría el sonido.
+- **Reverb en 16 bits** (2026-12-21): sus líneas y el predelay guardan 16 bits redondeados (114 → 62 KiB). Frente a
+  las líneas en float la diferencia queda 70 dB por debajo de la reverb, las colas duran lo mismo y acaban en silencio
+  (prueba en el ordenador). Cuesta CPU: en el pedal 115 ‰ en float y entre 125 y 165 ‰ en 16 bits según
+  cómo quede el código en la caché de la flash (la conversión y el recorte son pocas instrucciones; lo que varía es la
+  caché). Con esa memoria cabe, por ejemplo, la cadena de cinco bloques con el eco de cinta, que antes no cabía.
+- **Lo que no se toca**: el delay ya guarda en 16 bits (decisión de GalaxiaSDK, 90 dB de rango); el remuestreo
+  44,1↔48 kHz mantiene sus 16 y 20 tomas, y el plate sus líneas en float (moduladas: necesitan la precisión).
 
 - **Efectos de GalaxiaSDK** (`fx_mfx.c`): el código de cada efecto queda tal cual (su salida es idéntica bit a bit a
   la de GalaxiaSDK, comprobado); el ahorro está alrededor: apagado no se calcula (los de cola, cuando la cola lleva en
   silencio tanto como su línea), memoria solo en la cadena, y el eco de cinta, el lo-fi y el trémolo sin paneo dejan
   la señal en mono para lo que va detrás. Coste medido en el ordenador, por muestra y relativo (el pedal lo dirá en
   el editor): chorus 28, plate 31, cinta 26, flanger 20, phaser 18, ping-pong 13, lo-fi 11, trémolo 10, frente a la
-  reverb 34 y el overdrive 6.
+  reverb 34 y el overdrive 6. Encendido y con la mezcla al máximo no se copia la señal seca ni se mezcla: el lo-fi
+  bajó de 29 a 14 ‰ en el pedal.
+- **Puerta de ruido y fuzz** (`fx_m_gate.c`, `fx_m_fuzz.c`, nuestros): en mono calculan un solo lado. Puerta 14 ‰. El
+  fuzz corre a 88,2 kHz (media banda de 39 tomas, simétrica: 10 productos por muestra en cada sentido) con recorte
+  antialiasing de primer orden (la media del recorte entre dos muestras, con su primitiva): el aliasing de una nota de
+  2,5 kHz con todo el fuzz baja de −25 a −38 dB (Big Muff) y de −26 a −47 dB (Fuzz Face). Big Muff 84 ‰, Fuzz Face
+  68 ‰; sin el antialiasing serían 62 y 53.
 - **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
   y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
   misma salida bit a bit. La segunda mitad del último trozo pasa al bloque siguiente: 4 pasos por bloque en vez de 5

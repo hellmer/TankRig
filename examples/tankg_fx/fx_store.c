@@ -15,15 +15,16 @@
 #define M_HDR 32u
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
-/* a preset (TGP3; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
+/* a preset (TGP4; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
  * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16) [13][6] u16, 196 the footswitches' 12
- * actions u16; one page */
+ * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16; one page. TGP3 ends at 220 (those two off). */
 #define P_SLOTS 25u
 #define P_PARAMS 40u
 #define P_PER 6u                                /* parameters kept per block (the most any block has) */
 #define P_NBLK 13u
 #define P_SW (P_PARAMS + P_NBLK * P_PER * 2u)
-#define P_BYTES (P_SW + 24u)
+#define P_V3 (P_SW + 24u)
+#define P_BYTES (P_V3 + 2u * P_PER * 2u)
 #define LOG_ENTRY 8u
 #define CHUNK 64u
 #define QLEN 4u
@@ -31,8 +32,12 @@
 
 typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_BYTES <= PAGE &&
                               P_SLOTS + FX_SLOTS <= P_PARAMS && FS_SWITCHES * FG_N * 2u == 24u) ? 1 : -1];
-/* a block's place in the preset's parameters (blocks 1..5, then 9..16) */
-static uint32_t p_index(uint32_t blk) { return blk <= FX_PITCH ? blk - 1u : blk - FX_MFX_FIRST + FX_PITCH; }
+/* where a block's parameter p is in a preset (blocks 1..5, then 9..16, then after the footswitches 17..18) */
+static uint32_t p_off(uint32_t blk, uint32_t p)
+{
+    return (blk <= FX_PITCH ? P_PARAMS + (blk - 1u) * P_PER * 2u : blk <= FX_LOFI ?
+            P_PARAMS + (blk - FX_MFX_FIRST + FX_PITCH) * P_PER * 2u : P_V3 + (blk - FX_GATE) * P_PER * 2u) + p * 2u;
+}
 
 enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG };
 #define CFG_REC 64u
@@ -79,7 +84,7 @@ static void bytes_cpy(void *d, const void *s, uint32_t n) { uint8_t *a = d; cons
 static int is_magic(const uint8_t *p, char c3) { return p[0] == 'T' && p[1] == 'G' && p[2] == (uint8_t)c3 && p[3] == '1'; }
 static uint32_t preset_version(const uint8_t *p)
 {
-    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && p[3] == '3' ? 3u : 0u;
+    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' ? (p[3] == '3' ? 3u : p[3] == '4' ? 4u : 0u) : 0u;
 }
 
 /* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
@@ -111,7 +116,7 @@ static int preset_valid(const uint8_t *b)
     uint32_t c = 0xFFFFFFFFu, i, v = preset_version(b);
     if (!v)
         return 0;
-    for (i = 8; i < P_BYTES; i++)
+    for (i = 8; i < (v == 3u ? P_V3 : P_BYTES); i++)
         c = crc32_byte(c, b[i]);
     return ~c == rd32(b + 4);
 }
@@ -119,16 +124,20 @@ static int preset_valid(const uint8_t *b)
 /* a preset into the chain (the main loop's fx_set, as the editor would); 1: the model it wants, if any, differs */
 static void preset_apply(const uint8_t *b)
 {
-    uint32_t blk, p;
+    uint32_t blk, p, v3 = preset_version(b) == 3u;
     uint16_t a[FS_SWITCHES * FG_N];
     fx_set_chain(b + P_SLOTS);                  /* (all at once: a chain that fits may pass through one that does not) */
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
         if (!FX_IS_BLOCK(blk))
             continue;
         for (p = 0; p < fx_nparams[blk] && p < P_PER; p++) {
-            const uint8_t *v = b + P_PARAMS + (p_index(blk) * P_PER + p) * 2u;
+            const uint8_t *v = b + p_off(blk, p);
             if (blk == FX_NAM && p == NAM_LOADED)
                 continue;
+            if (v3 && blk >= FX_GATE) {         /* (not in it: off) */
+                if (p == P_ON) fx_set(blk, p, 0);
+                continue;
+            }
             fx_set(blk, p, v[0] | (uint32_t)v[1] << 8);
         }
     }
@@ -143,7 +152,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
 {
     uint32_t c = 0xFFFFFFFFu, i, blk, p;
     bytes_set(b, 0xFF, PAGE);
-    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '3';
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '4';
     bytes_cpy(b + 8, name, ST_NAME);
     b[24] = (uint8_t)model;
     for (i = P_SLOTS; i < P_PARAMS; i++)
@@ -152,7 +161,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
         if (!FX_IS_BLOCK(blk))
             continue;
         for (p = 0; p < P_PER; p++) {
-            uint32_t v = p < fx_nparams[blk] ? fx_p[blk][p] : 0u, o = P_PARAMS + (p_index(blk) * P_PER + p) * 2u;
+            uint32_t v = p < fx_nparams[blk] ? fx_p[blk][p] : 0u, o = p_off(blk, p);
             b[o] = (uint8_t)v;
             b[o + 1u] = (uint8_t)(v >> 8);
         }

@@ -149,7 +149,7 @@ static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
 /* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
  *   0 CPU average and 1 peak (per mille of the audio block), 2 RAM used and 3 RAM in all (KiB), 4 late blocks,
  *   5 the second core (0 off, 1 working, 2 retired: one core), 6 the blocks' memory pool used and 7 its size (KiB),
- *   8 + b each block's CPU (per mille), 25 + b its memory (KiB), b = 1..16
+ *   8 + b each block's CPU (per mille), 25 + b its memory (KiB), b = 1..16; for b = 17, 18: 30 + b and 32 + b
  * and the tuner, as soon as it has a new reading: 42 / 43 the frequency in hundredths of a hertz (high / low 14
  * bits), then 44 its counter (the reading is complete when the counter arrives) */
 #define FX_STATS 6u
@@ -158,7 +158,8 @@ static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
 #define ST_TUNER 42u
 #define ST_OVERLOAD 45u                     /* 45: times the overload guard switched blocks off; 46: started after a
                                              * watchdog reset (NAM left off) */
-#define STATS_N 47u
+#define ST_HI_B 30u                         /* blocks 17 and 18: CPU 47, 48, memory 49, 50 */
+#define STATS_N 51u
 #define TUNER_BITS (7ull << ST_TUNER)
 static uint16_t stats[STATS_N];
 static uint64_t stats_dirty;
@@ -376,8 +377,9 @@ static void stats_update(uint32_t now_ms)
     stats[ST_OVERLOAD] = (uint16_t)(overloads > 16383u ? 16383u : overloads);
     stats[ST_OVERLOAD + 1u] = wdt_boot;
     for (b = 1; b < FX_BLOCKS; b++) {
-        stats[ST_CPU_B + b] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
-        stats[ST_MEM_B + b] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
+        uint32_t c = b <= 16u ? ST_CPU_B + b : ST_HI_B + b, m = b <= 16u ? ST_MEM_B + b : ST_HI_B + 2u + b;
+        stats[c] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
+        stats[m] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
     }
     if (ed_live)
         stats_dirty |= ((1ull << STATS_N) - 1u) & ~TUNER_BITS;

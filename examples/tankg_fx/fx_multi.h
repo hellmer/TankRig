@@ -23,4 +23,4 @@ struct mfx_effect {
 };
 
 extern const struct mfx_effect mfx_tape, mfx_pingpong, mfx_chorus, mfx_flanger, mfx_phaser, mfx_tremolo, mfx_plate,
-    mfx_lofi;
+    mfx_lofi, mfx_gate, mfx_fuzz;

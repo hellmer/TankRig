@@ -193,7 +193,7 @@ deja como estaba, y con eso se pierden presets y capturas.
 |---|---|
 | 0x86000 + k·0x2000 (k 0..15) | captura k: cabecera de 32 B (`TGN1`, CRC-32 de los pesos, 48 kHz, entrada, salida, nombre) y 1871 pesos, en dos sectores |
 | 0xA6000 | registro: entradas de 8 B, la última dice qué preset cargar al encender |
-| 0xA7000 + p·0x1000 (p 0..14) | preset p: 220 B en una página (`TGP3`, CRC-32, nombre, captura, las 8 posiciones de la cadena, 6 parámetros de cada uno de los 13 bloques, las 12 acciones de los pedales) |
+| 0xA7000 + p·0x1000 (p 0..14) | preset p: 244 B en una página (`TGP4`, CRC-32, nombre, captura, las 8 posiciones de la cadena, 6 parámetros de cada uno de los bloques 1..5 y 9..16, las 12 acciones de los pedales, y los 6 de los bloques 17 y 18; un `TGP3`, de 220 B, se sigue leyendo, con esos dos apagados) |
 | 0x81000, 0x82000 | configuración de los pedales: registros de 64 B (`TGC1`, secuencia, CRC-32) en un sector; al llenarse se borra el otro y sigue allí |
 
 Los últimos 256 B de cada sector se quedan sin escribir. Borrados y escrituras van en pasos de 200 µs justo después de

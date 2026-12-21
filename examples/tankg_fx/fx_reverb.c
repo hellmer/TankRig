@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 David Hilowitz
  * tankg-fw (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain; (2026-12-21) the
- * lines in memory the chain lends (rv_attach). */
+ * lines in memory the chain lends (rv_attach); the lines and the predelay 16-bit, rounded to the nearest step (half
+ * the memory: against float lines the difference is 70 dB under the reverb, the tails as long, and a tail still
+ * falls to silence). */
 /* Galaxia stereo reverb (see fx_reverb.h). The decay setting is the T60 before the tone filter in the
  * loop, which takes a little more each pass: at 1 kHz with the tone fully up, a 3.23 s setting predicts
  * 3.15 s. Measured on a Galaxia through its analog jacks: 3.09-3.14 s, L/R correlation 0.15, 12 % of the
@@ -22,10 +24,30 @@ static const uint16_t ap_len[AP_COUNT] = {347, 557};
 
 #define AP_TOTAL (347 + 557)
 /* tankg-fw: the buffers live in the chain's shared memory while the reverb is in the chain (rv_attach) */
-static float *line_mem, *ap_mem, *pre_buf;
-const uint32_t rv_bytes = (LINE_TOTAL + AP_TOTAL + PREDELAY_MAX) * sizeof(float);
+static float *ap_mem;
+static int16_t *line_mem, *pre_buf;
+const uint32_t rv_bytes = AP_TOTAL * sizeof(float) + (LINE_TOTAL + PREDELAY_MAX) * sizeof(int16_t);
+#define Q 8192.0f                                   /* full scale at a quarter of the 16-bit range: 12 dB of headroom */
+/* to and from 16 bits through the float's mantissa (adding 1.5 x 2^23 leaves the rounded integer in its low bits):
+ * integer work instead of the FPU's conversions, which cost more here */
+#define MAGIC 12582912.0f
+static inline int16_t q16(float x)
+{
+    union { float f; int32_t i; } u = {x * Q + MAGIC};
+    int32_t v = u.i - 0x4B400000, d = v - 32767;
+    v -= d & ~(d >> 31);                        /* clamp to +-32767 without branches (they cost a third of it here) */
+    d = v + 32767;
+    v -= d & (d >> 31);
+    return (int16_t)v;
+}
+static inline float f16(int16_t v)
+{
+    union { int32_t i; float f; } u = {0x4B400000 + v};
+    return (u.f - MAGIC) * (1.0f / Q);
+}
 
-static float *line_buf[LINES], *ap_buf[AP_COUNT];
+static int16_t *line_buf[LINES];
+static float *ap_buf[AP_COUNT];
 static uint16_t line_pos[LINES], ap_pos[AP_COUNT], pre_pos;
 static float line_lp[LINES];
 static float s_mix, s_level, s_bypass;
@@ -39,18 +61,18 @@ int rv_bypassed(void) { return s_bypass >= 1.0f; }
 void rv_clear(void)
 {
     uint32_t i;
-    for (i = 0; i < LINE_TOTAL; i++) line_mem[i] = 0.0f;
+    for (i = 0; i < LINE_TOTAL; i++) line_mem[i] = 0;
     for (i = 0; i < AP_TOTAL; i++) ap_mem[i] = 0.0f;
-    for (i = 0; i < PREDELAY_MAX; i++) pre_buf[i] = 0.0f;
+    for (i = 0; i < PREDELAY_MAX; i++) pre_buf[i] = 0;
     for (i = 0; i < LINES; i++) line_lp[i] = 0.0f;
 }
 
 void rv_attach(float *mem)
 {
     uint32_t i, at = 0;
-    line_mem = mem;
-    ap_mem = mem + LINE_TOTAL;
-    pre_buf = ap_mem + AP_TOTAL;
+    ap_mem = mem;
+    line_mem = (int16_t *)(mem + AP_TOTAL);
+    pre_buf = line_mem + LINE_TOTAL;
     for (i = 0; i < LINES; i++) {
         line_buf[i] = &line_mem[at];
         at += line_max[i];
@@ -128,8 +150,8 @@ void rv_process_f(float *l, float *r, uint32_t frames)
         uint32_t rp, s, j;
 
         rp = pre_pos >= pre ? pre_pos - pre : pre_pos + PREDELAY_MAX - pre;
-        x = pre_buf[rp];
-        pre_buf[pre_pos] = 0.5f * (xl + xr);
+        x = f16(pre_buf[rp]);
+        pre_buf[pre_pos] = q16(0.5f * (xl + xr));
         if (++pre_pos >= PREDELAY_MAX)
             pre_pos = 0;
         x = allpass(1, allpass(0, x)) * in_gain;
@@ -137,7 +159,7 @@ void rv_process_f(float *l, float *r, uint32_t frames)
         for (i = 0; i < LINES; i++) {                       /* line outputs (delay len[i]), damped */
             uint32_t p = line_pos[i];
             uint32_t r = p >= len[i] ? p - len[i] : p + line_max[i] - len[i];
-            line_lp[i] += damp * (line_buf[i][r] - line_lp[i]);
+            line_lp[i] += damp * (f16(line_buf[i][r]) - line_lp[i]);
             y[i] = line_lp[i];
             h[i] = y[i];
         }
@@ -150,7 +172,7 @@ void rv_process_f(float *l, float *r, uint32_t frames)
                 }
         for (i = 0; i < LINES; i++) {
             uint32_t p = line_pos[i];
-            line_buf[i][p] = h[i] * 0.35355339f * gain[i] + ((i & 1u) ? -x : x);
+            line_buf[i][p] = q16(h[i] * 0.35355339f * gain[i] + ((i & 1u) ? -x : x));
             if (++p >= line_max[i])
                 p = 0;
             line_pos[i] = (uint16_t)p;

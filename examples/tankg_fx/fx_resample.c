@@ -111,7 +111,7 @@ static void to_front(int32_t *b, uint32_t *len, uint32_t *at, uint32_t behind)
 
 void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void *arg), void *arg)
 {
-    static float y48[160];
+    static float y48[160] __attribute__((section(".bss.ram3")));
     uint32_t n, m = 0;
     if (!built) {
         build(ku, PU, TU, 0.9f);                 /* 19.8 kHz of the input's 22.05 */

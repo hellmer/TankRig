@@ -121,6 +121,7 @@
                              (GX_SETTINGS && FL_IN(off, n, GX_SET_LO, GX_SET_HI)))
 #include "fm1_flash.h"
 #include "libc.c"
+#define FELUCCA_UAC_RING_ATTR __attribute__((section(".bss.ram3")))    /* (app.ld) */
 #include "usb.c"
 
 static void app_init(void);
@@ -129,7 +130,8 @@ static void app_poll(uint32_t now_ms);
 static int app_command(const char *line, uint32_t n);
 static void app_status(void);
 
-extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
+extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[],
+                _ram2_start[], _ram2_end[], _ram3_start[], _ram3_end[];
 extern uint32_t _rt_start[], _rt_end[], _rt_load[];
 
 static volatile uint32_t ms;
@@ -790,6 +792,10 @@ void fm1_cstart(void)
     fm1_irq_init();
     stage(6);
     for (d = _bss_start; d < _bss_end; d++)
+        *d = 0;
+    for (d = _ram2_start; d < _ram2_end; d++)
+        *d = 0;
+    for (d = _ram3_start; d < _ram3_end; d++)
         *d = 0;
     for (s = _data_load, d = _data_start; d < _data_end; s++, d++)
         *d = *s;

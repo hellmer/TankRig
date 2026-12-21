@@ -22,7 +22,7 @@ static struct mb {
     uint32_t quiet;
     uint8_t primed, resting;
 } mb[N_MFX];
-static float dl[FRAMES_MAX], dr[FRAMES_MAX];
+static float dl[FRAMES_MAX] __attribute__((section(".bss.ram3"))), dr[FRAMES_MAX] __attribute__((section(".bss.ram3")));
 
 uint32_t mfx_bytes(uint32_t block) { return block >= FX_MFX_FIRST && block < FX_BLOCKS ? effect[block - FX_MFX_FIRST]->bytes : 0u; }
 

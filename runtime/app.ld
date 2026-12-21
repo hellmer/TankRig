@@ -6,7 +6,8 @@ MEMORY
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x6000
     RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 0x6C000
-    NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
+    NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x1000    /* then GX_DBG's words at 0x01C7D000 (gx_runtime.c) */
+    RAM3   (rw)  : ORIGIN = 0x01C7D040, LENGTH = 0x2D10    /* to 0x01C7FD50, the boot info */
 }
 SECTIONS
 {
@@ -17,6 +18,9 @@ SECTIONS
     _rt_load = LOADADDR(.ram_text);
     .data : { . = ALIGN(4); _data_start = .; *(.data*) *(.sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
     _data_load = LOADADDR(.data);
+    /* zeroed data outside the main RAM: what the RAM code leaves of its window, and what .noinit leaves of its own */
+    .ram2 (NOLOAD) : { . = ALIGN(8); _ram2_start = .; *(.bss.ram2*) . = ALIGN(4); _ram2_end = .; } > RAMTEXT
+    .ram3 (NOLOAD) : { . = ALIGN(8); _ram3_start = .; *(.bss.ram3*) . = ALIGN(4); _ram3_end = .; } > RAM3
     .bss (NOLOAD) : { _bss_start = .; *(.bss*) *(.sbss*) *(COMMON) . = ALIGN(4); _bss_end = .; } > RAM
     .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;

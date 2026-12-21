@@ -10,7 +10,7 @@
 #define LAG_MAX 740u                            /* 29.8 Hz */
 #define AVG 4u
 
-static int16_t ring[TLEN];
+static int16_t ring[TLEN] __attribute__((section(".bss.ram2")));
 static volatile uint32_t ring_w;
 static float acc;
 static uint32_t half;
@@ -45,7 +45,7 @@ static uint32_t d_of(const int16_t *s, uint32_t t)   /* sum over the window of (
 
 void tuner_detect(uint32_t now)
 {
-    static int16_t s[W + LAG_MAX + 2u];
+    static int16_t s[W + LAG_MAX + 2u] __attribute__((section(".bss.ram2")));
     static uint32_t last, hist[AVG], nh, silent;
     uint32_t end = ring_w, i, t, best = 0, peak = 0, shift = 0, dm, d0, dp, q7;
     uint64_t cum = 0;

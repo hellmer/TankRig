@@ -31,7 +31,7 @@ static const uint16_t dil[LAYERS] = {1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41,
 #define HIST_COLS 7803u
 
 /* one set of weights: while a new model arrives the block is silent (it starts from an empty history anyway) */
-static union { uint32_t u[NAM_WEIGHTS]; float f[NAM_WEIGHTS]; } wbuf;
+static union { uint32_t u[NAM_WEIGHTS]; float f[NAM_WEIGHTS]; } wbuf __attribute__((section(".bss.ram2")));
 #define W_NONE 0u                               /* no model: the signal passes */
 #define W_LOADING 1u                            /* weights being written: the block outputs silence */
 #define W_NEW 2u                                /* a model is complete: the audio starts it from silence */
@@ -54,7 +54,7 @@ static int32_t rec0[SUB * 7u], rec1[SUB * 7u];
 #define SPLIT 13u                               /* layers 0..12 | 13..22 and the head: about 820 | 830 MACs a frame */
 /* two cores: the sub-block whose second half is still to do (its frames; 0: none), its slot, and the output waiting,
  * which starts as SUB samples of silence: the two-core pipeline's latency */
-static float obuf[NAM_FRAMES + SUB];
+static float obuf[NAM_FRAMES + SUB] __attribute__((section(".bss.ram3")));
 static uint32_t o_n, pend_nf, pend_S;
 static float fade;                              /* fades in after a new model (its history starts empty) */
 

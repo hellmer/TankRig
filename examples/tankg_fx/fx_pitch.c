@@ -22,7 +22,7 @@
 static float *line;                             /* PLEN floats of the chain's shared memory (pitch_attach) */
 static uint32_t wpos;
 static float d[2] = {DMIN, DMIN + 0.5f * J_FIXED}, J[2] = {J_FIXED, J_FIXED};
-static int16_t dec[DLEN];                       /* the input at 11 kHz, for the detector */
+static int16_t dec[DLEN] __attribute__((section(".bss.ram2")));                      /* the input at 11 kHz, for the detector */
 static volatile uint32_t dec_w;
 static float dec_acc;
 static uint32_t dec_n;
@@ -132,8 +132,7 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracki
 #define LAG_MAX 276u
 void pitch_detect(void)
 {
-    static int16_t s[YW + LAG_MAX];
-    static uint32_t dprev[LAG_MAX + 1u];
+    static int16_t s[YW + LAG_MAX] __attribute__((section(".bss.ram3")));
     uint32_t end = dec_w, i, t, best = 0;
     uint64_t cum = 0;
     int64_t energy = 0;
@@ -150,7 +149,6 @@ void pitch_detect(void)
             int32_t e = (s[i] >> 5) - (s[i + t] >> 5);
             acc += (uint32_t)(e * e);
         }
-        dprev[t] = acc;
         cum += acc;
         /* cumulative mean normalized difference below 0.15: acc * t < 0.15 * cum */
         if (t >= LAG_MIN && (uint64_t)acc * t * 20u < cum * 3u) {

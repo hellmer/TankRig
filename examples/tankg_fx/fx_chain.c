@@ -75,8 +75,8 @@ static float nam_mix, ps_mix;
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
 static uint32_t dly_quiet;
-static float mono[FRAMES_MAX];
-static float buf_l[FRAMES_MAX], buf_r[FRAMES_MAX];
+#define RAM3 __attribute__((section(".bss.ram3")))      /* (runtime/app.ld) */
+static float mono[FRAMES_MAX] RAM3, buf_l[FRAMES_MAX] RAM3, buf_r[FRAMES_MAX] RAM3;
 volatile uint32_t fx_block_ticks[FX_BLOCKS];
 
 /* ---- the memory pool ---- */
@@ -84,9 +84,9 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define RV_BYTES ((1499u + 1877u + 2251u + 2647u + 3001u + 3373u + 3797u + 4373u + 347u + 557u + 5292u) * 4u)
 #define NAM_BYTES (7803u * 3u * 4u + (81u * 16u + 74u * 20u) * 2u + (144u + 200u) * 4u)   /* its history + the resampler */
 #define PITCH_BYTES (3000u * 4u)
-/* the pool: the RAM the rest of the firmware leaves (about 2 KiB stay free), so the chain holds as much as fits:
+/* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
  * the five first blocks all at once take 321 KiB; the ping-pong alone 259 KiB */
-#define POOL_BYTES (380u * 1024u)
+#define POOL_BYTES (404u * 1024u)
 static float pool[POOL_BYTES / 4u] __attribute__((aligned(8)));
 static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */
 static volatile uint32_t in_chain;              /* bit per block: holding its memory now */

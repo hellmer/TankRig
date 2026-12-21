@@ -15,6 +15,7 @@
  * slower). The work goes in sub-blocks of 32 frames, so each layer's history ring needs only lookback + 32
  * columns. */
 #include "fx_nam.h"
+#include <stdint.h>
 
 #define CH 3
 #define LAYERS 23
@@ -41,7 +42,15 @@ static float *hist;                             /* HIST_COLS * CH floats of the 
 static float *h_base[LAYERS];
 static uint16_t h_size[LAYERS], h_wp[LAYERS];
 static float head_hist[(HEAD_K - 1 + SUB) * CH];
-static float lin[SUB * CH], cond[SUB];
+/* a sub-block between the two halves of the model (SPLIT): its input, the layers' running input and the head's
+ * sum; two of them, so the second core can run the first half of one while this core runs the second half of the
+ * one before (nam_process) */
+static float lin0[SUB * CH], cond0[SUB], hh0[SUB * CH];
+static float lin1[SUB * CH], cond1[SUB], hh1[SUB * CH];
+#define LIN(S) ((S) ? lin1 : lin0)
+#define COND(S) ((S) ? cond1 : cond0)
+#define HH(S) ((S) ? hh1 : hh0)
+#define SPLIT 13u                               /* layers 0..12 | 13..22 and the head: about 820 | 830 MACs a frame */
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
 int nam_loaded(void) { return loaded; }
@@ -150,7 +159,7 @@ void nam_attach(float *mem)
 
 /* after the convolution: LeakyReLU, into the head's sum, and the layer's 1x1 back into its input */
 static inline __attribute__((always_inline)) void post(uint32_t f, float a0, float a1, float a2, int first, int last,
-                                                       float *hh, const float *lw, const float *lb)
+                                                       float *hh, const float *lw, const float *lb, const uint32_t S)
 {
     a0 = a0 >= 0.0f ? a0 : 0.01f * a0;
     a1 = a1 >= 0.0f ? a1 : 0.01f * a1;
@@ -161,7 +170,7 @@ static inline __attribute__((always_inline)) void post(uint32_t f, float a0, flo
         hh[f * 3u] += a0; hh[f * 3u + 1u] += a1; hh[f * 3u + 2u] += a2;
     }
     if (!last) {
-        float *li = &lin[f * 3u];
+        float *li = &LIN(S)[f * 3u];
         li[0] += lb[0] + lw[0] * a0 + lw[3] * a1 + lw[6] * a2;
         li[1] += lb[1] + lw[1] * a0 + lw[4] * a1 + lw[7] * a2;
         li[2] += lb[2] + lw[2] * a0 + lw[5] * a1 + lw[8] * a2;
@@ -170,12 +179,13 @@ static inline __attribute__((always_inline)) void post(uint32_t f, float a0, flo
 
 /* one layer over nf frames; K is a constant at each call */
 static inline __attribute__((always_inline)) void layer_k(const float *w, uint32_t l, uint32_t nf, int first, int last,
-                                                          const uint32_t K)
+                                                          const uint32_t K, const uint32_t S)
 {
     const uint32_t D = dil[l], size = h_size[l];
     float *h = h_base[l];
     const float *cb = w + K * 9u, *mw = cb + 3, *lw = mw + 3, *lb = lw + 9;
-    float *hh = &head_hist[(HEAD_K - 1u) * CH];
+    float *hh = HH(S), *lin = LIN(S);
+    const float *cond = COND(S);
     uint32_t wp = h_wp[l], k, f, start[15];
 
     for (f = 0; f < nf; f++) {                  /* the block's input into the ring */
@@ -215,21 +225,46 @@ static inline __attribute__((always_inline)) void layer_k(const float *w, uint32
                 a0 += wk[3] * s1; a1 += wk[4] * s1; a2 += wk[5] * s1;
                 a0 += wk[6] * s2; a1 += wk[7] * s2; a2 += wk[8] * s2;
             }
-            post(fr, a0, a1, a2, first, last, hh, lw, lb);
+            post(fr, a0, a1, a2, first, last, hh, lw, lb, S);
         }
         f = end;
     }
 }
 
-static void layer6_first(const float *w, uint32_t nf) { layer_k(w, 0, nf, 1, 0, 6u); }
-static void layer6(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 6u); }
-static void layer6_last(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 1, 6u); }
-static void layer15(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 15u); }
+#define LAYER_FNS(S)                                                                                            \
+    static void layer6_first_##S(const float *w, uint32_t nf) { layer_k(w, 0, nf, 1, 0, 6u, S); }                \
+    static void layer6_##S(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 6u, S); }          \
+    static void layer6_last_##S(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 1, 6u, S); }     \
+    static void layer15_##S(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 15u, S); }
+LAYER_FNS(0)
+LAYER_FNS(1)
 
-static void pass(const float *w, float *x, uint32_t nf, float in_gain, float out)
+static uint32_t w_at[LAYERS + 1u];              /* each layer's first weight; [LAYERS]: the head's */
+
+static void layers(uint32_t S, const float *w, uint32_t from, uint32_t to, uint32_t nf)
 {
-    uint32_t f, l, k, at;
-    float hb;
+    uint32_t l;
+    for (l = from; l < to; l++) {
+        const float *lw = w + w_at[l];
+        if (S) {
+            if (l == 0) layer6_first_1(lw, nf);
+            else if (l == LAYERS - 1u) layer6_last_1(lw, l, nf);
+            else if (kern[l] == 15u) layer15_1(lw, l, nf);
+            else layer6_1(lw, l, nf);
+        } else {
+            if (l == 0) layer6_first_0(lw, nf);
+            else if (l == LAYERS - 1u) layer6_last_0(lw, l, nf);
+            else if (kern[l] == 15u) layer15_0(lw, l, nf);
+            else layer6_0(lw, l, nf);
+        }
+    }
+}
+
+/* the first half: the sub-block's input, layers 0..SPLIT-1 (on either core) */
+static void stage_a(uint32_t S, const float *w, const float *x, uint32_t nf, float in_gain)
+{
+    float *cond = COND(S), *lin = LIN(S);
+    uint32_t f;
     for (f = 0; f < nf; f++) {
         float v = x[f] * in_gain;
         cond[f] = v;
@@ -237,14 +272,18 @@ static void pass(const float *w, float *x, uint32_t nf, float in_gain, float out
         lin[f * 3u + 1u] = w[1] * v;
         lin[f * 3u + 2u] = w[2] * v;
     }
-    at = CH;
-    for (l = 0; l < LAYERS; l++) {
-        if (l == 0) layer6_first(w + at, nf);
-        else if (l == LAYERS - 1u) layer6_last(w + at, l, nf);
-        else if (kern[l] == 15u) layer15(w + at, l, nf);
-        else layer6(w + at, l, nf);
-        at += kern[l] * 9u + 18u;
-    }
+    layers(S, w, 0, SPLIT, nf);
+}
+
+/* the second half: layers SPLIT..22, then the head over its last 16 columns, into x (this core) */
+static void stage_b(uint32_t S, const float *w, float *x, uint32_t nf, float out)
+{
+    const float *hs = HH(S);
+    uint32_t f, k, at = w_at[LAYERS];
+    float hb;
+    layers(S, w, SPLIT, LAYERS, nf);
+    for (f = 0; f < nf * CH; f++)
+        head_hist[(HEAD_K - 1u) * CH + f] = hs[f];
     hb = w[at + HEAD_K * CH];
     out *= w[at + HEAD_K * CH + 1u];            /* the head scale */
     for (f = 0; f < nf; f++) {
@@ -261,6 +300,17 @@ static void pass(const float *w, float *x, uint32_t nf, float in_gain, float out
         head_hist[f] = head_hist[nf * CH + f];
 }
 
+/* the second core's job: a first half */
+static struct a_job { uint32_t S, nf; const float *w, *x; float gain; } a_job;
+static void a_job_run(uint32_t arg)
+{
+    const struct a_job *j = (const struct a_job *)(uintptr_t)arg;
+    stage_a(j->S, j->w, j->x, j->nf, j->gain);
+}
+static uint8_t use_cpu1, cpu1_state;
+void nam_cpu1(int on) { use_cpu1 = (uint8_t)on; }
+int nam_cpu1_state(void) { return cpu1_state; }
+
 void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
 {
     uint32_t n;
@@ -276,6 +326,52 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
         reset_history();
         w_state = W_RUN;
     }
-    for (n = 0; n < frames; n += SUB)
-        pass(wbuf.f, x + n, frames - n > SUB ? SUB : frames - n, in_gain, out_gain);
+    if (!w_at[LAYERS]) {                        /* (once: where each layer's weights start) */
+        uint32_t l, at = CH;
+        for (l = 0; l < LAYERS; l++) { w_at[l] = at; at += kern[l] * 9u + 18u; }
+        w_at[LAYERS] = at;
+    }
+    if (!use_cpu1) {
+        cpu1_state = 0;
+        for (n = 0; n < frames; n += SUB) {     /* each sub-block: both halves here */
+            uint32_t nf = frames - n > SUB ? SUB : frames - n;
+            stage_a(0, wbuf.f, x + n, nf, in_gain);
+            stage_b(0, wbuf.f, x + n, nf, out_gain);
+        }
+        return;
+    }
+    /* two cores, a pipeline: at step t the second core runs the first half of sub-block t while this one runs the
+     * second half of sub-block t - 1 (they touch different layers' rings and different slots). The same arithmetic
+     * in the same order as on one core: the same output, bit for bit. */
+    {
+        uint32_t t, m = (frames + SUB - 1u) / SUB;
+        for (t = 0; t <= m; t++) {
+            int handed = 0;
+            uint16_t wp_keep[SPLIT];
+            if (t < m) {
+                uint32_t l;
+                for (l = 0; l < SPLIT; l++)     /* (a job cut off part way is run again from here) */
+                    wp_keep[l] = h_wp[l];
+                a_job = (struct a_job){t & 1u, frames - t * SUB > SUB ? SUB : frames - t * SUB, wbuf.f, x + t * SUB,
+                                       in_gain};
+                handed = nam_hw_run(a_job_run, (uint32_t)(uintptr_t)&a_job);
+            }
+            if (t > 0u) {
+                uint32_t b = t - 1u;
+                stage_b(b & 1u, wbuf.f, x + b * SUB, frames - b * SUB > SUB ? SUB : frames - b * SUB, out_gain);
+            }
+            if (t < m) {
+                int done = handed && nam_hw_wait() == 0;
+                if (!done) {                    /* not handed, or the second core retired (maybe part way): here.
+                                                 * Each layer rewrites the same new columns from the same input, so
+                                                 * with its write point back it gives the same result */
+                    uint32_t l;
+                    for (l = 0; l < SPLIT; l++)
+                        h_wp[l] = wp_keep[l];
+                    a_job_run((uint32_t)(uintptr_t)&a_job);
+                }
+                cpu1_state = done ? 1u : 2u;
+            }
+        }
+    }
 }

@@ -1,31 +1,39 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* The Tank-G effects chain: up to five blocks (overdrive, delay, reverb, NAM amp, pitch) in any order, then the
- * master volume. A block out of the chain holds no memory (fx_chain.c).
+/* The Tank-G effects chain: up to eight blocks in any order, then the master volume. A block out of the chain
+ * holds no memory (fx_chain.c).
  *
  * Float, in the audio interrupt only: the main loop writes integer parameters (0..1023) in fx_p, and fx_process
  * derives the coefficients itself, once per block, and glides to them.
  *
- * Blocks and parameters are numbered as in the editor's MIDI protocol (docs/EDITOR.md):
- *   block 0 global: 0 volume, 1..5 the block in chain slot 1..5 (1..5 as below, 0 empty), 6 mute
+ * Blocks and parameters are numbered as in the editor's MIDI protocol (docs/EDITOR.md); 6, 7 and 8 are the
+ * protocol's meters, store and footswitches, not blocks of the chain:
+ *   block 0 global: 0 volume, 1 mute, 2 tuner (mutes the output), 3 second core for NAM, 4..11 the block in chain
+ *                   slot 1..8 (0 empty)
  *   block 1 overdrive: 0 on, 1 drive, 2 tone, 3 level
  *   block 2 delay: 0 on, 1 time, 2 repeats, 3 mix, 4 tone of the repeats
  *   block 3 reverb: 0 on, 1 decay, 2 tone, 3 mix, 4 predelay, 5 size
  *   block 4 NAM: 0 on, 1 input (0..1023: -12..+24 dB), 2 output (-30..+12 dB), 3 a model is loaded (read only),
  *                4 run it at 48 kHz (resampled: for a capture trained at 48 kHz)
- *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix, 4 low-note tracking */
+ *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix, 4 low-note tracking
+ *   blocks 9..16, GalaxiaSDK's effects (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
+ *     9 chorus, 10 flanger, 11 phaser, 12 tremolo, 13 tape echo, 14 ping-pong delay, 15 plate reverb, 16 lo-fi */
 #pragma once
 #include <stdint.h>
 
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_BLOCKS };
-#define FX_SLOTS 5u
-#define FX_PARAMS 8u
-enum { G_VOLUME, G_SLOT1, G_MUTE = G_SLOT1 + FX_SLOTS, G_N };
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_CHORUS = 9, FX_FLANGER, FX_PHASER, FX_TREMOLO, FX_TAPE,
+       FX_PINGPONG, FX_PLATE, FX_LOFI, FX_BLOCKS };
+#define FX_MFX_FIRST FX_CHORUS
+#define FX_SLOTS 8u
+#define FX_PARAMS 12u
+#define FX_IS_BLOCK(b) ((b) >= FX_OD && (b) < FX_BLOCKS && ((b) <= FX_PITCH || (b) >= FX_MFX_FIRST))
+enum { G_VOLUME, G_MUTE, G_TUNER, G_CPU1, G_SLOT1, G_N = G_SLOT1 + FX_SLOTS };
 enum { P_ON, OD_DRIVE = 1, OD_TONE, OD_LEVEL, OD_N };
 enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
 enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
 enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_TRACK, PS_N };
+enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];
 extern const uint8_t fx_nparams[FX_BLOCKS];
@@ -40,6 +48,7 @@ extern volatile uint32_t fx_block_ticks[FX_BLOCKS];
 uint32_t fx_ticks(void);                    /* the firmware provides it (TIMER4, 24 MHz) */
 uint32_t fx_bytes(uint32_t block);          /* 0 while the block is out of the chain */
 int fx_set(uint32_t block, uint32_t param, uint32_t v);   /* from the main loop; 0: no such parameter */
-void fx_poll(uint32_t now_ms);                       /* the main loop: the pitch detector, the NAM model's state */
+int fx_set_chain(const uint8_t *slot);              /* all FX_SLOTS slots at once; 0: not a chain, or it does not fit */
+void fx_poll(uint32_t now_ms);                       /* the main loop: the detectors, the NAM model's state */
 /* in: interleaved signed 24-bit, the left input feeds the chain (mono); out: both outputs */
 void fx_process(const int32_t *in, int32_t *out, uint32_t frames);

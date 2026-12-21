@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp and a pitch shifter, in any order (fx_chain.c; the
- * reverb is GalaxiaSDK's examples/reverb), edited from the browser (tools/editor, the protocol in docs/EDITOR.md).
+/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter and GalaxiaSDK's chorus, flanger,
+ * phaser, tremolo, tape echo, ping-pong delay, plate reverb and lo-fi, up to eight in any order (fx_chain.c; the
+ * reverb is GalaxiaSDK's examples/reverb), and a tuner, edited from the browser (tools/editor, the protocol in
+ * docs/EDITOR.md). NAM can run on both cores (the editor's switch; fx_nam.c).
  * NAM models are loaded from the editor and kept in the pedal (16), with presets (15) of the chain and its
  * parameters; the last preset loaded or saved comes back at power-up (fx_store.c).
  *   knob 1             master volume (fully clockwise: unity)
@@ -17,12 +19,27 @@
 #define GX_MIDI_UPDATE 0                    /* installs go through tools/gx_flash.py only */
 #define GX_SETTINGS 0                       /* the runtime's settings sectors are the stock firmware's data here */
 #define GX_UPDATE_ID "SDK-TankG_902"
+#define GX_CPU1 1                           /* the second core, for NAM (a unit whose CPU1 misreads: one core) */
 #include "gx_runtime.c"
 #include "fx_chain.h"
 #include "fx_nam.h"
 #include "fx_pitch.h"
 #include "fx_store.h"
 #include "fx_switch.h"
+#include "fx_tuner.h"
+
+/* the second core for NAM (fx_nam.h): the CPU1 API is this translation unit's own */
+int nam_hw_run(void (*fn)(uint32_t), uint32_t arg)
+{
+    fm1_cpu1_sync();                            /* (the job's input, written by this core) */
+    return fm1_cpu1_run(fn, arg);
+}
+int nam_hw_wait(void)
+{
+    int r = fm1_cpu1_wait();
+    fm1_cpu1_sync();                            /* (its output, for this core) */
+    return r;
+}
 
 /* ---- the flash for fx_store.c: 0x81000..0x82FFF and 0x86000..0xB5FFF only ---- */
 #define ST_IN(off, len) (((off) >= ST_LO && (off) < ST_HI && (len) <= ST_HI - (off)) || \
@@ -117,7 +134,7 @@ void st_hw_sync(void)                           /* right after an audio block: t
 
 /* ---- the editor's MIDI protocol (docs/EDITOR.md): NRPN on channel 16 ---- */
 #define ED_CH 15u
-#define ED_VERSION 3u
+#define ED_VERSION 4u
 enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119,
        CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23,
        CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
@@ -127,15 +144,22 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
 #define FX_SWITCHES_BLOCK 8u                    /* block 8: the footswitches' settings (fx_switch.h) */
 enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET };
 
-static uint8_t ed_dirty[FX_BLOCKS];         /* bit p: parameter p to send */
+static uint16_t ed_dirty[FX_BLOCKS];        /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
 /* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
  *   0 CPU average and 1 peak (per mille of the audio block), 2 RAM used and 3 RAM in all (KiB), 4 late blocks,
- *   5..9 each block's CPU (per mille, blocks 1..5), 10..14 each block's memory (KiB) */
+ *   5 the second core (0 off, 1 working, 2 retired: one core), 6 the blocks' memory pool used and 7 its size (KiB),
+ *   8 + b each block's CPU (per mille), 25 + b its memory (KiB), b = 1..16
+ * and the tuner, as soon as it has a new reading: 42 / 43 the frequency in hundredths of a hertz (high / low 14
+ * bits), then 44 its counter (the reading is complete when the counter arrives) */
 #define FX_STATS 6u
-#define STATS_N 15u
+#define ST_CPU_B 8u
+#define ST_MEM_B 25u
+#define ST_TUNER 42u
+#define STATS_N 45u
+#define TUNER_BITS (7ull << ST_TUNER)
 static uint16_t stats[STATS_N];
-static uint16_t stats_dirty;
+static uint64_t stats_dirty;
 static uint8_t ed_live;
 static volatile uint32_t audio_ticks, audio_peak;
 uint32_t fx_ticks(void) { return fm1_ticks(); }
@@ -176,13 +200,13 @@ static void nam_rx(uint32_t cc, uint32_t v)
     }
 }
 
-static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= (uint8_t)(1u << param); }
+static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= (uint16_t)(1u << param); }
 
 static void ed_all_params(void)
 {
     uint32_t b;
     for (b = 0; b < FX_BLOCKS; b++)
-        ed_dirty[b] = (uint8_t)((1u << fx_nparams[b]) - 1u);
+        ed_dirty[b] = (uint16_t)((1u << fx_nparams[b]) - 1u);
 }
 
 static void ed_dump(void)
@@ -284,7 +308,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         for (p = 0; p < fx_nparams[b]; p++)
             if (ed_dirty[b] & (1u << p)) {
                 uint32_t v = fx_p[b][p];
-                ed_dirty[b] &= (uint8_t)~(1u << p);
+                ed_dirty[b] &= (uint16_t)~(1u << p);
                 ed_cc(CC_BLOCK, b);
                 ed_cc(CC_PARAM, p);
                 ed_cc(CC_DATA_MSB, v >> 7);
@@ -297,9 +321,9 @@ static void ed_send(void)                   /* a few messages a call, while the 
         return;
     }
     for (p = 0; p < STATS_N; p++)
-        if (stats_dirty & (1u << p)) {
+        if (stats_dirty >> p & 1u) {
             uint32_t v = stats[p];
-            stats_dirty &= (uint16_t)~(1u << p);
+            stats_dirty &= ~(1ull << p);
             ed_cc(CC_BLOCK, FX_STATS);
             ed_cc(CC_PARAM, p);
             ed_cc(CC_DATA_MSB, v >> 7);
@@ -311,8 +335,17 @@ static void ed_send(void)                   /* a few messages a call, while the 
 extern uint32_t _bss_end[];
 static void stats_update(uint32_t now_ms)
 {
-    static uint32_t last_ms, last_t;
+    static uint32_t last_ms, last_t, tuner_last;
     uint32_t t = fm1_ticks(), span, b, f, sum, peak, blk[FX_BLOCKS];
+    if (tuner_seq != tuner_last) {              /* the tuner: each new reading at once */
+        uint32_t chz = tuner_chz;
+        tuner_last = tuner_seq;
+        stats[ST_TUNER] = (uint16_t)(chz >> 14 & 0x3FFFu);
+        stats[ST_TUNER + 1u] = (uint16_t)(chz & 0x3FFFu);
+        stats[ST_TUNER + 2u] = (uint16_t)(tuner_last & 0x3FFFu);
+        if (ed_live)
+            stats_dirty |= TUNER_BITS;
+    }
     if (now_ms - last_ms < 500u)
         return;
     last_ms = now_ms;
@@ -333,12 +366,15 @@ static void stats_update(uint32_t now_ms)
     stats[2] = (uint16_t)(((uint32_t)(uintptr_t)_bss_end - 0x01C08000u - fx_pool_bytes() + fx_pool_used() + 1023u) / 1024u);
     stats[3] = 0x6C000u / 1024u;
     stats[4] = (uint16_t)(load.late > 16383u ? 16383u : load.late);
+    stats[5] = (uint16_t)(!fx_p[FX_GLOBAL][G_CPU1] ? 0u : fm1_cpu1_on ? 1u : 2u);
+    stats[6] = (uint16_t)((fx_pool_used() + 1023u) / 1024u);
+    stats[7] = (uint16_t)(fx_pool_bytes() / 1024u);
     for (b = 1; b < FX_BLOCKS; b++) {
-        stats[4u + b] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
-        stats[9u + b] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
+        stats[ST_CPU_B + b] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
+        stats[ST_MEM_B + b] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
     }
     if (ed_live)
-        stats_dirty = (uint16_t)((1u << STATS_N) - 1u);
+        stats_dirty |= (1ull << ST_TUNER) - 1u;
 }
 
 static void ed_receive(void)
@@ -467,12 +503,19 @@ static int app_command(const char *line, uint32_t n)
 
 static void app_status(void)
 {
-    uint32_t s, chain = 0;
-    for (s = 0; s < FX_SLOTS; s++)
-        chain = chain * 10u + fx_p[FX_GLOBAL][G_SLOT1 + s];
+    uint32_t s;
+    char chain[FX_SLOTS * 3u + 8u], *c = chain;
+    for (s = 0; s < FX_SLOTS; s++) {            /* chain=4.1.0.. : the block in each slot */
+        uint32_t b = fx_p[FX_GLOBAL][G_SLOT1 + s];
+        if (b >= 10u) *c++ = (char)('0' + b / 10u);
+        *c++ = (char)('0' + b % 10u);
+        *c++ = s + 1u < FX_SLOTS ? '.' : ' ';
+    }
+    *c = 0;
     if (!fx_ok)
         gx_puts("fx: POOL SIZE MISMATCH ");
-    gx_putd("chain=", chain);
+    gx_puts("chain=");
+    gx_puts(chain);
     gx_putd("ram_kib=", stats[2]);
     gx_putd("preset=", st_cur_preset);
     gx_putd("model=", st_cur_model);
@@ -488,6 +531,10 @@ static void app_status(void)
     gx_putd("fx_avg_pm=", stats[0]);
     gx_putd("fx_peak_pm=", stats[1]);
     gx_putd("mute=", fx_p[FX_GLOBAL][G_MUTE]);
+    gx_putd("pool_kib=", stats[6]);
+    gx_putd("cpu1=", stats[5]);
+    if (fx_p[FX_GLOBAL][G_TUNER])
+        gx_putd("tuner_chz=", tuner_chz);
     gx_putd("vol=", fx_p[FX_GLOBAL][G_VOLUME]);
     gx_putd("peak_in=", (uint32_t)peak_in);
     gx_putd("peak_out=", (uint32_t)peak_out);

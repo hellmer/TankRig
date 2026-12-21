@@ -17,10 +17,19 @@ void nam_rx_word(uint32_t index, uint32_t bits);   /* index: the word's place in
 int nam_rx_end(uint32_t count);
 /* the same, with the words already in the engine's own layout (as nam_word gives them): a model saved in flash */
 void nam_rx_raw(uint32_t i, uint32_t bits);
-uint32_t nam_word(uint32_t i);              /* the loaded model's word i, in that layout */             /* 1: checked and handed over, 0: refused */
+uint32_t nam_word(uint32_t i);              /* the loaded model's word i, in that layout */
 int nam_loaded(void);
 extern const uint32_t nam_bytes;            /* the memory nam_attach wants (its history) */
 void nam_attach(float *mem);                /* the history, lent by the chain while NAM is in it; starts it clean */
 
 /* in place, mono, any number of frames; in_gain / out_gain linear */
 void nam_process(float *x, uint32_t frames, float in_gain, float out_gain);
+
+/* second core: with nam_cpu1(1) the first half of each sub-block's layers runs on CPU1 while CPU0 runs the second half
+ * of the sub-block before (a two-stage pipeline inside each audio block: no added delay).
+ * The output is the same bit for bit either way. main.c provides the two hooks (only its translation unit can call the
+ * CPU1 API): nam_hw_run hands fn(arg) over (1) or refuses (0); nam_hw_wait gives 0 when it ran, -1 when CPU1 retired. */
+void nam_cpu1(int on);
+int nam_cpu1_state(void);                   /* 0 off, 1 on and working, 2 on but CPU1 refused or retired (CPU0 does it) */
+int nam_hw_run(void (*fn)(uint32_t), uint32_t arg);
+int nam_hw_wait(void);

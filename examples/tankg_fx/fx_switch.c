@@ -38,7 +38,7 @@ static int valid(uint32_t gesture, uint32_t v)
 {
     uint32_t t = TYPE(v), a = ARG(v);
     if (t >= FA_TYPES) return 0;
-    if ((t == FA_TOGGLE || t == FA_MOMENTARY) && (a < FX_OD || a >= FX_BLOCKS)) return 0;
+    if ((t == FA_TOGGLE || t == FA_MOMENTARY) && !FX_IS_BLOCK(a)) return 0;
     if (t == FA_PRESET && a >= ST_PRESETS) return 0;
     if ((t == FA_MOMENTARY || t == FA_MUTE_MOM) && gesture != FG_TAP) return 0;   /* (it needs the release) */
     return 1;
@@ -106,6 +106,7 @@ static void act(uint32_t a, uint32_t now)
     switch (t) {
     case FA_TOGGLE: set_param(arg, P_ON, !fx_p[arg][P_ON]); break;
     case FA_MUTE: set_param(FX_GLOBAL, G_MUTE, !fx_p[FX_GLOBAL][G_MUTE]); break;
+    case FA_TUNER: set_param(FX_GLOBAL, G_TUNER, !fx_p[FX_GLOBAL][G_TUNER]); break;
     case FA_PRESET_NEXT: st_preset_step(1); break;
     case FA_PRESET_PREV: st_preset_step(-1); break;
     case FA_PRESET: st_preset_load(arg); break;

@@ -15,14 +15,15 @@
 
 enum {
     FA_NONE,
-    FA_TOGGLE,          /* argument: block 1..5, its on / off */
-    FA_MOMENTARY,       /* block 1..5 on (or off, if it was on) while held; tap only */
+    FA_TOGGLE,          /* argument: a block (1..5, 9..16), its on / off */
+    FA_MOMENTARY,       /* the block on (or off, if it was on) while held; tap only */
     FA_MUTE,            /* mute on / off */
     FA_MUTE_MOM,        /* mute while held; tap only */
     FA_PRESET_NEXT,     /* the next / previous saved preset (wraps) */
     FA_PRESET_PREV,
     FA_PRESET,          /* argument: preset 0..14 */
     FA_TAP_TEMPO,       /* the delay time from the last two presses (40 ms .. 1.18 s) */
+    FA_TUNER,           /* the tuner on / off (the output silent while it is on) */
     FA_TYPES
 };
 #define FS_SWITCHES 4u

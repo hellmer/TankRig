@@ -38,6 +38,21 @@ anterior, con la misma entrada.
   predelay siguen en float, y el remuestreo 44,1↔48 kHz mantiene sus 64 fases. Bajar cualquiera de ellos ahorraría
   memoria pero empeoraría el sonido.
 
+- **Efectos de GalaxiaSDK** (`fx_mfx.c`): el código de cada efecto queda tal cual (su salida es idéntica bit a bit a
+  la de GalaxiaSDK, comprobado); el ahorro está alrededor: apagado no se calcula (los de cola, cuando la cola lleva en
+  silencio tanto como su línea), memoria solo en la cadena, y el eco de cinta, el lo-fi y el trémolo sin paneo dejan
+  la señal en mono para lo que va detrás. Coste medido en el ordenador, por muestra y relativo (el pedal lo dirá en
+  el editor): chorus 28, plate 31, cinta 26, flanger 20, phaser 18, ping-pong 13, lo-fi 11, trémolo 10, frente a la
+  reverb 34 y el overdrive 6.
+- **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
+  y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
+  misma salida bit a bit, sin retardo añadido. Si el núcleo 1 falla a mitad de un trabajo, el 0 lo repite desde el
+  principio (los punteros de escritura de esas capas se restauran: cada capa reescribe las mismas columnas).
+- **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
+  cada 40 ms y solo con el afinador encendido.
+- **Reserva**: 380 KiB, lo que deja libre el resto del firmware (quedan ~2 KiB de RAM). Los bloques empiezan
+  alineados a 8 bytes.
+
 ## Para un bloque nuevo
 
 1. Estado mínimo y del tamaño exacto; nada de buffers "por si acaso". Los buffers grandes, de la reserva común

@@ -1,0 +1,105 @@
+# Funciones: lo que tenemos y lo que falta
+
+Comparación con la lista de funciones de UltraRig (Alpha 14). Solo copiamos ideas: su licencia no permite usar su
+código. Actualizado el 21 dic 2026, firmware `tankg_fx` protocolo v4.
+
+Estado: **Hecho** (funciona en el firmware), **Parcial**, **Falta**, **No aplica**. «Probado en el ordenador»
+quiere decir con pruebas en el PC (salida comparada bit a bit, simulación de la flash, editor con un pedal
+simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la última columna.
+
+## 1. Instalación, seguridad y recuperación
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| Copia completa de 1 MiB antes de tocar nada | Hecho | `tools/gx_flash.py backup`, idéntica a la del instalador de UltraRig | Probado |
+| Volver al firmware de fábrica | Hecho | `gx_flash.py restore` con el backup | Probado |
+| Bootloader intacto, entrar por USB sin abrir el pedal | Hecho | soft key MIDI (`gx_softkey.py`) y la ROM de JieLi | Probado |
+| No tocar los datos únicos (OTP 0xBE000) | Hecho | el instalador y el firmware no escriben fuera de sus zonas | Probado |
+| Watchdog | Parcial | el del runtime de GalaxiaSDK | Sin probar |
+| Modo seguro tras arranques fallidos | Falta | felucca-bsp tiene un guardián de arranque; sin activar en el Tank-G | — |
+| Comprobar modelo y versión antes de instalar | Falta | hoy lo hace la persona; se podría leer la versión del backup | — |
+
+## 2. Motor de audio y capturas
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| NAM A2-Lite nativo (`.nam` sin convertir) | Hecho | motor propio en C (`fx_nam.c`), error 3·10⁻⁷ frente a la referencia | Sin oír |
+| Capturas de 48 kHz | Parcial | el bloque NAM remuestrea 44,1→48→44,1 kHz; el resto de la cadena sigue a 44,1 kHz | Sin oír |
+| Todo el audio a 48 kHz | Falta | el reloj del códec va a 44,1 kHz; habría que cambiar la PLL del audio | — |
+| Banco de capturas en el pedal | Hecho | 16 capturas (UltraRig: 15) | Sin probar |
+| Capturas Full Rig (amp + pantalla) | Hecho | un `.nam` A2 con pantalla incluida se carga igual | Sin oír |
+| Segundo núcleo para NAM | Hecho | tubería de dos etapas, salida idéntica bit a bit; si el núcleo falla sigue con uno | Sin medir: viene apagado |
+| Sobremuestreo en distorsiones, «Ease it» | Falta | el overdrive va sin sobremuestreo | — |
+
+## 3. Pantallas (IR)
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| Cargar IR `.wav` propios | Falta | necesita un bloque de convolución (por particiones, para la CPU) y su almacén en flash | — |
+| Banco de 8 IR, hasta 85 ms | Falta | 85 ms a 44,1 kHz son 3750 muestras: cabe en flash, hay que ver la CPU | — |
+
+## 4. Cadena de efectos
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
+| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 380 KiB de memoria | Sin probar |
+| Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
+| Efectos disponibles | Parcial | 13: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi (UltraRig: 40) | Sin oír los nuevos |
+| Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Falta | un overdrive genérico; los demás serían bloques nuevos | — |
+| Wah, Whammy, compresor, puerta de ruido, ecualizador | Falta | | — |
+| Cadenas en paralelo A/B, L/R «Wide» | Falta | la cadena es en serie | — |
+| Herramientas de bajo (EQ 6 bandas, crossover) | Falta | (el Tank-B no es nuestro objetivo; el afinador sí llega al Si grave) | — |
+| Optimización de CPU y memoria | Hecho, regla fija | docs/OPTIMIZACION.md; medidores por bloque en el editor | Sin medir los nuevos |
+
+## 5. Estéreo
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| Efectos estéreo | Hecho | reverb, chorus, flanger, phaser, trémolo con paneo, ping-pong y plate abren a estéreo; antes de ellos se calcula un solo canal | Sin oír |
+| Salida estéreo en auriculares, interruptor por preset | Parcial | las dos salidas llevan L y R; no hay interruptor mono/estéreo | Sin comprobar |
+
+## 6. Directo y control
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| Presets | Hecho | 15 (UltraRig: 32), con cadena, parámetros, captura y pedales; vuelve el último al encender | Sin probar |
+| Escenas por preset | Falta | se podría guardar 4 juegos de on/off y parámetros por preset | — |
+| Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales | Sin probar |
+| Colores de los LED de los pedales | Falta | aún no sabemos cómo se manejan los LED del Tank-G | — |
+| Tap tempo | Parcial | solo el delay; el eco de cinta, el ping-pong y las modulaciones aceptan tempo pero no está conectado | Sin probar |
+| Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal | Sin probar |
+| Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, con tracking de graves | Sin oír |
+| Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
+| Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
+| Luz trasera como vúmetro | Falta | | — |
+| Cambio de preset sin cortes | Parcial | hay un fundido de un bloque al cambiar la cadena; un preset con otra captura NAM tarda en leerla | Sin medir |
+
+## 7. Conectividad
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| MIDI USB para el editor | Hecho | NRPN canal 16 (docs/EDITOR.md) | Sin probar |
+| Cambiar presets desde un DAW o controlador MIDI (Program Change) | Falta | fácil: Program Change → cargar preset | — |
+| MIDI por Bluetooth | Falta | el Bluetooth del chip está sin tocar | — |
+| Interfaz de audio USB (procesado, procesado + seco) | Falta | el runtime de GalaxiaSDK tiene audio USB; hay que activarlo y elegir los modos | — |
+| Música por Bluetooth | Falta | | — |
+
+## 8. Editor
+
+| Función | Estado | Cómo lo tenemos | En el pedal |
+|---|---|---|---|
+| Editor en el ordenador | Hecho | página web (Chrome/Chromium) servida en localhost; Linux, Windows y macOS | Probado con un pedal simulado |
+| Medidores de CPU y memoria | Hecho | por bloque, reserva de memoria, segundo núcleo | Sin probar la v4 |
+| Español | Hecho | (inglés no) | — |
+| App móvil por Bluetooth | Falta | | — |
+| Exportar / importar presets y bancos a archivos | Falta | el editor podría guardar un `.json` con la cadena, los parámetros y la captura | — |
+| Cargar varios `.nam` / `.wav` arrastrando | Parcial | un `.nam` cada vez | — |
+
+## Lo siguiente que propondría
+
+1. Probar en el pedal lo de hoy: CPU de cada bloque nuevo, el segundo núcleo y que los presets sobreviven a un reinicio.
+2. Program Change por MIDI y exportar/importar presets: poco trabajo y muy útiles.
+3. Bloque de IR (convolución por particiones) con su banco en flash.
+4. Escenas por preset.
+5. Más pedales de distorsión con sobremuestreo, y puerta de ruido.

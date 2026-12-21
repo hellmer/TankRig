@@ -1,13 +1,41 @@
 # Editor de la cadena de efectos
 
 `tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI). Sirve para:
-ver y cambiar el orden de la cadena (overdrive, delay, reverb, NAM y pitch shifter, arrastrando o con las flechas),
-encender y apagar cada bloque, mover sus parámetros y el volumen general o el mute, y cargar un modelo NAM A2 Lite. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
+montar la cadena (hasta 8 bloques de 13: overdrive, delay, reverb, NAM, pitch shifter y los efectos de GalaxiaSDK:
+chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate y lo-fi), ordenarla arrastrando o con las flechas,
+encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
+segundo núcleo para NAM, guardar presets y capturas NAM en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
 página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
 de UltraRig no permite reutilizar el suyo).
 
-Los cambios no se guardan todavía en el pedal: al apagarlo vuelve a los valores de fábrica del firmware, y el
-modelo NAM se pierde.
+Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
+encender vuelve el último preset cargado o guardado.
+
+## Afinador
+
+Botón **Afinador** (o un pedal con la acción «Afinador»). Mientras está encendido la salida queda en silencio y el
+pedal manda la frecuencia de la nota cada 40 ms; la página la convierte en nota y cents (La4 = 440 Hz). Detecta de 30
+Hz (Si grave de un bajo de 5 cuerdas) a 1,4 kHz con YIN sobre la entrada a media frecuencia de muestreo. En el
+ordenador, con señales sintéticas: error de ±0,2 cents de 31 a 660 Hz, −1,8 cents a 1320 Hz.
+
+## Efectos de GalaxiaSDK
+
+Ocho efectos de `examples/multifx` de GalaxiaSDK (MPL-2.0, David Hilowitz), copiados sin cambios (`fx_m_*.c`) y
+puestos como bloques: cada uno con sus cuatro knobs y una mezcla (el seco a tope hasta la mitad mientras entra el
+efecto, luego el seco baja, como en GalaxiaSDK). Comprobado en el ordenador: con el bloque encendido la salida es
+idéntica bit a bit a la de GalaxiaSDK con los mismos knobs. Lo que añade el bloque (`fx_mfx.c`), para la CPU y la
+memoria: apagado, deja de calcularse en cuanto se ha desvanecido (los ecos y el plate dejan sonar su cola y paran
+cuando lleva en silencio tanto como su línea); solo ocupa memoria mientras está en la cadena; y el eco de cinta, el
+lo-fi y el trémolo sin paneo no convierten la señal en estéreo, así que lo que va detrás sigue calculando un solo canal.
+
+## Segundo núcleo
+
+El AC791N tiene dos núcleos. Con **Segundo núcleo para NAM** (en General) el bloque NAM reparte su trabajo: el segundo
+núcleo calcula la primera mitad de las capas de un trozo de 32 muestras mientras el primero calcula la segunda mitad
+del trozo anterior. La salida es idéntica bit a bit (comprobado en el ordenador, también con un hilo real haciendo de
+segundo núcleo) y no añade retardo. En algunas unidades de esta familia de chips el segundo núcleo lee mal la RAM
+compartida bajo carga: el firmware lo vigila y, si falla, lo retira y sigue con un núcleo hasta apagar (el medidor dice
+«no disponible»). Viene apagado hasta medirlo en tu pedal.
 
 ## NAM
 
@@ -53,7 +81,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 6 | valor, 7 bits altos |
 | 38 | valor, 7 bits bajos: aplica el cambio |
 | 119 | `1` (al pedal): pide el estado entero. `2` (del pedal): fin del estado |
-| 118 | (del pedal) versión del protocolo, ahora `2`, antes del estado |
+| 118 | (del pedal) versión del protocolo, ahora `4`, antes del estado |
 | 20 | (al pedal) empieza un modelo NAM: el bloque NAM se calla hasta el fin; si el modelo se rechaza queda sin modelo (pasa la señal) |
 | 21 | (al pedal) 7 bits del modelo: 1871 palabras float32, cada una en 5 trozos, el bajo primero |
 | 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
@@ -66,9 +94,10 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 30 | (del pedal) preset en uso (`127`: ninguno) |
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
 
-Versión 3 del protocolo. Bloque 7, solo escritura: órdenes de la memoria del pedal, con el número (desde 0) como
-valor. 0 cargar preset; 1 guardar preset (cadena, parámetros de los bloques 1 a 5 y la captura en uso; el volumen y
-el mute no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
+Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
+escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor. 0 cargar preset; 1 guardar preset
+(cadena, parámetros de todos los bloques, la captura en uso y los pedales; el volumen, el mute, el afinador y el
+segundo núcleo no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
 guardará la próxima captura que se suba (`127`: ninguno). Para subir una captura el editor envía su salida y 48 kHz,
 el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). El pedal manda el directorio entero al pedir
 el estado, y cada entrada que cambia.
@@ -76,34 +105,44 @@ el estado, y cada entrada que cambia.
 Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
 (0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
-encender/apagar el bloque (argumento 1..5); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset siguiente;
-6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay. Los momentáneos solo van en el toque y
+encender/apagar el bloque (argumento 1..5 o 9..16); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
+siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador. Los momentáneos solo van en el toque y
 dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
-(formato de preset 2; un preset de formato 1 no las cambia). Al cargarlo, cada hueco toma la del preset salvo que la
+(formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
 actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay
 ahora, con los tiempos, se guarda además en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
-reserva de RAM y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no quepan
-(con los cinco de hoy no pasa: la reserva es su suma). Un bloque que entra o cambia de sitio en la reserva empieza
-en silencio (sin colas); reordenar solo no mueve nada. El editor envía la cadena entera de delante atrás.
+reserva de RAM (380 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
+quepan (el editor desactiva «Añadir» de los que no caben). Un bloque que entra o cambia de sitio en la reserva
+empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
+bloques que salen (así una cadena que cabe no pasa por una que no) y luego la cadena entera de delante atrás. Un
+preset cambia las 8 posiciones de una vez.
 
 El pedal envía con el mismo formato cada parámetro que cambia (pedales, knobs o un valor que rechaza, para que la
 página muestre el que vale).
 
 | Bloque | Parámetros (0..1023 salvo que se diga) |
 |---|---|
-| 0 general | 0 volumen; 1 a 5 el bloque en la posición 1 a 5 de la cadena (1 overdrive, 2 delay, 3 reverb, 4 NAM, 5 pitch; 0 vacía); 6 mute (0/1) |
+| 0 general | 0 volumen; 1 mute (0/1); 2 afinador (0/1, silencia la salida); 3 segundo núcleo para NAM (0/1); 4 a 11 el bloque en la posición 1 a 8 de la cadena (número de bloque; 0 vacía) |
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
 | 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura); 4 correr a 48 kHz (0/1) |
 | 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla; 4 tracking de graves (0/1) |
+| 9 chorus | 0 on; 1 profundidad (0,2–4 ms); 2 velocidad (0,08–6 Hz); 3 anchura; 4 tono (1,5–16 kHz); 5 mezcla |
+| 10 flanger | 0 on; 1 manual (0,25–8 ms); 2 velocidad (0,03–4 Hz); 3 profundidad; 4 realimentación (− a la izquierda, + a la derecha); 5 mezcla |
+| 11 phaser | 0 on; 1 velocidad (0,05–8 Hz); 2 profundidad (0,5–5 octavas); 3 resonancia; 4 etapas (2, 4, 6, 8); 5 mezcla |
+| 12 trémolo | 0 on; 1 velocidad (0,5–12 Hz); 2 profundidad; 3 forma (seno a cuadrada); 4 paneo; 5 mezcla |
+| 13 eco de cinta | 0 on; 1 tiempo (60 ms–1 s); 2 realimentación; 3 wow y flutter; 4 saturación; 5 mezcla |
+| 14 ping-pong | 0 on; 1 tiempo (20 ms–1,5 s); 2 realimentación; 3 tono de las repeticiones; 4 apertura; 5 mezcla |
+| 15 plate | 0 on; 1 decay; 2 predelay (0–200 ms); 3 amortiguación; 4 modulación; 5 mezcla |
+| 16 lo-fi | 0 on; 1 crush (44,1 kHz a 1,5 kHz); 2 bits (16 a 3); 3 tono; 4 drive; 5 mezcla |
 
 Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
 0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de
-audio que llegaron tarde desde el arranque; 5 a 9 la CPU de cada bloque (overdrive, delay, reverb, NAM, pitch), en
-milésimas; 10 a 14 la memoria de cada bloque, en KiB.
-
-Poner un bloque en una posición lo intercambia con el que estaba en ella: la cadena siempre tiene los cinco.
+audio que llegaron tarde desde el arranque; 5 segundo núcleo (0 apagado, 1 funcionando, 2 retirado: un núcleo); 6
+memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16), en milésimas;
+25 + b su memoria, en KiB. Y el afinador, en cuanto tiene una lectura nueva: 42 y 43 la frecuencia en centésimas de
+hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador.

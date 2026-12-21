@@ -11,7 +11,7 @@
 <style>
   :root {
     --bg: #15171a; --panel: #1f2226; --panel2: #272b30; --line: #353a41; --text: #e8e6e3; --dim: #9aa0a6;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --ok: #4cc38a; --bad: #e05a4f;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cho: #5ec4d6; --fla: #8f9bff; --pha: #c77dff; --tre: #ff9f5a; --tap: #d9b26f; --png: #4fd1a5; --pla: #9ad0ff; --lof: #e07a9a; --ok: #4cc38a; --bad: #e05a4f;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
@@ -97,6 +97,15 @@
   .sw label { display: block; color: var(--dim); font-size: 12px; margin: 8px 0 3px; }
   .sw select { width: 100%; }
   .sw select:disabled { opacity: .4; }
+  .tuner { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0; }
+  .tuner .note { font-size: 44px; font-weight: 700; line-height: 1; min-height: 44px; }
+  .tuner .note small { font-size: 18px; color: var(--dim); margin-left: 2px; }
+  .tuner.ok .note { color: var(--ok); }
+  .tuner .scale { position: relative; width: min(420px, 90%); height: 14px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); }
+  .tuner .scale i { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--dim); }
+  .tuner .scale b { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); transition: left 0.08s; }
+  .tuner.ok .scale b { background: var(--ok); }
+  .tuner .hz { color: var(--dim); font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -123,6 +132,9 @@
   <h2>Pedales</h2>
   <div class="panel" id="switches"></div>
 
+  <h2>Afinador</h2>
+  <div class="panel" id="tuner"></div>
+
   <h2>General</h2>
   <div class="panel global" id="global"></div>
 
@@ -139,12 +151,19 @@ const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_B
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5 };
 const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
 // block 8: the footswitches (examples/tankg_fx/fx_switch.h): action = type << 7 | argument, per switch tap / double / long
-const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8 };
+const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8, TUNER: 9 };
 const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_DOUBLE = 13;
-const SLOTS = 5, G_MUTE = 1 + SLOTS;
+// block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
+const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4;
+// block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
+const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, N: 45 };
+const BLOCK_IDS = [1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16];
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
 const pct = (v) => Math.round(v / 10.23) + " %";
+const signedPct = (v) => { const x = Math.round((v / 1023 - 0.5) * 200); return (x > 0 ? "+" : "") + x + " %"; };
+const hzLfo = (f) => (f < 1 ? f.toFixed(2) : f.toFixed(1)) + " Hz";
+const MIX = { p: 5, name: "Mezcla (seco · efecto)", fmt: v => v <= 512 ? "100 · " + Math.round(v / 5.12) + " %" : Math.round((1023 - v) / 5.11) + " · 100 %" };
 const BLOCKS = {
   1: { key: "od", name: "Overdrive", sub: "Pedal A", color: "var(--od)", params: [
         { p: 1, name: "Drive", fmt: v => pct(v) },
@@ -170,12 +189,57 @@ const BLOCKS = {
         { p: 2, name: "Cents", max: 200, fmt: v => (v > 100 ? "+" : "") + (v - 100) },
         { p: 3, name: "Mezcla", fmt: v => pct(v) },
         { p: 4, name: "Tracking de notas graves", toggle: true } ] },
+  // GalaxiaSDK's effects (examples/multifx): its four knobs, then the mix (dry full up to noon, then the wet takes over)
+  9: { key: "cho", name: "Chorus", sub: "GalaxiaSDK", color: "var(--cho)", params: [
+        { p: 1, name: "Profundidad", fmt: v => (0.2 + 3.8 * v / 1023).toFixed(1) + " ms" },
+        { p: 2, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.08, 6)) },
+        { p: 3, name: "Anchura", fmt: v => pct(v) },
+        { p: 4, name: "Tono", fmt: v => hz(expo(v / 1023, 1500, 16000)) }, MIX ] },
+  10: { key: "fla", name: "Flanger", sub: "GalaxiaSDK", color: "var(--fla)", params: [
+        { p: 1, name: "Manual", fmt: v => expo(v / 1023, 0.25, 8).toFixed(2) + " ms" },
+        { p: 2, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.03, 4)) },
+        { p: 3, name: "Profundidad", fmt: v => pct(v) },
+        { p: 4, name: "Realimentación", fmt: v => signedPct(v) }, MIX ] },
+  11: { key: "pha", name: "Phaser", sub: "GalaxiaSDK", color: "var(--pha)", params: [
+        { p: 1, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.05, 8)) },
+        { p: 2, name: "Profundidad", fmt: v => (0.5 + 4.5 * v / 1023).toFixed(1) + " oct" },
+        { p: 3, name: "Resonancia", fmt: v => pct(v) },
+        { p: 4, name: "Etapas", fmt: v => String(2 * (1 + Math.floor(v / 1023 * 3.99))) }, MIX ] },
+  12: { key: "tre", name: "Trémolo", sub: "GalaxiaSDK", color: "var(--tre)", params: [
+        { p: 1, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.5, 12)) },
+        { p: 2, name: "Profundidad", fmt: v => pct(v) },
+        { p: 3, name: "Forma (seno a cuadrada)", fmt: v => pct(v) },
+        { p: 4, name: "Paneo", fmt: v => v ? pct(v) : "no (mono)" }, MIX ] },
+  13: { key: "tap", name: "Eco de cinta", sub: "GalaxiaSDK", color: "var(--tap)", params: [
+        { p: 1, name: "Tiempo", fmt: v => Math.round(60 + 940 * (v / 1023) ** 2) + " ms" },
+        { p: 2, name: "Realimentación", fmt: v => pct(v) + (v > 778 ? " (se dispara)" : "") },
+        { p: 3, name: "Wow y flutter", fmt: v => pct(v) },
+        { p: 4, name: "Saturación", fmt: v => pct(v) }, MIX ] },
+  14: { key: "png", name: "Ping-pong", sub: "GalaxiaSDK", color: "var(--png)", params: [
+        { p: 1, name: "Tiempo", fmt: v => Math.round(20 + 1480 * (v / 1023) ** 2) + " ms" },
+        { p: 2, name: "Realimentación", fmt: v => pct(v) },
+        { p: 3, name: "Tono de las repeticiones", fmt: v => pct(v) },
+        { p: 4, name: "Apertura", fmt: v => pct(v) }, MIX ] },
+  15: { key: "pla", name: "Plate", sub: "Reverb de placa (GalaxiaSDK)", color: "var(--pla)", params: [
+        { p: 1, name: "Decay", fmt: v => pct(v) },
+        { p: 2, name: "Predelay", fmt: v => Math.round(v / 1023 * 200) + " ms" },
+        { p: 3, name: "Amortiguación", fmt: v => pct(v) },
+        { p: 4, name: "Modulación", fmt: v => pct(v) }, MIX ] },
+  16: { key: "lof", name: "Lo-fi", sub: "GalaxiaSDK", color: "var(--lof)", params: [
+        { p: 1, name: "Crush (frecuencia)", fmt: v => hz(expo(1 - v / 1023, 1500, 44118)) },
+        { p: 2, name: "Bits", fmt: v => (15 - 13 * v / 1023 + 1).toFixed(1) },
+        { p: 3, name: "Tono", fmt: v => hz(expo(v / 1023, 800, 16000)) },
+        { p: 4, name: "Drive", fmt: v => pct(v) }, MIX ] },
 };
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
-const state = { 0: [1023, 5, 1, 4, 2, 3, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
-                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1], 6: new Array(15).fill(0),
-                8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300] };
+const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
+                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1], 6: new Array(ST.N).fill(0),
+                8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
+                9: [0, 400, 300, 700, 700, 512], 10: [0, 400, 300, 700, 600, 512], 11: [0, 300, 700, 400, 400, 512],
+                12: [0, 500, 600, 200, 0, 1023], 13: [0, 500, 450, 400, 300, 400], 14: [0, 450, 450, 600, 800, 400],
+                15: [0, 600, 100, 400, 400, 400], 16: [0, 500, 500, 600, 300, 1023] };
+let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
 let selected = 1, sliding = null;
@@ -221,10 +285,15 @@ function onMidi(e) {
   else if (cc === CC.PARAM) rx.param = v;
   else if (cc === CC.MSB) rx.msb = v;
   else if (cc === CC.LSB) {
-    if (rx.block === 6 && rx.param < 15) {          // the meters
-      state[6][rx.param] = (rx.msb << 7) | v;
-      statsSeen = true;
-      scheduleMeters();
+    if (rx.block === 6 && rx.param < ST.N) {        // the meters, and the tuner's readings
+      const val = (rx.msb << 7) | v, was = state[6][rx.param];
+      state[6][rx.param] = val;
+      if ((rx.param === ST.POOL || rx.param === ST.POOL_ALL || rx.param === ST.CPU1) && val !== was) scheduleRender();   // («Añadir», the second core)
+      if (rx.param >= ST.TUNER) {
+        if (rx.param === ST.TUNER) tuner.hi = val;
+        else if (rx.param === ST.TUNER + 1) tuner.lo = val;
+        else { tuner.chz = tuner.hi << 14 | tuner.lo; tuner.seen = true; tuner.at = performance.now(); scheduleTuner(); }
+      } else { statsSeen = true; scheduleMeters(); }
     } else if (state[rx.block] && rx.param < state[rx.block].length && !pending.has(rx.block + "." + rx.param)) {
       state[rx.block][rx.param] = (rx.msb << 7) | v;
       scheduleRender();
@@ -254,7 +323,7 @@ function onMidi(e) {
     pendingSlot = null;
     if (v !== 1) { namName = ""; localStorage.removeItem("tankg-nam-name"); }
     scheduleRender();
-  } else if (cc === CC.HELLO) setStatus("Conectado al Tank-G (protocolo v" + v + ")", "ok");
+  } else if (cc === CC.HELLO) { protoVersion = v; setStatus(v < 4 ? "El firmware del pedal es antiguo (protocolo v" + v + "): instala el último tankg_fx" : "Conectado al Tank-G (protocolo v" + v + ")", v < 4 ? "bad" : "ok"); }
   else if (cc === CC.DUMP && v === 2) setStatus("Conectado al Tank-G: estado leído", "ok");
 }
 
@@ -280,12 +349,15 @@ function scheduleRender() { if (!renderQueued) { renderQueued = true; requestAni
 function setParam(b, p, v) { state[b][p] = v; send(b, p, v); }
 
 // the chain: the blocks in it, in order (the firmware's slots, without the empty ones: 0 is an empty slot)
-const chainList = () => state[0].slice(1, 1 + SLOTS).filter(id => BLOCKS[id]);
+const chainList = () => state[0].slice(G_SLOT1, G_SLOT1 + SLOTS).filter(id => BLOCKS[id]);
 function setChain(list) {
-  for (let s = 0; s < SLOTS; s++) state[0][1 + s] = list[s] || 0;
-  // the firmware swaps a block that is already in another slot, so send the slots front to back: each one lands,
-  // and the empty ones go last
-  for (let s = 0; s < SLOTS; s++) sendNow(0, 1 + s, list[s] || 0);
+  const old = state[0].slice(G_SLOT1, G_SLOT1 + SLOTS);
+  for (let s = 0; s < SLOTS; s++) state[0][G_SLOT1 + s] = list[s] || 0;
+  // first empty the slots whose block leaves the chain (its memory comes free: a chain that fits never passes through
+  // one that does not), then the slots front to back: the firmware swaps a block that is already in another slot,
+  // so each one lands, and the empty ones go last
+  for (let s = 0; s < SLOTS; s++) if (old[s] && !list.includes(old[s])) sendNow(0, G_SLOT1 + s, 0);
+  for (let s = 0; s < SLOTS; s++) sendNow(0, G_SLOT1 + s, list[s] || 0);
   render();
 }
 function moveBlock(blockId, toSlot) {
@@ -328,19 +400,27 @@ function renderChain() {
     chain.append(wire(), el);
   });
   chain.append(wire(), io("Salida"));
-  const add = document.getElementById("add"), out_ = [1, 2, 3, 4, 5].filter(id => !list.includes(id));
+  const add = document.getElementById("add"), out_ = BLOCK_IDS.filter(id => !list.includes(id));
   add.innerHTML = "";
-  if (out_.length) {
+  if (list.length >= SLOTS) add.append("La cadena está llena (" + SLOTS + " bloques): quita uno para añadir otro.");
+  else if (out_.length) {
     add.append("Añadir a la cadena:");
     for (const id of out_) {
       const b = document.createElement("button");
       b.textContent = "+ " + BLOCKS[id].name;
       b.style.setProperty("--c", BLOCKS[id].color);
+      const kib = blockKiB[id];
+      if (statsSeen && kib && S6free() + 1 < kib) { b.disabled = true; b.title = "No cabe en la memoria con la cadena actual (" + kib + " KiB)"; }
+      else if (kib) b.title = kib + " KiB de memoria";
       b.onclick = () => addBlock(id);
       add.append(b);
     }
   }
 }
+
+// the memory each block takes while in the chain (KiB), for «Añadir»: what the firmware's pool lends it
+const blockKiB = { 1: 0, 2: 104, 3: 114, 4: 91, 5: 12, 9: 9, 10: 9, 11: 1, 12: 1, 13: 90, 14: 259, 15: 166, 16: 1 };
+const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {
   const d = document.createElement("div");
@@ -489,7 +569,49 @@ function renderGlobal() {
   m.textContent = mute ? "MUTE" : "Mute";
   m.onclick = () => { setParam(0, G_MUTE, mute ? 0 : 1); render(); };
   g.append(m);
+  const c1 = !!state[0][G_CPU1], st1 = state[6][ST.CPU1];
+  const c = document.createElement("div");
+  c.className = "param";
+  c.innerHTML = `<label><span>Segundo núcleo para NAM</span><b>${!c1 ? "apagado" : !statsSeen ? "" : st1 === 1 ? "funcionando" : "no disponible: va con un núcleo"}</b></label>`;
+  const t = document.createElement("button");
+  t.className = "toggle" + (c1 ? " on" : ""); t.style.setProperty("--c", "var(--nam)"); t.textContent = c1 ? "ON" : "OFF";
+  t.onclick = () => { setParam(0, G_CPU1, c1 ? 0 : 1); render(); };
+  c.append(t);
+  g.append(c);
 }
+
+// ---- the tuner: the pedal sends the frequency; the note and the cents are worked out here (A4 = 440 Hz) ----
+const NOTES = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
+let tunerQueued = false;
+function scheduleTuner() { if (!tunerQueued) { tunerQueued = true; requestAnimationFrame(() => { tunerQueued = false; renderTuner(); }); } }
+function noteOf(f) {
+  const m = 69 + 12 * Math.log2(f / 440), n = Math.round(m);
+  return { name: NOTES[((n % 12) + 12) % 12], octave: Math.floor(n / 12) - 1, cents: (m - n) * 100 };
+}
+function renderTuner() {
+  const el = document.getElementById("tuner"), on = !!state[0][G_TUNER];
+  const f = tuner.chz / 100, fresh = tuner.seen && performance.now() - tuner.at < 1500;
+  let big = "—", sub = on ? "Toca una cuerda" : "Apagado", cents = 0, ok = false;
+  if (on && fresh && f > 0) {
+    const n = noteOf(f);
+    big = n.name + "<small>" + n.octave + "</small>"; cents = n.cents; ok = Math.abs(cents) < 3;
+    sub = f.toFixed(2) + " Hz · " + (cents >= 0 ? "+" : "") + cents.toFixed(1) + " cents";
+  }
+  if (el.dataset.on !== String(on)) {           // (built once per state: the readings only update it, so a click lands)
+    el.dataset.on = String(on);
+    el.innerHTML = `<div class="tuner"><div class="note"></div><div class="scale"><i></i><b></b></div><div class="hz"></div></div>
+      <div class="hint">Con el afinador encendido la salida queda en silencio. También puedes asignarlo a un pedal en «Pedales».</div>`;
+    const b = document.createElement("button");
+    b.className = "toggle" + (on ? " on" : ""); b.style.setProperty("--c", "var(--ok)"); b.textContent = on ? "AFINADOR ON" : "Afinador";
+    b.onclick = () => { setParam(0, G_TUNER, on ? 0 : 1); if (on) tuner.seen = false; render(); };
+    el.querySelector(".tuner").prepend(b);
+  }
+  el.querySelector(".tuner").classList.toggle("ok", ok);
+  el.querySelector(".note").innerHTML = big;
+  el.querySelector(".scale b").style.left = (50 + Math.max(-50, Math.min(50, cents))) + "%";
+  el.querySelector(".hz").textContent = sub;
+}
+setInterval(() => { if (state[0][G_TUNER]) renderTuner(); }, 500);   // (a reading that goes stale)
 
 // ---- the meters (block 6): CPU in per mille of the audio block, memory in KiB ----
 let metersQueued = false;
@@ -499,14 +621,14 @@ const pm = (v) => (v / 10).toFixed(1) + " %";
 function renderMeters() {
   const m = document.getElementById("meters"), S = state[6];
   for (const el of document.querySelectorAll(".block"))
-    el.querySelector(".cpu").textContent = statsSeen ? "CPU " + pm(S[4 + Number(el.dataset.id)]) : "";
+    el.querySelector(".cpu").textContent = statsSeen ? "CPU " + pm(S[ST.CPU_B + Number(el.dataset.id)]) : "";
   if (!statsSeen) { m.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx con medidores) para ver la carga.</div>`; return; }
   const level = (v) => v >= 900 ? " bad" : v >= 700 ? " warn" : "";
   const ramPct = S[3] ? 1000 * S[2] / S[3] : 0;
   let rows = "";
-  for (const id of [1, 2, 3, 4, 5]) {
-    const B = BLOCKS[id], cpu = S[4 + id], kib = S[9 + id];
-    const inChain = chainList().includes(id);
+  for (const id of chainList()) {
+    const B = BLOCKS[id], cpu = S[ST.CPU_B + id], kib = S[ST.MEM_B + id];
+    const inChain = true;
     rows += `<tr style="--c:${B.color}"><td class="name">${B.name}${!inChain ? " (fuera de la cadena)" : state[id][0] ? "" : " (apagado)"}</td>
       <td class="n cpu">${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td>
       <td class="n">${kib} KiB</td></tr>`;
@@ -517,8 +639,11 @@ function renderMeters() {
       <div class="peak" style="left:${Math.min(99.6, S[1] / 10)}%"></div></div></div>
     <div class="meter"><label><span>Memoria (RAM)</span><b>${S[2]} de ${S[3]} KiB</b></label>
       <div class="bar${ramPct >= 985 ? " bad" : ramPct >= 900 ? " warn" : ""}"><div class="fill" style="width:${Math.min(100, ramPct / 10)}%"></div></div></div>
-    <div class="hint" style="margin:0 0 4px">Bloques de audio que llegaron tarde (cortes) desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>.
-      El pico tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU; uno fuera de la cadena no gasta ni CPU ni memoria.</div>
+    <div class="meter"><label><span>Memoria para los bloques</span><b>${S[ST.POOL]} de ${S[ST.POOL_ALL]} KiB</b></label>
+      <div class="bar"><div class="fill" style="width:${S[ST.POOL_ALL] ? Math.min(100, 100 * S[ST.POOL] / S[ST.POOL_ALL]) : 0}%"></div></div></div>
+    <div class="hint" style="margin:0 0 4px">Segundo núcleo: <b>${!state[0][G_CPU1] ? "apagado" : S[ST.CPU1] === 1 ? "funcionando (NAM repartido entre los dos)" : "no disponible en este pedal: todo va en uno"}</b>.
+      Bloques de audio que llegaron tarde (cortes) desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>.
+      El pico tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU (los ecos y las reverbs, cuando se apaga su cola); uno fuera de la cadena no gasta ni CPU ni memoria.</div>
     <table class="blocks">${rows}</table>`;
 }
 
@@ -537,7 +662,7 @@ let presetName = "";
 function renderPresets() {
   const el = document.getElementById("presets");
   if (el.contains(document.activeElement) && document.activeElement.type === "text") return;   // (typing a name)
-  if (!storeSeen) { el.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx v3 o posterior) para ver sus presets.</div>`; return; }
+  if (!storeSeen) { el.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx v4 o posterior) para ver sus presets.</div>`; return; }
   el.innerHTML = `<div class="bar-row"><input type="text" maxlength="16" placeholder="Nombre del preset" value="${esc(presetName)}">
     <span class="hint" style="margin:0;border:0;padding:0">«Guardar» guarda en ese hueco la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. El último preset cargado o guardado vuelve al encender.</span>
     <span id="store-msg">${esc(storeMsg)}</span></div>
@@ -558,13 +683,13 @@ function renderPresets() {
 // ---- the footswitches ----
 function actions(gesture) {
   const list = [[0, "Nada"]];
-  for (const id of [1, 2, 3, 4, 5]) list.push([FA.TOGGLE << 7 | id, BLOCKS[id].name + " on / off"]);
-  if (gesture === 0) for (const id of [1, 2, 3, 4, 5]) list.push([FA.MOM << 7 | id, BLOCKS[id].name + " momentáneo"]);
+  for (const id of BLOCK_IDS) list.push([FA.TOGGLE << 7 | id, BLOCKS[id].name + " on / off"]);
+  if (gesture === 0) for (const id of BLOCK_IDS) list.push([FA.MOM << 7 | id, BLOCKS[id].name + " momentáneo"]);
   list.push([FA.MUTE << 7, "Mute"]);
   if (gesture === 0) list.push([FA.MUTE_MOM << 7, "Mute momentáneo"]);
   list.push([FA.NEXT << 7, "Preset siguiente"], [FA.PREV << 7, "Preset anterior"]);
   for (let i = 0; i < N_PRESETS; i++) list.push([FA.PRESET << 7 | i, "Preset " + (i + 1) + (presets[i] ? ": " + presets[i] : "")]);
-  list.push([FA.TAP_TEMPO << 7, "Tap tempo del delay"]);
+  list.push([FA.TAP_TEMPO << 7, "Tap tempo del delay"], [FA.TUNER << 7, "Afinador"]);
   return list;
 }
 const isMom = (v) => (v >> 7) === FA.MOM || (v >> 7) === FA.MUTE_MOM;
@@ -600,7 +725,7 @@ function switchFor(id) {
   return hit.length ? "Pedal " + hit.join(", ") : "Sin pedal";
 }
 
-function render() { renderPresets(); renderSwitches(); renderChain(); renderPanel(); renderGlobal(); renderMeters(); }
+function render() { renderPresets(); renderSwitches(); renderChain(); renderPanel(); renderTuner(); renderGlobal(); renderMeters(); }
 
 document.getElementById("connect").onclick = connect;
 document.getElementById("reload").onclick = requestDump;

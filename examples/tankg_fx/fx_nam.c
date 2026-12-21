@@ -15,6 +15,9 @@
  * slower). The work goes in sub-blocks of 32 frames, so each layer's history ring needs only lookback + 32
  * columns. */
 #include "fx_nam.h"
+#ifdef __PI32V2__
+#include "fx_nam_conv.h"
+#endif
 #include <stdint.h>
 
 #define CH 3
@@ -177,6 +180,9 @@ static inline __attribute__((always_inline)) void post(uint32_t f, float a0, flo
     }
 }
 
+#ifndef NAM_FAST
+#define NAM_FAST 1
+#endif
 /* one layer over nf frames; K is a constant at each call */
 static inline __attribute__((always_inline)) void layer_k(const float *w, uint32_t l, uint32_t nf, int first, int last,
                                                           const uint32_t K, const uint32_t S)
@@ -213,7 +219,20 @@ static inline __attribute__((always_inline)) void layer_k(const float *w, uint32
             if (size - c < end - f) end = f + (size - c);   /* this tap wraps at frame f + (size - c) */
             p[k] = &h[c * 3u];
         }
-        for (fr = f; fr < end; fr++) {
+        fr = f;
+#ifdef __PI32V2__
+        for (; NAM_FAST && fr + 2u <= end; fr += 2u) {      /* two frames at a time; an odd one goes below */
+            const float x0 = cond[fr], x1 = cond[fr + 1u];
+            float z[6] = {cb[0] + mw[0] * x0, cb[1] + mw[1] * x0, cb[2] + mw[2] * x0,
+                          cb[0] + mw[0] * x1, cb[1] + mw[1] * x1, cb[2] + mw[2] * x1};
+            if (K == 6u) nam_conv6(w, z, p); else nam_conv15(w, z, p);
+            for (k = 0; k < K; k++) p[k] += 6;
+            post(fr, z[0], z[1], z[2], first, last, hh, lw, lb, S);
+            post(fr + 1u, z[3], z[4], z[5], first, last, hh, lw, lb, S);
+        }
+#endif
+        for (k = 0; k < K; k++) p[k] -= (fr - f) * 3u;
+        for (; fr < end; fr++) {
             const float x = cond[fr];
             float a0 = cb[0] + mw[0] * x, a1 = cb[1] + mw[1] * x, a2 = cb[2] + mw[2] * x;
             const float *wk = w;

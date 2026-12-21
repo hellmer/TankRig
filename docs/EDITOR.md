@@ -51,7 +51,7 @@ El pedal funciona a 44,1 kHz y las capturas suelen ser de 48 kHz. Corrida tal cu
 toda su ecualización un 8 % más grave (casi semitono y medio). Con **Correr a 48 kHz** (se activa solo si el `.nam`
 dice 48 kHz) el bloque remuestrea a 48 kHz, corre el modelo ahí y vuelve a 44,1 kHz (`fx_resample.c`: sinc con
 ventana, plano hasta 15 kHz, −0,3 dB a 15 kHz, residuo por debajo de −50 dB, 0,4 ms de retardo). En el pedal
-sube la carga total unos 17 puntos (45 % → 63 %), así que pide el segundo núcleo: con uno solo no cabe.
+sube la carga total unos 8 puntos (45 % → 53 %), así que pide el segundo núcleo: con uno solo no cabe.
 
 El motor (`examples/tankg_fx/fx_nam.c`) es código nuevo en C que sigue la forma y el orden de pesos de `a2_fast` de
 NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementación de referencia: error máximo 3·10⁻⁷.

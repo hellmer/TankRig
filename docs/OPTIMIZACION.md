@@ -30,7 +30,12 @@ anterior, con la misma entrada.
 - **Remuestreo con fases exactas y en enteros** (21 dic): 160/147 da 160 fases de subida y 147 de bajada, cada una con
   sus tomas (16 bits), en vez de calcular dos fases vecinas e interpolar: la mitad de tomas por muestra, y cada una con
   un producto-suma de 64 bits. Misma respuesta y mismo residuo (`tests/resample_test.c`). En el
-  pedal, NAM a 48 kHz con dos núcleos: 72 % → 63 % de carga total.
+  pedal, NAM a 48 kHz con dos núcleos: 72 % → 63 % de carga total. Con sus bucles en ensamblador (el compilador
+  gastaba el triple por toma) y lo siguiente, 53 %.
+- **NAM: trozos iguales y cabeza en enteros** (21 dic): a 48 kHz un bloque son 139 muestras; en cuatro trozos de 32 y
+  uno de 11, un núcleo acababa el corto y esperaba al otro, así que ahora van cinco de 28. La cabeza (16 tomas) lleva
+  sus pesos en 27 bits y sumas de 64, dos muestras a la vez. Las dos mitades cuestan casi lo mismo (39 % y 38 % de un
+  bloque a 44,1 kHz), así que bajar más pide abaratar las capas de las dos.
 - **NAM en enteros** (21 dic): medido instrucción a instrucción en el pedal (360 MHz), una suma o un producto float
   cuesta 2 ciclos; un producto-suma de 64 bits, 2; una instrucción con dos productos-suma de 16 bits, 1; leer una
   palabra, 2. Por eso las convoluciones van en 16 bits (un peso por dos muestras en cada instrucción, con el error de

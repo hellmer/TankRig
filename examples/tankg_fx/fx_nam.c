@@ -43,7 +43,9 @@ static uint8_t rx_bad;
 static uint32_t *hist;                          /* HIST_COLS * CH words of the chain's shared memory (nam_attach) */
 static uint32_t *h_base[LAYERS];
 static uint16_t h_size[LAYERS], h_wp[LAYERS];
-static float head_hist[(HEAD_K - 1 + SUB) * CH];
+static int32_t head_hist[(HEAD_K - 1 + SUB) * CH];
+static int32_t head_k[HEAD_K * CH], in_k[CH];  /* the head's weights, the input's (prepare) */
+static float head_scale;                        /* 1 / (the head weights' scale and its sums') */
 /* a sub-block on its way through the layers: per frame, the layers' running input (3, x sl), the block's input (x SC)
  * and the head's sum (3, x sz). Two of them, so the second core can run the first half of one while this core runs the
  * second half of the one before (nam_process) */
@@ -179,7 +181,7 @@ static void reset_history(void)
     for (i = 0; i < HIST_COLS * CH; i++)
         hist[i] = 0;
     for (i = 0; i < (HEAD_K - 1 + SUB) * CH; i++)
-        head_hist[i] = 0.0f;
+        head_hist[i] = 0;
     for (i = 0; i < SUB; i++)
         obuf[i] = 0.0f;
     o_n = SUB;
@@ -208,10 +210,25 @@ static float kc_scale[LAYERS];                  /* the h_scale they are for (0: 
 /* The layer1x1 biases are left out of the running input and added, through the convolution, to the later layers'
  * biases: they are constants. What is left out of each layer's input: */
 static float lin_bias[LAYERS][CH];
-/* a new model's weights in 16 bits */
+static int32_t fix(float v)                     /* (saturated) */
+{
+    return v >= 2147483520.0f ? 2147483520 : v <= -2147483520.0f ? -2147483520 : (int32_t)(v + (v < 0.0f ? -0.5f : 0.5f));
+}
+
+/* a new model's weights: the convolutions' in 16 bits; the head's in 27, so that 48 products by 32 bits fit in 64 */
 static void prepare(const float *w)
 {
+    const float *hw = w + w_at[LAYERS];
+    float hs = 67108864.0f, ht = 0.0f;
     uint32_t l, k, i, o, n = 0;
+    for (i = 0; i < CH; i++) in_k[i] = fix(w[i] * (sl[0] / SC * 4294967296.0f));
+    for (i = 0; i < HEAD_K * CH; i++) {
+        float a = hw[i] < 0.0f ? -hw[i] : hw[i];
+        if (a > ht) ht = a;
+    }
+    while (hs > 1.0f / 1048576.0f && ht * hs > 67108864.0f) hs *= 0.5f;
+    for (i = 0; i < HEAD_K * CH; i++) head_k[i] = fix(hw[i] * hs);
+    head_scale = 1.0f / (hs * sz[1]);
     for (l = 0; l < LAYERS; l++) {
         const float *c = w + w_at[l];
         float s = 16384.0f, top = 0.0f, sum = 0.0f;
@@ -237,11 +254,6 @@ static void prepare(const float *w)
 }
 
 /* ---- the layers ---- */
-static int32_t fix(float v)                     /* (saturated) */
-{
-    return v >= 2147483520.0f ? 2147483520 : v <= -2147483520.0f ? -2147483520 : (int32_t)(v + (v < 0.0f ? -0.5f : 0.5f));
-}
-
 static NOINLINE void constants(const float *w, uint32_t l)
 {
     const uint32_t K = kern[l];
@@ -341,16 +353,16 @@ static NOINLINE void ring_write(uint32_t l, uint32_t nf, int32_t *rec)
     }
 }
 
-/* n pairs of frames; taps[k]: tap k's first column. */
-struct pairs { const uint32_t *w; const uint32_t **taps; int32_t *rec; const int32_t *k; uint32_t n; };
+/* pairs of frames, from rec to end; taps[k]: tap k's first column. */
+struct pairs { const uint32_t *w; const uint32_t **taps; int32_t *rec; const int32_t *k; int32_t *end; };
 #ifndef __PI32V2__
 static void pairs_c(struct pairs *j, uint32_t K)
 {
-    for (; j->n; j->n--, j->rec += 14) {
+    for (; j->rec != j->end; j->rec += 14) {
         const uint32_t *w = j->w;
         const int32_t *kt = j->k;
         int32_t z[6];
-        uint32_t k, i, fr;
+        uint32_t low[2] = {0, 0}, k, i, fr;
         for (i = 0; i < 6u; i++) z[i] = kt[14u + i / 2u];
         for (k = 0; k < K; k++, w += 5) {
             for (i = 0; i < 9u; i++)
@@ -367,11 +379,12 @@ static void pairs_c(struct pairs *j, uint32_t K)
             z[i] = (int32_t)(v >> 32);
             r[4u + i / 2u] += z[i];
         }
-        for (i = 0; i < 6u; i++) {              /* the layer1x1 */
+        for (i = 0; i < 6u; i++) {              /* the layer1x1 (an output's low word goes on in the next) */
             int32_t *r = j->rec + i % 2u * 7u + i / 2u;
-            int64_t s = 0;
+            int64_t s = (int64_t)*r * 4294967296 + low[i % 2u];
             for (k = 0; k < 3u; k++) s += (int64_t)z[k * 2u + i % 2u] * kt[i / 2u * 3u + k];
-            *r += (int32_t)(s >> 32);
+            *r = (int32_t)(s >> 32);
+            low[i % 2u] = (uint32_t)s;
         }
     }
 }
@@ -386,7 +399,7 @@ static void layers(int32_t *rec, const float *w, uint32_t from, uint32_t to, uin
     for (l = from; l < to; l++) {
         const uint32_t K = kern[l], size = h_size[l];
         const uint32_t *taps[15];
-        struct pairs j = {w16_at, taps, rec, kc[l], (nf + 1u) / 2u};    /* an odd last frame: its pair is scratch */
+        struct pairs j = {w16_at, taps, rec, kc[l], rec + (nf + 1u) / 2u * 14u};    /* an odd last frame: its pair is scratch */
         uint32_t k, c;
         ring_write(l, nf, rec);
         if (kc_scale[l] != h_scale[l]) constants(w + w_at[l], l);
@@ -406,42 +419,57 @@ static void stage_a(uint32_t S, const float *w, const float *x, uint32_t nf, flo
 {
     int32_t *r = REC(S);
     uint32_t f;
+    in_gain *= SC;
     for (f = 0; f < nf; f++, r += 7) {
-        float v = x[f] * in_gain;
-        r[0] = fix(w[0] * sl[0] * v);
-        r[1] = fix(w[1] * sl[0] * v);
-        r[2] = fix(w[2] * sl[0] * v);
-        r[3] = fix(v * SC);
+        const int32_t v = fix(x[f] * in_gain);
+        const int64_t half = 0x80000000;
+        r[0] = (int32_t)(((int64_t)v * in_k[0] + half) >> 32);
+        r[1] = (int32_t)(((int64_t)v * in_k[1] + half) >> 32);
+        r[2] = (int32_t)(((int64_t)v * in_k[2] + half) >> 32);
+        r[3] = v;
         r[4] = r[5] = r[6] = 0;
     }
     layers(REC(S), w, 0, SPLIT, nf);
 }
 
+/* the head's convolution: n pairs of frames, s from the first one's oldest column. Two frames at once: sample i is under
+ * weight i for the first and weight i - 3 for the second, so each is read once */
+#ifndef __PI32V2__
+static void head_c(const int32_t *s, const int32_t *k, float *y, uint32_t n)
+{
+    for (n *= 2u; n; n--, s += CH) {
+        int64_t a = 0;
+        uint32_t i;
+        for (i = 0; i < HEAD_K * CH; i++) a += (int64_t)k[i] * s[i];
+        *y++ = (float)(int32_t)(a >> 32) * 4294967296.0f + (float)(int32_t)((uint32_t)a >> 1) * 2.0f;
+    }
+}
+#define nam_head head_c
+#endif
+
 /* the second half: layers SPLIT..22, then the head over its last 16 columns, into x (this core) */
 static void stage_b(uint32_t S, const float *w, float *x, uint32_t nf, float out)
 {
-    int32_t *r = REC(S);
-    uint32_t f, k, at = w_at[LAYERS];
-    float hb;
+    int32_t *r = REC(S), *h = &head_hist[(HEAD_K - 1u) * CH];
+    uint32_t f, k;
+    const float hb = w[w_at[LAYERS] + HEAD_K * CH] / head_scale;
+    float y[SUB];
     for (f = 0; f < nf * 7u; f += 7u)           /* to the second half's scales */
         for (k = 0; k < 7u; k++)
             if (k != 3u) r[f + k] >>= HALF_SHIFT;
     layers(r, w, SPLIT, LAYERS, nf);
-    for (f = 0; f < nf; f++)
-        for (k = 0; k < CH; k++)
-            head_hist[(HEAD_K - 1u + f) * CH + k] = (float)r[f * 7u + 4u + k];
-    hb = w[at + HEAD_K * CH];
-    out *= w[at + HEAD_K * CH + 1u];            /* the head scale */
-    for (f = 0; f < nf; f++) {
-        const float *hw = w + at, *s = &head_hist[f * CH];
-        float y0 = 0.0f, y1 = 0.0f;               /* (two sums: shorter dependency chains) */
-        for (k = 0; k < HEAD_K; k += 2u, hw += 6, s += 6) {
-            y0 += hw[0] * s[0] + hw[1] * s[1] + hw[2] * s[2];
-            y1 += hw[3] * s[3] + hw[4] * s[4] + hw[5] * s[5];
-        }
-        if (fade < 1.0f) fade += 1.0f / 8192.0f;   /* 0.19 s */
-        x[f] = ((y0 + y1) * (1.0f / sz[1]) + hb) * out * fade;
+    for (f = 0; f < nf; f++, r += 7, h += 3) {
+        h[0] = r[4]; h[1] = r[5]; h[2] = r[6];
     }
+    if (nf & 1u) h[0] = h[1] = h[2] = 0;           /* (its pair's second frame is scratch) */
+    out *= w[w_at[LAYERS] + HEAD_K * CH + 1u] * head_scale;     /* the head scale */
+    nam_head(head_hist, head_k, y, (nf + 1u) / 2u);
+    for (f = 0; f < nf && fade < 1.0f; f++) {
+        fade += 1.0f / 8192.0f;                    /* 0.19 s */
+        x[f] = (y[f] + hb) * out * fade;
+    }
+    for (; f < nf; f++)
+        x[f] = (y[f] + hb) * out;
     for (f = 0; f < (HEAD_K - 1u) * CH; f++)       /* keep the last 15 columns for the next pass */
         head_hist[f] = head_hist[nf * CH + f];
 }

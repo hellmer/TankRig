@@ -23,7 +23,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
-| NAM A2-Lite nativo (`.nam` sin convertir) | Hecho | motor propio (`fx_nam.c`) en enteros, con el error entre 61 y 72 dB por debajo del sonido en siete capturas (señal fuerte). Carga total del pedal: a 44,1 kHz 86 % con un núcleo y 45 % con dos; a 48 kHz 63 % con dos (76 % con drive, delay y reverb; 79 % con el pitch además) | Medido; sin oír |
+| NAM A2-Lite nativo (`.nam` sin convertir) | Hecho | motor propio (`fx_nam.c`) en enteros, con el error entre 61 y 72 dB por debajo del sonido en siete capturas (señal fuerte). Carga total del pedal: a 44,1 kHz 86 % con un núcleo y 45 % con dos; a 48 kHz 53 % con dos (66 % con drive, delay y reverb; 69 % con el pitch además) | Medido; sin oír |
 | Capturas de 48 kHz | Parcial | el bloque NAM remuestrea 44,1→48→44,1 kHz; el resto de la cadena sigue a 44,1 kHz | Sin oír |
 | Todo el audio a 48 kHz | Falta | el reloj del códec va a 44,1 kHz; habría que cambiar la PLL del audio | — |
 | Banco de capturas en el pedal | Hecho | 16 capturas (UltraRig: 15) | Sin probar |

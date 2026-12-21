@@ -76,28 +76,28 @@ static inline int32_t to_q(float v)
     return (int32_t)(v * ONE);
 }
 
-/* one output: the taps of phase ph over s, a stored row or a stored row backwards. Four taps a turn, by moving
- * pointers (indexed, the compiler spilled them all); not inline, for its registers. taps: a multiple of 4 */
-static __attribute__((noinline)) float fir(const int16_t *k, uint32_t phases, uint32_t taps, uint32_t ph,
-                                           const int32_t *s)
+/* n outputs: each the taps of phase p over s, a stored row or a stored row backwards; then the read point goes on */
+struct run { const int16_t *k; const int32_t *s; float *out; uint32_t n, p; };
+#ifdef __PI32V2__
+#include "fx_resample_fir.h"                    /* the same in assembly (the compiler's took twice as long) */
+#else
+static void run_c(struct run *j, uint32_t phases, uint32_t taps, uint32_t step)
 {
-    int64_t a = 0, b = 0;                        /* (in turns: a sum waits for its last multiply-add) */
-    int32_t step = 1;
-    uint32_t n = taps / 4u;
-    if (ph <= phases / 2u) {
-        k += ph * taps;
-    } else {
-        k += (phases - ph) * taps + taps - 1u;
-        step = -1;
+    for (; j->n; j->n--) {
+        const uint32_t back = j->p > phases / 2u;
+        const int16_t *k = j->k + (back ? phases - j->p : j->p) * taps;
+        int64_t a = 0;
+        uint32_t t;
+        for (t = 0; t < taps; t++) a += (int64_t)k[back ? taps - 1u - t : t] * j->s[t];
+        *j->out++ = (float)(int32_t)(a >> 15) * (1.0f / ONE);
+        j->p += step;
+        j->s += j->p / phases;
+        j->p %= phases;
     }
-    do {
-        a += (int64_t)*k * *s++; k += step;
-        b += (int64_t)*k * *s++; k += step;
-        a += (int64_t)*k * *s++; k += step;
-        b += (int64_t)*k * *s++; k += step;
-    } while (--n);
-    return (float)(int32_t)((a + b) >> 15) * (1.0f / ONE);
 }
+#define rs_up(j) run_c(j, PU, TU, PD)
+#define rs_down(j) run_c(j, PD, TD, PU)
+#endif
 
 /* what the next window needs (from `behind` samples before the read point), to the buffer's front */
 static void to_front(int32_t *b, uint32_t *len, uint32_t *at, uint32_t behind)
@@ -129,10 +129,13 @@ void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void
         bu[nu + n] = to_q(x[n]);
     nu += frames;
     /* up: 48 kHz samples while the window (8 ahead of the read point) has its input */
-    while (pu_i + TU / 2u < nu && m < 160u) {
-        y48[m++] = fir(ku, PU, TU, pu, bu + pu_i - (TU / 2u - 1u));
-        pu += PD;
-        if (pu >= PU) { pu -= PU; pu_i++; }
+    if (pu_i + TU / 2u < nu) {
+        struct run j = {ku, bu + pu_i - (TU / 2u - 1u), y48, 0, pu};
+        m = ((nu - TU / 2u - pu_i) * PU - 1u - pu) / PD + 1u;
+        j.n = m;
+        rs_up(&j);
+        pu = j.p;
+        pu_i = (uint32_t)(j.s - bu) + TU / 2u - 1u;
     }
     to_front(bu, &nu, &pu_i, TU / 2u - 1u);
     fn(y48, m, arg);                             /* the block at 48 kHz */
@@ -143,11 +146,11 @@ void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void
         pd_i = nd - LAG - frames * PU / PD - 1u;
         primed = 1;
     }
-    for (n = 0; n < frames; n++) {               /* down: exactly `frames` outputs */
-        x[n] = fir(kd, PD, TD, pd, bd + pd_i - (TD / 2u - 1u));
-        pd += PU - PD;
-        pd_i++;
-        if (pd >= PD) { pd -= PD; pd_i++; }
+    if (frames) {                                /* down: exactly `frames` outputs */
+        struct run j = {kd, bd + pd_i - (TD / 2u - 1u), x, frames, pd};
+        rs_down(&j);
+        pd = j.p;
+        pd_i = (uint32_t)(j.s - bd) + TD / 2u - 1u;
     }
     to_front(bd, &nd, &pd_i, TD / 2u - 1u);
 }

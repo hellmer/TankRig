@@ -19,7 +19,7 @@
 #include "fx_pitch.h"
 #include "fx_pitch_taps.h"
 
-#define PLEN 4096u                              /* 93 ms; the farthest read is about 75 ms back */
+#define PLEN 4096u                              /* 93 ms; the farthest read is about 92 ms back */
 #define TAPS 16u
 #define DMIN 64.0f                              /* the nearest a head reads: room for the block's writes */
 #define J_FIXED 1323.0f                         /* 30 ms */
@@ -145,8 +145,8 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracki
 #define CHUNK 32u                               /* a splice starts at one of these */
 #define NEAR (TAPS / 2u + 2u)                   /* the least delay a head reads at */
 #define FADE 448u                               /* 10 ms; shorter for large shifts up, which use up the line faster */
-#define L_MIN 441u                              /* the splice's jump: 10 to 34 ms */
-#define L_MAX 1504u
+#define L_MIN 441u                              /* the splice's jump: 10 to 55 ms, for a bass's low fifths and fourths */
+#define L_MAX 2404u
 #define Q 20u                                   /* read points: 12 bits of line, 20 of fraction (they wrap by themselves) */
 static uint32_t hq_pos[2];                      /* the head that carries the sound, the one taking over */
 static uint32_t hq_fade, hq_len;                /* the fade: samples left, its length; 0: one head */
@@ -216,7 +216,7 @@ static uint32_t match(uint32_t p, int32_t jump, uint32_t delay)
         if (den < -1e-6f) frac = 0.5f * (l - r) / den;
     }
     hq_rho = top < 0.0f ? 0.0f : top > 1.0f ? 1.0f : top;
-    return p - (uint32_t)(int32_t)(((float)(base + 2 * (best - 4)) + 2.0f * frac) * (float)(1u << Q));
+    return p - ((uint32_t)(base + 2 * (best - 4)) << Q) - (uint32_t)(int32_t)(2.0f * frac * (float)(1u << Q));
 }
 
 void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
@@ -228,7 +228,8 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
     int32_t jump = hq_jump;
     /* upwards the fade itself uses up the line: jumps long enough (whole ones: still in step), and the fade to fit */
     while ((float)jump < 320.0f * over) jump += hq_jump;
-    while (len > CHUNK && (float)(len + 2u * CHUNK) * over > (float)jump) len -= CHUNK;
+    while (len > CHUNK && ((float)(len + 2u * CHUNK) * over > (float)jump ||
+                           (float)(len + CHUNK) * over + (float)jump > (float)(PLEN - 440u))) len -= CHUNK;
     if (!hq_on) {
         hq_on = 1;
         hq_pos[0] = (wpos - 600u) << Q;
@@ -272,7 +273,7 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
     }
 }
 
-/* the main loop: the jump. The normalized autocorrelation of the last 23 ms at 11 kHz, for jumps of 10 to 34 ms; of
+/* the main loop: the jump. The normalized autocorrelation of the last 23 ms at 11 kHz, for jumps of 10 to 55 ms; of
  * those nearly as good as the best, the shortest (the least delay) */
 void pitch_hq_detect(void)
 {

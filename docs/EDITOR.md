@@ -68,7 +68,11 @@ línea; el salto cae donde la señal más se parece a sí misma, y lee con un fi
 línea recta (el tracking no hace falta: no se usa). Gasta de media lo mismo que el modo normal. En el ordenador
 (`tests/pitch_test.c` y tonos de prueba), lo que sobra en una nota suelta queda entre 50 y 75 dB por debajo hasta ±12
 semitonos (con el modo normal, entre 60 dB por debajo y más fuerte que la nota); en acordes la mejora es pequeña y
-depende del acorde: un acorde no se repite nunca igual, y ningún empalme lo arregla del todo.
+depende del acorde: un acorde no se repite nunca igual, y ningún empalme lo arregla del todo. Las quintas y cuartas sí
+salen limpias, hasta la de Mi grave de un bajo (41 Hz): el salto llega a 55 ms, lo que tardan en repetirse. El retardo
+va de casi nada a lo que dura el salto: a +12, de media, 14 ms en un Mi de bajo y 26 ms en su quinta.
+
+**Bajo y guitarra a la vez** (octava arriba): Semitonos +12, Alta calidad, y Mezcla al 50 % para sumar bajo y octava.
 
 ## Abrirlo
 

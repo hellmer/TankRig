@@ -223,11 +223,11 @@ static uint32_t match(uint32_t p, int32_t jump, uint32_t delay)
 }
 
 /* A note's attack. Upwards each stretch of input is read more than once, and an attack read twice is heard twice. So
- * when one comes in, the head first goes back far enough (in step with the old note) to read past it and still have a
+ * when one comes in, the head first goes back far enough to read past it and still have a
  * whole jump behind it when the line runs out; and no jump goes back over it, if there is any other. */
-#define ATTACK 220u                             /* 5 ms: the attack itself, not to be read again */
-#define FADE_NEAR 128u                          /* the fade when a longer one would have to jump over the attack */
-#define ROOM 1290.0f                            /* a low E's period and its attack */
+#define ATTACK 120u                             /* 2.7 ms: the attack itself, not to be read again */
+#define FADE_NEAR 64u                           /* the fade when a longer one would have to jump over the attack */
+#define ROOM 1190.0f                            /* a low E's period and its attack */
 static uint32_t at_age = 1u << 20;              /* samples since the last attack came in */
 static volatile uint32_t at_dec;                /* where, in the detector's samples */
 static uint8_t at_new;
@@ -295,7 +295,8 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
                 float want = ROOM * over + ratio * (float)(NEAR + FADE_NEAR + CHUNK);
                 int32_t back = 0;
                 if (want > 2000.0f) want = 2000.0f;
-                while ((float)((int32_t)da + back) < want) back += hq_jump;
+                /* (no further than needed, in step or not: that would make the attack late, and it hides the splice) */
+                if ((float)da < want) back = (int32_t)want - (int32_t)da;
                 if (back && da + (uint32_t)back < PLEN - 440u)
                     splice(back, d, left < (float)CHUNK ? CHUNK : left > (float)FADE ? FADE : (uint32_t)left);
                 at_new = 0;

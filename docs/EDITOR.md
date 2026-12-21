@@ -70,7 +70,7 @@ línea recta (el tracking no hace falta: no se usa). Gasta de media lo mismo que
 semitonos (con el modo normal, entre 60 dB por debajo y más fuerte que la nota); en acordes la mejora es pequeña y
 depende del acorde: un acorde no se repite nunca igual, y ningún empalme lo arregla del todo. Las quintas y cuartas sí
 salen limpias, hasta la de Mi grave de un bajo (41 Hz): el salto llega a 55 ms, lo que tardan en repetirse. El retardo
-va de casi nada a lo que dura el salto: a +12, de media, 14 ms en un Mi de bajo y 26 ms en su quinta; los ataques, unos 23 ms y 31 ms.
+va de casi nada a lo que dura el salto: a +12, de media, 14 ms en un Mi de bajo y 26 ms en su quinta; los ataques, unos 16 ms y 20 ms.
 
 Al subir de tono, cada trozo de sonido se lee más de una vez, y un ataque leído dos veces se oye doble. En alta calidad
 el pedal detecta cada ataque, retrocede antes de llegar a él y ya no salta por encima (en `tests/pitch_test.c`, una

@@ -54,6 +54,10 @@ static float lin1[SUB * CH], cond1[SUB], hh1[SUB * CH];
 #define COND(S) ((S) ? cond1 : cond0)
 #define HH(S) ((S) ? hh1 : hh0)
 #define SPLIT 13u                               /* layers 0..12 | 13..22 and the head: about 820 | 830 MACs a frame */
+/* two cores: the sub-block whose second half is still to do (its frames; 0: none), its slot, and the output waiting,
+ * which starts as SUB samples of silence: the two-core pipeline's latency */
+static float obuf[128u + SUB];
+static uint32_t o_n, pend_nf, pend_S;
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
 int nam_loaded(void) { return loaded; }
@@ -151,6 +155,10 @@ static void reset_history(void)
         hist[i] = 0.0f;
     for (i = 0; i < (HEAD_K - 1 + SUB) * CH; i++)
         head_hist[i] = 0.0f;
+    for (i = 0; i < SUB; i++)
+        obuf[i] = 0.0f;
+    o_n = SUB;
+    pend_nf = pend_S = 0;
     fade = 0.0f;
 }
 
@@ -326,7 +334,7 @@ static void a_job_run(uint32_t arg)
     const struct a_job *j = (const struct a_job *)(uintptr_t)arg;
     stage_a(j->S, j->w, j->x, j->nf, j->gain);
 }
-static uint8_t use_cpu1, cpu1_state;
+static uint8_t use_cpu1, two, cpu1_state;
 void nam_cpu1(int on) { use_cpu1 = (uint8_t)on; }
 int nam_cpu1_state(void) { return cpu1_state; }
 
@@ -350,7 +358,11 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
         for (l = 0; l < LAYERS; l++) { w_at[l] = at; at += kern[l] * 9u + 18u; }
         w_at[LAYERS] = at;
     }
-    if (!use_cpu1) {
+    if (use_cpu1 != two) {                      /* one core <-> two: the pipeline starts empty */
+        two = use_cpu1;
+        reset_history();
+    }
+    if (!two) {
         cpu1_state = 0;
         for (n = 0; n < frames; n += SUB) {     /* each sub-block: both halves here */
             uint32_t nf = frames - n > SUB ? SUB : frames - n;
@@ -359,38 +371,37 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
         }
         return;
     }
-    /* two cores, a pipeline: at step t the second core runs the first half of sub-block t while this one runs the
-     * second half of sub-block t - 1 (they touch different layers' rings and different slots). The same arithmetic
-     * in the same order as on one core: the same output, bit for bit. */
-    {
-        uint32_t t, m = (frames + SUB - 1u) / SUB;
-        for (t = 0; t <= m; t++) {
-            int handed = 0;
-            uint16_t wp_keep[SPLIT];
-            if (t < m) {
-                uint32_t l;
-                for (l = 0; l < SPLIT; l++)     /* (a job cut off part way is run again from here) */
-                    wp_keep[l] = h_wp[l];
-                a_job = (struct a_job){t & 1u, frames - t * SUB > SUB ? SUB : frames - t * SUB, wbuf.f, x + t * SUB,
-                                       in_gain};
-                handed = nam_hw_run(a_job_run, (uint32_t)(uintptr_t)&a_job);
-            }
-            if (t > 0u) {
-                uint32_t b = t - 1u;
-                stage_b(b & 1u, wbuf.f, x + b * SUB, frames - b * SUB > SUB ? SUB : frames - b * SUB, out_gain);
-            }
-            if (t < m) {
-                int done = handed && nam_hw_wait() == 0;
-                if (!done) {                    /* not handed, or the second core retired (maybe part way): here.
+    /* two cores, a pipeline: while the second core runs the first half of a sub-block, this one runs the second half
+     * of the one before (they touch different layers' rings and different slots). The last sub-block's second half
+     * waits for the next call, so no step has a core idle; the output comes SUB samples later (0.7 ms). The same
+     * arithmetic in the same order as on one core: the same output, bit for bit. frames <= 128. */
+    for (n = 0; n < frames; n += SUB) {
+        uint32_t l, S = pend_S ^ 1u;
+        uint16_t wp_keep[SPLIT];
+        int done;
+        for (l = 0; l < SPLIT; l++)             /* (a job cut off part way is run again from here) */
+            wp_keep[l] = h_wp[l];
+        a_job = (struct a_job){S, frames - n > SUB ? SUB : frames - n, wbuf.f, x + n, in_gain};
+        done = nam_hw_run(a_job_run, (uint32_t)(uintptr_t)&a_job);
+        if (pend_nf) {
+            stage_b(pend_S, wbuf.f, obuf + o_n, pend_nf, out_gain);
+            o_n += pend_nf;
+        }
+        done = done && nam_hw_wait() == 0;
+        if (!done) {                            /* not handed, or the second core retired (maybe part way): here.
                                                  * Each layer rewrites the same new columns from the same input, so
                                                  * with its write point back it gives the same result */
-                    uint32_t l;
-                    for (l = 0; l < SPLIT; l++)
-                        h_wp[l] = wp_keep[l];
-                    a_job_run((uint32_t)(uintptr_t)&a_job);
-                }
-                cpu1_state = done ? 1u : 2u;
-            }
+            for (l = 0; l < SPLIT; l++)
+                h_wp[l] = wp_keep[l];
+            a_job_run((uint32_t)(uintptr_t)&a_job);
         }
+        cpu1_state = done ? 1u : 2u;
+        pend_S = S;
+        pend_nf = a_job.nf;
     }
+    for (n = 0; n < frames; n++)
+        x[n] = obuf[n];
+    o_n -= frames;                              /* what is left: SUB - pend_nf samples */
+    for (n = 0; n < o_n; n++)
+        obuf[n] = obuf[n + frames];
 }

@@ -37,7 +37,7 @@ static volatile uint8_t w_state = W_NONE;
 static volatile uint8_t loaded;
 static uint8_t rx_bad;
 
-static float hist[HIST_COLS * CH];
+static float *hist;                             /* HIST_COLS * CH floats of the chain's shared memory (nam_attach) */
 static float *h_base[LAYERS];
 static uint16_t h_size[LAYERS], h_wp[LAYERS];
 static float head_hist[(HEAD_K - 1 + SUB) * CH];
@@ -45,7 +45,7 @@ static float lin[SUB * CH], cond[SUB];
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
 int nam_loaded(void) { return loaded; }
-const uint32_t nam_bytes = sizeof hist + sizeof wbuf + sizeof head_hist + sizeof lin + sizeof cond;
+const uint32_t nam_bytes = HIST_COLS * CH * sizeof(float);
 
 /* ---- receiving (main loop: integers only) ---- */
 
@@ -127,6 +127,12 @@ static void reset_history(void)
     for (i = 0; i < (HEAD_K - 1 + SUB) * CH; i++)
         head_hist[i] = 0.0f;
     fade = 0.0f;
+}
+
+void nam_attach(float *mem)
+{
+    hist = mem;
+    reset_history();
 }
 
 /* after the convolution: LeakyReLU, into the head's sum, and the layer's 1x1 back into its input */

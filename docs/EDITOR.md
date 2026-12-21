@@ -59,12 +59,18 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
 | 23 | (del pedal) `1` modelo cargado, `2` rechazado |
 
+Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
+al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
+reserva de RAM y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no quepan
+(con los cinco de hoy no pasa: la reserva es su suma). Un bloque que entra o cambia de sitio en la reserva empieza
+en silencio (sin colas); reordenar solo no mueve nada. El editor envía la cadena entera de delante atrás.
+
 El pedal envía con el mismo formato cada parámetro que cambia (pedales, knobs o un valor que rechaza, para que la
 página muestre el que vale).
 
 | Bloque | Parámetros (0..1023 salvo que se diga) |
 |---|---|
-| 0 general | 0 volumen; 1 a 5 el bloque en la posición 1 a 5 de la cadena (1 overdrive, 2 delay, 3 reverb, 4 NAM, 5 pitch); 6 mute (0/1) |
+| 0 general | 0 volumen; 1 a 5 el bloque en la posición 1 a 5 de la cadena (1 overdrive, 2 delay, 3 reverb, 4 NAM, 5 pitch; 0 vacía); 6 mute (0/1) |
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |

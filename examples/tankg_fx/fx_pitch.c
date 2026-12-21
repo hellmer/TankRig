@@ -19,7 +19,7 @@
 #define DEC 4u                                  /* the detector's decimation */
 #define DLEN 1024u
 
-static float line[PLEN];
+static float *line;                             /* PLEN floats of the chain's shared memory (pitch_attach) */
 static uint32_t wpos;
 static float d[2] = {DMIN, DMIN + 0.5f * J_FIXED}, J[2] = {J_FIXED, J_FIXED};
 static int16_t dec[DLEN];                       /* the input at 11 kHz, for the detector */
@@ -27,7 +27,14 @@ static volatile uint32_t dec_w;
 static float dec_acc;
 static uint32_t dec_n;
 volatile uint16_t pitch_period;
-const uint32_t pitch_bytes = sizeof line + sizeof dec;
+const uint32_t pitch_bytes = PLEN * sizeof(float);
+
+void pitch_attach(float *mem)
+{
+    uint32_t n;
+    line = mem;
+    for (n = 0; n < PLEN; n++) line[n] = 0.0f;
+}
 
 static float next_j(int tracking)                /* the window: twice a whole number of periods when tracking */
 {

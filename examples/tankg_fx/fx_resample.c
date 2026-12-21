@@ -18,13 +18,23 @@
 #define STEP_DN (160.0f / 147.0f)
 
 #define HALF (PH / 2u + 1u)
-static float ku[HALF][TU], kd[HALF][TD];
-static float ru[RU], rd[RD];
+/* in the chain's shared memory, with NAM's (rs_attach) */
+static float (*ku)[TU], (*kd)[TD], *ru, *rd;
 static uint32_t wu, wd;                          /* write counters (mod ring) */
 static float pu, pd;                             /* read positions: whole part as a count, fraction */
 static uint32_t pu_i, pd_i;
 static uint8_t built, primed;
-const uint32_t rs_bytes = sizeof ku + sizeof kd + sizeof ru + sizeof rd;
+const uint32_t rs_bytes = (HALF * TU + HALF * TD + RU + RD) * sizeof(float);
+
+void rs_attach(float *mem)
+{
+    ku = (float (*)[TU])mem;
+    kd = (float (*)[TD])(mem + HALF * TU);
+    ru = mem + HALF * (TU + TD);
+    rd = ru + RU;
+    built = 0;
+    primed = 0;
+}
 
 static float sinpi(float x) { return mfx_sin_turns(0.5f * x); }
 static float cospi(float x) { return mfx_sin_turns(0.5f * x + 0.25f); }

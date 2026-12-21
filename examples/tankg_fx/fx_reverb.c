@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 David Hilowitz
- * tankg-fw (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain. */
+ * tankg-fw (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain; (2026-12-21) the
+ * lines in memory the chain lends (rv_attach). */
 /* Galaxia stereo reverb (see fx_reverb.h). The decay setting is the T60 before the tone filter in the
  * loop, which takes a little more each pass: at 1 kHz with the tone fully up, a 3.23 s setting predicts
  * 3.15 s. Measured on a Galaxia through its analog jacks: 3.09-3.14 s, L/R correlation 0.15, 12 % of the
@@ -19,10 +20,10 @@ static const uint16_t line_max[LINES] = {1499, 1877, 2251, 2647, 3001, 3373, 379
 static const uint16_t ap_len[AP_COUNT] = {347, 557};
 #define LINE_TOTAL (1499 + 1877 + 2251 + 2647 + 3001 + 3373 + 3797 + 4373)
 
-static float line_mem[LINE_TOTAL];
-static float ap_mem[347 + 557];
-static float pre_buf[PREDELAY_MAX];
-const uint32_t rv_bytes = sizeof line_mem + sizeof ap_mem + sizeof pre_buf;
+#define AP_TOTAL (347 + 557)
+/* tankg-fw: the buffers live in the chain's shared memory while the reverb is in the chain (rv_attach) */
+static float *line_mem, *ap_mem, *pre_buf;
+const uint32_t rv_bytes = (LINE_TOTAL + AP_TOTAL + PREDELAY_MAX) * sizeof(float);
 
 static float *line_buf[LINES], *ap_buf[AP_COUNT];
 static uint16_t line_pos[LINES], ap_pos[AP_COUNT], pre_pos;
@@ -39,20 +40,24 @@ void rv_clear(void)
 {
     uint32_t i;
     for (i = 0; i < LINE_TOTAL; i++) line_mem[i] = 0.0f;
-    for (i = 0; i < sizeof ap_mem / sizeof ap_mem[0]; i++) ap_mem[i] = 0.0f;
+    for (i = 0; i < AP_TOTAL; i++) ap_mem[i] = 0.0f;
     for (i = 0; i < PREDELAY_MAX; i++) pre_buf[i] = 0.0f;
     for (i = 0; i < LINES; i++) line_lp[i] = 0.0f;
 }
 
-void rv_init(void)
+void rv_attach(float *mem)
 {
     uint32_t i, at = 0;
+    line_mem = mem;
+    ap_mem = mem + LINE_TOTAL;
+    pre_buf = ap_mem + AP_TOTAL;
     for (i = 0; i < LINES; i++) {
         line_buf[i] = &line_mem[at];
         at += line_max[i];
     }
     ap_buf[0] = &ap_mem[0];
     ap_buf[1] = &ap_mem[347];
+    rv_clear();
 }
 
 /* e^x: 2^(x log2 e), the integer part in the float exponent, a 5th-order polynomial for the

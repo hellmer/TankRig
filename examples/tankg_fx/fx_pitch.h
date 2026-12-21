@@ -12,5 +12,6 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracki
 void pitch_feed(const float *x, uint32_t frames);   /* off: keep the line current, nothing else */
 /* the main loop, every few ms: finds the period from what the audio left in the decimated ring */
 void pitch_detect(void);
-extern volatile uint16_t pitch_period;
-extern const uint32_t pitch_bytes;      /* full-rate samples, 0: none found (for the status line) */
+extern volatile uint16_t pitch_period;   /* full-rate samples, 0: none found */
+extern const uint32_t pitch_bytes;      /* the memory pitch_attach wants */
+void pitch_attach(float *mem);          /* its delay line, lent by the chain; silenced */

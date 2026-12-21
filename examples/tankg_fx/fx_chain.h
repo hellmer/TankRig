@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* The Tank-G effects chain: five blocks (overdrive, delay, reverb, NAM amp, pitch) in any order, then the master
- * volume.
+/* The Tank-G effects chain: up to five blocks (overdrive, delay, reverb, NAM amp, pitch) in any order, then the
+ * master volume. A block out of the chain holds no memory (fx_chain.c).
  *
  * Float, in the audio interrupt only: the main loop writes integer parameters (0..1023) in fx_p, and fx_process
  * derives the coefficients itself, once per block, and glides to them.
  *
  * Blocks and parameters are numbered as in the editor's MIDI protocol (docs/EDITOR.md):
- *   block 0 global: 0 volume, 1..5 the block in chain slot 1..5 (1..5 as below), 6 mute
+ *   block 0 global: 0 volume, 1..5 the block in chain slot 1..5 (1..5 as below, 0 empty), 6 mute
  *   block 1 overdrive: 0 on, 1 drive, 2 tone, 3 level
  *   block 2 delay: 0 on, 1 time, 2 repeats, 3 mix, 4 tone of the repeats
  *   block 3 reverb: 0 on, 1 decay, 2 tone, 3 mix, 4 predelay, 5 size
@@ -31,12 +31,14 @@ extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];
 extern const uint8_t fx_nparams[FX_BLOCKS];
 extern const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS];   /* each parameter's largest value (1 for a switch) */
 
-void fx_init(void);
+int fx_init(void);                          /* 0: a module's memory size disagrees with the chain's pool layout */
+uint32_t fx_pool_bytes(void);               /* the blocks' shared memory, and how much the chain holds now */
+uint32_t fx_pool_used(void);
 /* the meters: each block's time in the audio interrupt (in fx_ticks() units, accumulated: the main loop takes and
  * clears them) and memory */
 extern volatile uint32_t fx_block_ticks[FX_BLOCKS];
 uint32_t fx_ticks(void);                    /* the firmware provides it (TIMER4, 24 MHz) */
-uint32_t fx_bytes(uint32_t block);
+uint32_t fx_bytes(uint32_t block);          /* 0 while the block is out of the chain */
 int fx_set(uint32_t block, uint32_t param, uint32_t v);   /* from the main loop; 0: no such parameter */
 void fx_poll(uint32_t now_ms);                       /* the main loop: the pitch detector, the NAM model's state */
 /* in: interleaved signed 24-bit, the left input feeds the chain (mono); out: both outputs */

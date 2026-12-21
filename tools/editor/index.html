@@ -42,6 +42,10 @@
   .block .arrows button { padding: 1px 7px; font-size: 11px; }
   .block .foot .toggle { min-width: 0; flex: 1; margin-right: 6px; padding: 6px 8px; }
   .block.dragging { opacity: .3; }
+  .block .arrows .rm { margin-top: 2px; }
+  .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; color: var(--dim); font-size: 13px; }
+  .add button { border-color: var(--c); }
+  .chain .empty { color: var(--dim); font-size: 13px; padding: 0 12px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
   .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .panel-head .title { font-size: 17px; font-weight: 600; flex: 1; }
@@ -84,8 +88,10 @@
 <main>
   <h2>Cadena</h2>
   <div class="chain" id="chain"></div>
+  <div class="add" id="add"></div>
   <p class="hint">Arrastra los bloques (o usa las flechas) para cambiar el orden. Haz clic en un bloque para ver sus
-    parámetros. Los pedales A, B y C del Tank-G encienden y apagan overdrive, delay y reverb; el D es mute. NAM y pitch se encienden desde aquí.</p>
+    parámetros. Con × quitas un bloque de la cadena y deja libre su memoria; lo vuelves a poner con los botones de
+    «Añadir» (empieza en silencio: el delay y la reverb sin colas). Al cambiar la cadena hay un corte muy breve. Los pedales A, B y C del Tank-G encienden y apagan overdrive, delay y reverb; el D es mute. NAM y pitch se encienden desde aquí.</p>
 
   <h2>Parámetros</h2>
   <div class="panel" id="panel"></div>
@@ -205,15 +211,23 @@ function scheduleRender() { if (!renderQueued) { renderQueued = true; requestAni
 
 function setParam(b, p, v) { state[b][p] = v; send(b, p, v); }
 
-function moveBlock(blockId, toSlot) {                 // toSlot 0..2
-  const order = state[0].slice(1, 1 + SLOTS), from = order.indexOf(blockId);
-  if (from < 0 || toSlot < 0 || toSlot >= SLOTS || from === toSlot) return;
-  order.splice(from, 1); order.splice(toSlot, 0, blockId);
-  for (let s = 0; s < SLOTS; s++) state[0][1 + s] = order[s];
-  // the firmware keeps a permutation by swapping, so send the slots front to back: each one lands
-  for (let s = 0; s < SLOTS; s++) sendNow(0, 1 + s, order[s]);
+// the chain: the blocks in it, in order (the firmware's slots, without the empty ones: 0 is an empty slot)
+const chainList = () => state[0].slice(1, 1 + SLOTS).filter(id => BLOCKS[id]);
+function setChain(list) {
+  for (let s = 0; s < SLOTS; s++) state[0][1 + s] = list[s] || 0;
+  // the firmware swaps a block that is already in another slot, so send the slots front to back: each one lands,
+  // and the empty ones go last
+  for (let s = 0; s < SLOTS; s++) sendNow(0, 1 + s, list[s] || 0);
   render();
 }
+function moveBlock(blockId, toSlot) {
+  const order = chainList(), from = order.indexOf(blockId);
+  if (from < 0 || toSlot < 0 || toSlot >= order.length || from === toSlot) return;
+  order.splice(from, 1); order.splice(toSlot, 0, blockId);
+  setChain(order);
+}
+function removeBlock(blockId) { setChain(chainList().filter(id => id !== blockId)); }
+function addBlock(blockId) { const l = chainList(); if (!l.includes(blockId) && l.length < SLOTS) setChain([...l, blockId]); }
 
 function renderChain() {
   const chain = document.getElementById("chain");
@@ -221,7 +235,9 @@ function renderChain() {
   const io = (t) => { const d = document.createElement("div"); d.className = "io"; d.textContent = t; return d; };
   const wire = () => { const d = document.createElement("div"); d.className = "wire"; return d; };
   chain.append(io("Entrada"));
-  state[0].slice(1, 1 + SLOTS).forEach((id, slot) => {
+  const list = chainList();
+  if (!list.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Cadena vacía: la señal pasa limpia"; chain.append(wire(), e); }
+  list.forEach((id, slot) => {
     const B = BLOCKS[id], on = !!state[id][0];
     const el = document.createElement("div");
     el.className = "block" + (on ? " on" : " off") + (selected === id ? " sel" : "");
@@ -230,9 +246,10 @@ function renderChain() {
     el.dataset.id = id;
     el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? (namName || "Modelo cargado") : "Sin modelo") : B.sub}</div><div class="cpu"></div>
       <div class="foot"><button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>
-      <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button></span></div>`;
+      <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button><button class="rm" title="Quitar de la cadena">×</button></span></div>`;
     el.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { selected = id; render(); } });
-    const [tog, left, right] = el.querySelectorAll("button");
+    const [tog, left, right, rm] = el.querySelectorAll("button");
+    rm.onclick = () => removeBlock(id);
     tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
     left.onclick = () => moveBlock(id, slot - 1);
     right.onclick = () => moveBlock(id, slot + 1);
@@ -243,6 +260,18 @@ function renderChain() {
     chain.append(wire(), el);
   });
   chain.append(wire(), io("Salida"));
+  const add = document.getElementById("add"), out_ = [1, 2, 3, 4, 5].filter(id => !list.includes(id));
+  add.innerHTML = "";
+  if (out_.length) {
+    add.append("Añadir a la cadena:");
+    for (const id of out_) {
+      const b = document.createElement("button");
+      b.textContent = "+ " + BLOCKS[id].name;
+      b.style.setProperty("--c", BLOCKS[id].color);
+      b.onclick = () => addBlock(id);
+      add.append(b);
+    }
+  }
 }
 
 function slider(label, value, fmt, color, oninput, max) {
@@ -389,7 +418,8 @@ function renderMeters() {
   let rows = "";
   for (const id of [1, 2, 3, 4, 5]) {
     const B = BLOCKS[id], cpu = S[4 + id], kib = S[9 + id];
-    rows += `<tr style="--c:${B.color}"><td class="name">${B.name}${state[id][0] ? "" : " (apagado)"}</td>
+    const inChain = chainList().includes(id);
+    rows += `<tr style="--c:${B.color}"><td class="name">${B.name}${!inChain ? " (fuera de la cadena)" : state[id][0] ? "" : " (apagado)"}</td>
       <td class="n cpu">${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td>
       <td class="n">${kib} KiB</td></tr>`;
   }
@@ -400,7 +430,7 @@ function renderMeters() {
     <div class="meter"><label><span>Memoria (RAM)</span><b>${S[2]} de ${S[3]} KiB</b></label>
       <div class="bar${ramPct >= 985 ? " bad" : ramPct >= 900 ? " warn" : ""}"><div class="fill" style="width:${Math.min(100, ramPct / 10)}%"></div></div></div>
     <div class="hint" style="margin:0 0 4px">Bloques de audio que llegaron tarde (cortes) desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>.
-      El pico tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU, pero su memoria está siempre reservada.</div>
+      El pico tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU; uno fuera de la cadena no gasta ni CPU ni memoria.</div>
     <table class="blocks">${rows}</table>`;
 }
 

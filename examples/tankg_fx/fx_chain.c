@@ -13,7 +13,12 @@
  * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
  * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
- * fades out, swaps and fades back in. */
+ * fades out, swaps and fades back in.
+ *
+ * Memory: a slot can be empty, and only the blocks in the chain hold their buffers. They share one pool (arena),
+ * laid out in block order at the swap, while the output is faded out: a block that stays where it was keeps its
+ * buffers (a new order alone moves nothing), one that arrives or moves starts silent. fx_set refuses a chain whose
+ * blocks do not fit, which with today's five cannot happen: the pool is their sum, so it is room for new blocks. */
 #include "fx_chain.h"
 #include "fx_dsp.h"
 #include "fx_reverb.h"
@@ -36,7 +41,7 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
-    [FX_GLOBAL] = {1023, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, 1},
+    [FX_GLOBAL] = {1023, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, 1},   /* (0: empty) */
     [FX_OD] = {1, 1023, 1023, 1023},
     [FX_DLY] = {1, 1023, 1023, 1023, 1023},
     [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
@@ -44,12 +49,11 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_PITCH] = {1, 48, 200, 1023, 1},
 };
 
-static int16_t dly_mem[DLY_LEN];
-static struct mfx_line dly = {dly_mem, DLY_LEN, 0};
+static struct mfx_line dly = {0, DLY_LEN, 0};    /* its line: DLY_LEN int16 of the pool */
 static float dly_time, dly_lp, dly_in;          /* dly_in: the input gain, glides 0 <-> 1 with the switch */
 static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
-static uint8_t order[FX_SLOTS] = {FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV}, started;
+static uint8_t order[FX_SLOTS], started;        /* (all empty until the first block lays the chain out) */
 static float nam_mix, ps_mix;
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
@@ -58,21 +62,87 @@ static float mono[FRAMES_MAX];
 static float buf_l[FRAMES_MAX], buf_r[FRAMES_MAX];
 volatile uint32_t fx_block_ticks[FX_BLOCKS];
 
-/* each block's memory, for the editor's meter */
-uint32_t fx_bytes(uint32_t block)
+/* ---- the memory pool ---- */
+#define DLY_BYTES (DLY_LEN * 2u)
+#define RV_BYTES ((1499u + 1877u + 2251u + 2647u + 3001u + 3373u + 3797u + 4373u + 347u + 557u + 5292u) * 4u)
+#define NAM_BYTES (7067u * 3u * 4u + (33u * 16u + 33u * 20u + 256u + 512u) * 4u)   /* its history + the resampler */
+#define PITCH_BYTES (3000u * 4u)
+#define POOL_BYTES (DLY_BYTES + RV_BYTES + NAM_BYTES + PITCH_BYTES)
+static float pool[POOL_BYTES / 4u];
+static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */
+static volatile uint32_t in_chain;              /* bit per block: holding its memory now */
+
+static uint32_t need(uint32_t block)            /* (the modules say it too: fx_init checks they agree) */
 {
     switch (block) {
-    case FX_DLY: return sizeof dly_mem;
-    case FX_RV: return rv_bytes;
-    case FX_NAM: return nam_bytes + rs_bytes;
-    case FX_PITCH: return pitch_bytes;
+    case FX_DLY: return DLY_BYTES;
+    case FX_RV: return RV_BYTES;
+    case FX_NAM: return NAM_BYTES;
+    case FX_PITCH: return PITCH_BYTES;
     default: return 0;
     }
 }
 
-void fx_init(void)
+/* each block's memory while it is in the chain, for the editor's meter */
+uint32_t fx_bytes(uint32_t block) { return block < FX_BLOCKS && (in_chain >> block & 1u) ? need(block) : 0; }
+uint32_t fx_pool_bytes(void) { return POOL_BYTES; }
+uint32_t fx_pool_used(void)
 {
-    rv_init();
+    uint32_t b, sum = 0;
+    for (b = FX_OD; b < FX_BLOCKS; b++) sum += fx_bytes(b);
+    return sum;
+}
+
+static void attach(uint32_t block, float *mem)
+{
+    switch (block) {
+    case FX_DLY:
+        dly.buf = (int16_t *)mem;
+        { uint32_t n; for (n = 0; n < DLY_LEN; n++) dly.buf[n] = 0; }
+        dly.pos = 0;
+        dly_lp = 0.0f;
+        dly_idle = 0;
+        dly_quiet = 0;
+        break;
+    case FX_RV: rv_attach(mem); rv_off = 0; break;
+    case FX_NAM: nam_attach(mem); rs_attach(mem + nam_bytes / 4u); break;
+    case FX_PITCH: pitch_attach(mem); break;
+    }
+}
+
+/* the audio, at the swap: the blocks of the new chain, in block order; those that move start clean */
+static void lay_out(uint32_t want)
+{
+    uint32_t b, off = 0, had = in_chain;
+    for (b = FX_OD; b < FX_BLOCKS; b++) {
+        if (!(want >> b & 1u) || need(b) == 0u)
+            continue;
+        if (!(had >> b & 1u) || at[b] != off) {
+            at[b] = off;
+            attach(b, &pool[off]);
+        }
+        off += need(b) / 4u;
+    }
+    in_chain = want;
+}
+
+int fx_init(void)
+{
+    return DLY_BYTES == DLY_LEN * sizeof(int16_t) && RV_BYTES == rv_bytes && NAM_BYTES == nam_bytes + rs_bytes &&
+           PITCH_BYTES == pitch_bytes;
+}
+
+static uint32_t chain_bits(const uint32_t *slot)   /* the blocks in these slots; 0: not a valid chain */
+{
+    uint32_t s, bits = 0;
+    for (s = 0; s < FX_SLOTS; s++) {
+        if (slot[s] == 0u)
+            continue;                           /* empty */
+        if (slot[s] >= FX_BLOCKS || (bits >> slot[s] & 1u))
+            return 0;
+        bits |= 1u << slot[s];
+    }
+    return bits | 1u;                           /* (bit 0: valid, even when empty) */
 }
 
 int fx_set(uint32_t block, uint32_t param, uint32_t v)
@@ -80,12 +150,22 @@ int fx_set(uint32_t block, uint32_t param, uint32_t v)
     if (block >= FX_BLOCKS || param >= fx_nparams[block] || v > fx_pmax[block][param])
         return 0;
     if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS) {
-        uint32_t s;                             /* the order stays a permutation: swap with the slot that had v */
-        if (v < FX_OD)
-            return 0;
-        for (s = G_SLOT1; s < G_SLOT1 + FX_SLOTS; s++)
-            if (fx_p[FX_GLOBAL][s] == v)
-                fx_p[FX_GLOBAL][s] = fx_p[FX_GLOBAL][param];
+        uint32_t s, slot[FX_SLOTS], bits, bytes = 0, b;
+        for (s = 0; s < FX_SLOTS; s++)
+            slot[s] = fx_p[FX_GLOBAL][G_SLOT1 + s];
+        for (s = 0; s < FX_SLOTS; s++)          /* a block already in another slot swaps with this slot's */
+            if (v != 0u && slot[s] == v)
+                slot[s] = slot[param - G_SLOT1];
+        slot[param - G_SLOT1] = v;
+        bits = chain_bits(slot);
+        for (b = FX_OD; b < FX_BLOCKS; b++)
+            if (bits >> b & 1u)
+                bytes += need(b);
+        if (!bits || bytes > POOL_BYTES)
+            return 0;                           /* does not fit */
+        for (s = 0; s < FX_SLOTS; s++)          /* (one slot at a time: the audio keeps the old chain while it is torn) */
+            fx_p[FX_GLOBAL][G_SLOT1 + s] = (uint16_t)slot[s];
+        return 1;
     }
     fx_p[block][param] = (uint16_t)v;
     return 1;
@@ -151,7 +231,7 @@ static void delay(uint32_t frames)
         if (dly_lp < 1e-6f && dly_lp > -1e-6f) {
             dly_quiet += frames;
             if (dly_quiet >= DLY_LEN) {         /* the line holds nothing audible: clear it and stop */
-                for (n = 0; n < DLY_LEN; n++) dly_mem[n] = 0;
+                for (n = 0; n < DLY_LEN; n++) dly.buf[n] = 0;
                 dly_lp = 0.0f;
                 dly_idle = 1;
                 return;
@@ -258,7 +338,7 @@ void fx_poll(uint32_t now)
 {
     static uint32_t last;
     fx_p[FX_NAM][NAM_LOADED] = (uint16_t)nam_loaded();
-    if (fx_p[FX_PITCH][P_ON] && fx_p[FX_PITCH][PS_TRACK] && now - last >= 20u) {
+    if ((in_chain >> FX_PITCH & 1u) && fx_p[FX_PITCH][P_ON] && fx_p[FX_PITCH][PS_TRACK] && now - last >= 20u) {
         last = now;
         pitch_detect();
     }
@@ -293,7 +373,7 @@ static void reverb(uint32_t frames)
 void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
 {
     const float to_f = 1.0f / 8388608.0f, k = 1.0f / 1023.0f;
-    uint32_t n, s, want[FX_SLOTS], same, ok, seen;
+    uint32_t n, s, want[FX_SLOTS], same, bits;
     float vol_t, d_vol, ord_t, d_ord;
 
     if (frames > FRAMES_MAX)
@@ -303,18 +383,16 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
     stereo = 0;
 
     /* the chain order: a change fades the output out over one block, then swaps and fades back in */
-    seen = 0;
     same = 1;
     for (s = 0; s < FX_SLOTS; s++) {
         want[s] = fx_p[FX_GLOBAL][G_SLOT1 + s];
-        if (want[s] >= FX_OD && want[s] < FX_BLOCKS)
-            seen |= 1u << want[s];
         if (want[s] != order[s])
             same = 0;
     }
-    ok = seen == ((1u << FX_BLOCKS) - 2u);      /* a permutation (a torn read while it changes: keep the old one) */
-    same = same || !ok;
-    if (!same && s_order == 0.0f) {
+    bits = chain_bits(want);                    /* (a torn read while it changes, a repeated block: keep the old one) */
+    same = same || !bits;
+    if (!same && (s_order == 0.0f || !started)) {
+        lay_out(bits & ~1u);
         for (s = 0; s < FX_SLOTS; s++)
             order[s] = (uint8_t)want[s];
         same = 1;
@@ -329,6 +407,7 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
         case FX_RV: reverb(frames); break;
         case FX_NAM: nam(frames); break;
         case FX_PITCH: pitch(frames); break;
+        default: continue;                      /* empty */
         }
         fx_block_ticks[order[s]] += fx_ticks() - t0;
     }

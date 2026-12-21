@@ -31,13 +31,17 @@ anterior, con la misma entrada.
   muestras van en tramos donde ninguna toma da la vuelta al anillo, así cada lectura es puntero más desplazamiento
   (3,9 instrucciones por multiplicación-suma, antes 5). Procesar dos muestras a la vez para compartir las cargas de
   pesos se probó y fue peor: no caben en los registros.
+- **Memoria según la cadena**: los buffers grandes (delay, reverb, historial NAM con su remuestreo, línea del pitch)
+  están en una reserva común (`pool` en fx_chain.c) y solo los ocupa un bloque que está en la cadena. Un bloque
+  nuevo pide su memoria con un `X_attach(mem)` y declara su tamaño; `fx_init` comprueba que cuadra.
 - **Lo que no se toca**: el delay ya guarda en 16 bits (decisión de GalaxiaSDK, 90 dB de rango); la reverb y el
   predelay siguen en float, y el remuestreo 44,1↔48 kHz mantiene sus 64 fases. Bajar cualquiera de ellos ahorraría
   memoria pero empeoraría el sonido.
 
 ## Para un bloque nuevo
 
-1. Estado mínimo y del tamaño exacto; nada de buffers "por si acaso".
+1. Estado mínimo y del tamaño exacto; nada de buffers "por si acaso". Los buffers grandes, de la reserva común
+   (`X_attach`), no estáticos.
 2. Coeficientes una vez por bloque de audio, con rampa por muestra; nada de `exp`/`sin` por muestra.
 3. Si está apagado, que no haga nada (o lo mínimo para volver sin ruido).
 4. Mono si la señal que le llega es mono (`stereo` en `fx_chain.c`).

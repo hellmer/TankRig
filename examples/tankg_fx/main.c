@@ -151,7 +151,8 @@ static void stats_update(uint32_t now_ms)
     if (!span) return;
     stats[0] = (uint16_t)((uint64_t)sum * 1000u / span);
     stats[1] = (uint16_t)((uint64_t)peak * 1000u / BLOCK_TICKS);
-    stats[2] = (uint16_t)(((uint32_t)(uintptr_t)_bss_end - 0x01C08000u + 1023u) / 1024u);
+    /* in use: everything but the blocks' pool, plus what the chain holds of it */
+    stats[2] = (uint16_t)(((uint32_t)(uintptr_t)_bss_end - 0x01C08000u - fx_pool_bytes() + fx_pool_used() + 1023u) / 1024u);
     stats[3] = 0x6C000u / 1024u;
     stats[4] = (uint16_t)(load.late > 16383u ? 16383u : load.late);
     for (b = 1; b < FX_BLOCKS; b++) {
@@ -199,10 +200,12 @@ static const struct { uint8_t knob, block, param; } knob_map[] = {
 static uint32_t held[KNOBS_USED], last[KNOBS_USED];
 static volatile int32_t peak_in, peak_out;
 
+static int fx_ok;                               /* 0: a block's memory size disagrees with the pool (the status line says) */
+
 static void app_init(void)
 {
     uint32_t i;
-    fx_init();
+    fx_ok = fx_init();
     for (i = 0; i < KNOBS_USED; i++)
         last[i] = 0xFFFFu;
 }
@@ -272,7 +275,10 @@ static void app_status(void)
     uint32_t s, chain = 0;
     for (s = 0; s < FX_SLOTS; s++)
         chain = chain * 10u + fx_p[FX_GLOBAL][G_SLOT1 + s];
+    if (!fx_ok)
+        gx_puts("fx: POOL SIZE MISMATCH ");
     gx_putd("chain=", chain);
+    gx_putd("ram_kib=", stats[2]);
     gx_putd("od=", fx_p[FX_OD][P_ON]);
     gx_putd("dly=", fx_p[FX_DLY][P_ON]);
     gx_putd("rv=", fx_p[FX_RV][P_ON]);

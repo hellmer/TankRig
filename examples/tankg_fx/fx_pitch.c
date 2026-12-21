@@ -35,6 +35,7 @@ static int16_t *taps;
 static uint32_t wpos;
 static float d[2] = {DMIN, DMIN + 0.5f * J_FIXED}, J[2] = {J_FIXED, J_FIXED};
 static int16_t dec[DLEN] __attribute__((section(".bss.ram2")));                      /* the input at 11 kHz, for the detector */
+static float at_env, at_last;                   /* high quality: the input's slope, to find attacks */
 static uint8_t hq_on;                           /* the high quality heads are placed */
 static volatile uint32_t dec_w;
 static float dec_acc;
@@ -47,6 +48,8 @@ void pitch_attach(float *mem)
 {
     uint32_t n;
     line = (int32_t *)mem;
+    at_env = at_last = 0.0f;
+    hq_on = 0;
     taps = (int16_t *)(line + PLEN + TAPS);
     for (n = 0; n < PLEN + TAPS; n++) line[n] = 0;
     for (n = 0; n < sizeof pitch_taps / 2u; n++) taps[n] = pitch_taps[n / TAPS][n % TAPS];
@@ -149,7 +152,7 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix, int tracki
 #define L_MAX 2404u
 #define Q 20u                                   /* read points: 12 bits of line, 20 of fraction (they wrap by themselves) */
 static uint32_t hq_pos[2];                      /* the head that carries the sound, the one taking over */
-static uint32_t hq_fade, hq_len;                /* the fade: samples left, its length; 0: one head */
+static float hq_t, hq_dt;                       /* the fade: 0 to 1, and its step per sample; no step: one head */
 static float hq_rho;                            /* how alike the two sides are, 0..1 */
 static volatile uint16_t hq_jump = 882;         /* from the main loop */
 
@@ -219,6 +222,42 @@ static uint32_t match(uint32_t p, int32_t jump, uint32_t delay)
     return p - ((uint32_t)(base + 2 * (best - 4)) << Q) - (uint32_t)(int32_t)(2.0f * frac * (float)(1u << Q));
 }
 
+/* A note's attack. Upwards each stretch of input is read more than once, and an attack read twice is heard twice. So
+ * when one comes in, the head first goes back far enough (in step with the old note) to read past it and still have a
+ * whole jump behind it when the line runs out; and no jump goes back over it, if there is any other. */
+#define ATTACK 220u                             /* 5 ms: the attack itself, not to be read again */
+#define FADE_NEAR 128u                          /* the fade when a longer one would have to jump over the attack */
+#define ROOM 1290.0f                            /* a low E's period and its attack */
+static uint32_t at_age = 1u << 20;              /* samples since the last attack came in */
+static volatile uint32_t at_dec;                /* where, in the detector's samples */
+static uint8_t at_new;
+#define END 0.9999f                             /* a fade is over (a sum of steps may stop just short of 1) */
+
+static void attack_find(const float *x, uint32_t n)     /* a chunk of input: does a note start? */
+{
+    float e = 0.0f;
+    uint32_t i;
+    for (i = 0; i < n; i++) {                   /* (the slope: plucks are bright) */
+        const float s = x[i] - at_last;
+        e += s < 0.0f ? -s : s;
+        at_last = x[i];
+    }
+    at_age += n;
+    if (e > 2.0f * at_env + 0.02f && at_age > 2646u) {      /* (60 ms) */
+        at_age = n + 8u;
+        at_dec = dec_w - at_age / DEC;
+        at_new = 1;
+    }
+    at_env = e > at_env ? e : at_env * 0.988f;  /* down by half in 42 ms: more than a low E's period */
+}
+
+static void splice(int32_t jump, uint32_t delay, uint32_t len)
+{
+    hq_pos[1] = match(hq_pos[0], jump, delay);
+    hq_t = 0.0f;
+    hq_dt = 1.0f / (float)len;
+}
+
 void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
 {
     const uint32_t step = (uint32_t)(ratio * (float)(1u << Q) + 0.5f);
@@ -233,41 +272,70 @@ void pitch_hq(float *x, uint32_t frames, float ratio, float mix)
     if (!hq_on) {
         hq_on = 1;
         hq_pos[0] = (wpos - 600u) << Q;
-        hq_fade = 0;
+        hq_dt = 0.0f;
     }
     now = wpos;
     for (n = 0; n < frames; n++) {              /* the whole block in: a read may be up to its end */
         push(x[n]);
         wpos = (wpos + 1u) & (PLEN - 1u);
     }
-    for (n = 0; n < frames; n += CHUNK, now += CHUNK) {
+    for (n = 0; n < frames; n += CHUNK) {
         const uint32_t nf = frames - n < CHUNK ? frames - n : CHUNK;
         struct run j = {taps, line, y[0], nf, hq_pos[0], step};
-        if (!hq_fade) {
-            const uint32_t d = (now - (hq_pos[0] >> Q)) & (PLEN - 1u);      /* the delay */
-            const uint32_t least = NEAR + (uint32_t)((float)(len + CHUNK) * over);
-            int32_t dir = 0;
-            if (step > 1u << Q && d <= least + (uint32_t)((float)CHUNK * over)) dir = 1;
-            if (step < 1u << Q && d >= NEAR + 10u + (uint32_t)jump) dir = -1;
-            if (dir) {
-                hq_pos[1] = match(hq_pos[0], dir > 0 ? jump : -jump, dir > 0 ? d : d - (uint32_t)jump);
-                hq_fade = hq_len = len;
+        const uint32_t d = (now - (hq_pos[0] >> Q)) & (PLEN - 1u);          /* the delay */
+        attack_find(x + n, nf);
+        now += nf;
+        if (at_new && step > 1u << Q) {
+            const uint32_t da = d + nf;                                     /* (from the newest sample now) */
+            const float left = da > at_age ? (float)(da - at_age) / ratio : 0.0f;   /* until it reads the attack */
+            if (hq_dt != 0.0f) {                /* in a fade: over before that */
+                if ((1.0f - hq_t) > hq_dt * left)
+                    hq_dt = (1.0f - hq_t) / (left > (float)CHUNK ? left : (float)CHUNK);
+            } else {
+                float want = ROOM * over + ratio * (float)(NEAR + FADE_NEAR + CHUNK);
+                int32_t back = 0;
+                if (want > 2000.0f) want = 2000.0f;
+                while ((float)((int32_t)da + back) < want) back += hq_jump;
+                if (back && da + (uint32_t)back < PLEN - 440u)
+                    splice(back, d, left < (float)CHUNK ? CHUNK : left > (float)FADE ? FADE : (uint32_t)left);
+                at_new = 0;
             }
+        } else if (hq_dt == 0.0f) {
+            uint32_t l = len;
+            int32_t go = jump;
+            if (step > 1u << Q) {
+                /* read since the attack, if a jump would go back over it */
+                const int32_t since = (int32_t)(at_age - nf) - (int32_t)d;
+                const int32_t over_it = since > 0 && since < jump + (int32_t)ATTACK;
+                if (over_it && l > FADE_NEAR) l = FADE_NEAR;
+                if (d <= NEAR + (uint32_t)((float)(l + 2u * CHUNK) * over)) {
+                    if (over_it && since > (int32_t)(ATTACK + 200u)) {
+                        go = hq_jump;
+                        if (go > since - (int32_t)ATTACK) go = since - (int32_t)ATTACK;
+                        while (l > CHUNK && (float)(l + 2u * CHUNK) * over > (float)go) l -= CHUNK;
+                    }
+                    while (l > CHUNK && NEAR + (uint32_t)((float)l * over) > d) l -= CHUNK;     /* (what is left of the line) */
+                    splice(go, d, l);
+                }
+            } else if (step < 1u << Q && d >= NEAR + 10u + (uint32_t)jump)
+                splice(-jump, d - (uint32_t)jump, l);
         }
         pitch_read(&j);
         hq_pos[0] = j.p;
-        if (hq_fade) {
-            const float inv = 1.0f / (float)hq_len;
+        if (hq_dt != 0.0f) {
             struct run k = {taps, line, y[1], nf, hq_pos[1], step};
             pitch_read(&k);
             hq_pos[1] = k.p;
-            for (i = 0; i < nf && hq_fade; i++, hq_fade--) {
-                const float t = 1.0f - (float)(int32_t)hq_fade * inv, b = t * t * (3.0f - 2.0f * t), a = 1.0f - b;
+            for (i = 0; i < nf && hq_t < END; i++, hq_t += hq_dt) {
+                const float t = hq_t, b = t * t * (3.0f - 2.0f * t), a = 1.0f - b;
                 const float u = 2.0f * a * b * (1.0f - hq_rho);     /* the sum's power is 1 - u: / sqrt(1 - u) */
                 y[0][i] = (a * y[0][i] + b * y[1][i]) * (1.0f + u * (0.5f + u * (0.375f + u * 0.42f)));
             }
             for (; i < nf; i++) y[0][i] = y[1][i];
-            if (!hq_fade) hq_pos[0] = hq_pos[1];
+            if (hq_t >= END) {
+                hq_pos[0] = hq_pos[1];
+                hq_dt = 0.0f;
+            }
         }
         for (i = 0; i < nf; i++) x[n + i] += mix * (y[0][i] - x[n + i]);
     }
@@ -279,7 +347,7 @@ void pitch_hq_detect(void)
 {
     enum { W = 256, A = L_MIN / DEC, B = L_MAX / DEC };
     static int16_t s[W + B] __attribute__((section(".bss.ram3")));
-    uint32_t i, t, sh = 0, best = 0;
+    uint32_t i, t, sh = 0, best = 0, since;
     const uint32_t end = dec_w;
     int64_t aa = 0, top = 0, top_b = 1;
     for (i = 0; i < W + B; i++)
@@ -287,17 +355,27 @@ void pitch_hq_detect(void)
     for (i = 0; i < W; i += 2) aa += (int32_t)s[B + i] * s[B + i];
     if (aa < (int64_t)W / 2 * 400) return;      /* silence (about -64 dBFS): as it was */
     while (aa >> sh >= 1 << 14) sh++;
+    since = end - at_dec;                       /* only what came after the last attack, once it says something */
     for (t = A; t <= B; t++) {                  /* the largest ab^2 / bb, compared without dividing */
         const int16_t *a = s + B, *b = s + B - t;
         int64_t ab = 0, bb = 0;
-        for (i = 0; i < W; i += 2) {
+        uint32_t from = 0;
+        int64_t ea = aa;
+        if (since >= A + 48u && since < W + B) {
+            if (t + 48u > since) break;
+            if (t + W > since) from = (t + W - since + 1u) & ~1u;
+        }
+        for (i = 0; i < from; i += 2) ea -= (int32_t)a[i] * a[i];
+        for (i = from; i < W; i += 2) {
             ab += (int32_t)a[i] * b[i];
             bb += (int32_t)b[i] * b[i];
         }
+        ea = (ea >> sh) + 1;                    /* (the shorter window's own energy) */
         ab >>= sh;
         bb = (bb >> sh) + 1;
         if (ab <= 0 || ab >= 1 << 17 || bb >= 1 << 19) continue;
-        ab = (ab * ab >> 3) * (int32_t)(2048u - (t - A));       /* (a little less for the longer ones) */
+        ab = (ab * ab >> 3) * (int32_t)(2048u - (t - A)) >> 6;  /* (a little less for the longer ones) */
+        bb = (bb * ea >> 13) + 1;
         if (ab * top_b > top * bb) { top = ab; top_b = bb; best = t; }
     }
     if (best) hq_jump = (uint16_t)(best * DEC);

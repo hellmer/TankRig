@@ -502,9 +502,10 @@ function namLoader() {
   const d = document.createElement("div");
   d.className = "hint";
   const firstFree = models.findIndex(m => m === "");
-  const opts = models.map((m, k) => `<option value="${k}"${k === (firstFree >= 0 ? firstFree : 0) ? " selected" : ""}>Hueco ${k + 1}: ${m === null ? "…" : m ? esc(m) + " (se sustituye)" : "vacío"}</option>`).join("");
+  const pick = namSlotChosen ? namSlot : firstFree >= 0 ? firstFree : 0;
+  const opts = models.map((m, k) => `<option value="${k}"${k === pick ? " selected" : ""}>Hueco ${k + 1}: ${m === null ? "…" : m ? esc(m) + " (se sustituye)" : "vacío"}</option>`).join("");
   d.innerHTML = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <label class="file"><input type="file" accept=".nam,application/json" hidden><span class="btn">Cargar modelo .nam…</span></label>
+    <span class="file"><span class="btn">Cargar modelo .nam…</span></span>
     <span>y guardarlo en</span><select class="slot-sel">${opts}</select>
     <span class="nam-state"></span></div>
     <div class="slots" style="margin-top:12px">${models.map((m, k) => `<div class="slot${k === curModel ? " cur" : ""}" data-k="${k}">
@@ -518,25 +519,36 @@ function namLoader() {
   const st = d.querySelector(".nam-state");
   const curName = curModel < N_MODELS && models[curModel] ? models[curModel] : namName;
   st.textContent = namMsg || (state[4][3] ? "En uso: " + (curName || "un modelo") + (curModel < N_MODELS ? " (hueco " + (curModel + 1) + ")" : " (sin guardar)") : "Ningún modelo cargado");
-  d.querySelector(".btn").onclick = () => d.querySelector("input[type=file]").click();
+  d.querySelector(".slot-sel").onchange = (e) => { namSlot = Number(e.target.value); namSlotChosen = true; };
+  d.querySelector(".btn").onclick = () => { namSlot = Number(d.querySelector(".slot-sel").value); namFile.value = ""; namFile.click(); };
   for (const el of d.querySelectorAll(".slot")) {
     const k = Number(el.dataset.k), use = el.querySelector(".use"), del = el.querySelector(".del");
     if (use) use.onclick = () => { storeCmd(SC.MODEL_USE, k); namMsg = "Cargando " + models[k] + "…"; render(); };
     if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.MODEL_DELETE, k));
   }
-  d.querySelector("input").onchange = async (e) => {
+  return d;
+}
+
+// the .nam file picker: one input for the page (the panel is redrawn while the file dialog is open, so an input
+// inside it could be gone by the time a file is chosen), and the loader's messages in namMsg (kept across redraws)
+const namFile = Object.assign(document.createElement("input"), { type: "file", accept: ".nam,application/json", hidden: true });
+document.body.append(namFile);
+let namSlot = 0, namSlotChosen = false;
+function namSay(t) { namMsg = t; for (const el of document.querySelectorAll(".nam-state")) el.textContent = t; }
+namFile.onchange = async (e) => {
+  try {
     const file = e.target.files[0];
     if (!file) return;
     let nam;
-    try { nam = JSON.parse(await file.text()); } catch (err) { st.textContent = "No es un .nam válido (JSON)"; return; }
+    try { nam = JSON.parse(await file.text()); } catch (err) { namSay("No es un .nam válido (JSON)"); return; }
     const m = findA2Lite(nam);
-    if (!m) { st.textContent = "Este .nam no lleva un modelo A2 Lite (WaveNet de 3 canales)"; return; }
+    if (!m) { namSay("Este .nam no lleva un modelo A2 Lite (WaveNet de 3 canales)"); return; }
     const bad = checkA2(m);
-    if (bad) { st.textContent = "No se puede usar: " + bad; return; }
-    if (!out) { st.textContent = "Conecta el pedal primero"; return; }
+    if (bad) { namSay("No se puede usar: " + bad); return; }
+    if (!out) { namSay("Conecta el pedal primero"); return; }
     const name = (nam.metadata && nam.metadata.name) || file.name.replace(/\.nam$/i, "");
-    const slot = Number(d.querySelector(".slot-sel").value);
-    namMsg = ""; st.textContent = "Enviando… 0 %";
+    const slot = namSlot;
+    namSay("Enviando… 0 %");
     // its settings first: the pedal saves them with the model
     const sr = m.sample_rate ?? nam.sample_rate;
     state[4][4] = sr && Math.abs(sr - 44100) < 200 ? 0 : 1;   // 48 kHz (or unknown): resample
@@ -551,12 +563,11 @@ function namLoader() {
     sendName(name);
     storeCmd(SC.MODEL_TARGET, slot);
     pendingSlot = slot;
-    await sendModel(m.weights, (p) => { st.textContent = "Enviando… " + Math.round(p * 100) + " %"; });
+    await sendModel(m.weights, (p) => { namSay("Enviando… " + Math.round(p * 100) + " %"); });
     namName = name; localStorage.setItem("tankg-nam-name", name);
-    st.textContent = "Enviado, esperando al pedal…";
-  };
-  return d;
-}
+    if (/^Enviando/.test(namMsg)) namSay("Enviado, esperando al pedal…");   // (unless the pedal has answered already)
+    } catch (err) { namSay("Error al leer o enviar el modelo: " + err.message); console.error(err); }
+};
 
 function renderGlobal() {
   const g = document.getElementById("global"), mute = !!state[0][G_MUTE];

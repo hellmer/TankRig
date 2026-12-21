@@ -54,7 +54,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 38 | valor, 7 bits bajos: aplica el cambio |
 | 119 | `1` (al pedal): pide el estado entero. `2` (del pedal): fin del estado |
 | 118 | (del pedal) versión del protocolo, ahora `2`, antes del estado |
-| 20 | (al pedal) empieza un modelo NAM |
+| 20 | (al pedal) empieza un modelo NAM: el bloque NAM se calla hasta el fin; si el modelo se rechaza queda sin modelo (pasa la señal) |
 | 21 | (al pedal) 7 bits del modelo: 1871 palabras float32, cada una en 5 trozos, el bajo primero |
 | 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
 | 23 | (del pedal) `1` modelo cargado, `2` rechazado |

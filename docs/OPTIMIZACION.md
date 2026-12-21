@@ -23,8 +23,10 @@ anterior, con la misma entrada.
 - **Mono mientras se pueda**: hasta la reverb las dos salidas son iguales, así que el overdrive, el delay, NAM y el
   pitch trabajan sobre un solo lado y lo copian.
 - **Memoria justa**: historiales del tamaño exacto (NAM: lookback + 32 columnas por capa, en sub-bloques de 32
-  muestras), sin copias de recepción (los pesos NAM llegan ya colocados al juego que no está sonando), líneas de
-  retardo del tamaño de la lectura más lejana (pitch: 3000 muestras).
+  muestras), sin copias de recepción y un solo juego de pesos NAM (llegan ya colocados; mientras llega una captura
+  nueva el bloque NAM se calla, y arranca con fundido como siempre), líneas de retardo del tamaño de la lectura más
+  lejana (pitch: 3000 muestras). Los filtros del remuestreo guardan solo media tabla: la fase PH − p es la fase p
+  al revés.
 - **Bucles sin spills**: en NAM cada muestra lleva sus tres sumas en registros por todas las tomas de la capa; las
   muestras van en tramos donde ninguna toma da la vuelta al anillo, así cada lectura es puntero más desplazamiento
   (3,9 instrucciones por multiplicación-suma, antes 5). Procesar dos muestras a la vez para compartir las cargas de

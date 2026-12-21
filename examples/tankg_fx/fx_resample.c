@@ -3,7 +3,8 @@
 /* 44.1 <-> 48 kHz (see fx_resample.h). The ratio is exactly 160/147. Up: each 48 kHz sample is an interpolation of
  * the 44.1 kHz input around it; down: each 44.1 kHz output of the 48 kHz stream, kept a block and a 12-sample margin
  * behind what the block made so the 20-tap window always has its samples. The kernels are built on the first call (in the
- * audio interrupt, where float is allowed): Blackman-windowed sinc, each phase normalized to unity gain at DC. */
+ * audio interrupt, where float is allowed): Blackman-windowed sinc, each phase normalized to unity gain at DC. Phase PH - p
+ * is phase p reversed (tap T - 1 - t sits at minus the time of tap t), so only phases 0..PH/2 are stored. */
 #include "fx_resample.h"
 #include "fx_dsp.h"
 
@@ -16,7 +17,8 @@
 #define STEP_UP (147.0f / 160.0f)               /* input samples per 48 kHz sample */
 #define STEP_DN (160.0f / 147.0f)
 
-static float ku[PH + 1u][TU], kd[PH + 1u][TD];
+#define HALF (PH / 2u + 1u)
+static float ku[HALF][TU], kd[HALF][TD];
 static float ru[RU], rd[RD];
 static uint32_t wu, wd;                          /* write counters (mod ring) */
 static float pu, pd;                             /* read positions: whole part as a count, fraction */
@@ -30,7 +32,7 @@ static float cospi(float x) { return mfx_sin_turns(0.5f * x + 0.25f); }
 static void build(float (*k)[TU], uint32_t taps, float cut, uint32_t stride)
 {
     uint32_t p, t;
-    for (p = 0; p <= PH; p++) {
+    for (p = 0; p < HALF; p++) {
         float frac = (float)p / (float)PH, sum = 0.0f, *row = (float *)k + p * stride;
         for (t = 0; t < taps; t++) {
             float x = (float)t - (float)(taps / 2u - 1u) - frac;      /* time from the read point, in samples */
@@ -47,6 +49,14 @@ static void build(float (*k)[TU], uint32_t taps, float cut, uint32_t stride)
 }
 
 void rs_reset(void) { primed = 0; }
+
+/* phase ph's taps in time order: a stored row, or a stored row backwards */
+static inline const float *phase(const float *k, uint32_t taps, uint32_t ph, int32_t *step)
+{
+    if (ph < HALF) { *step = 1; return k + ph * taps; }
+    *step = -1;
+    return k + (PH - ph) * taps + taps - 1u;
+}
 
 void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void *arg), void *arg)
 {
@@ -73,12 +83,15 @@ void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void
         float fp = pu * (float)PH, a = 0.0f, b = 0.0f;
         uint32_t ph = (uint32_t)fp;
         float f = fp - (float)ph;
-        const float *k0 = ku[ph], *k1 = ku[ph + 1u];
+        int32_t s0, s1;
+        const float *k0 = phase(&ku[0][0], TU, ph, &s0), *k1 = phase(&ku[0][0], TU, ph + 1u, &s1);
         uint32_t base = pu_i - (TU / 2u - 1u);
         for (t = 0; t < TU; t++) {
             float s = ru[(base + t) & (RU - 1u)];
-            a += k0[t] * s;
-            b += k1[t] * s;
+            a += *k0 * s;
+            b += *k1 * s;
+            k0 += s0;
+            k1 += s1;
         }
         y48[m++] = a + f * (b - a);
         pu += STEP_UP;
@@ -98,12 +111,15 @@ void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void
         float fp = pd * (float)PH, a = 0.0f, b = 0.0f;
         uint32_t ph = (uint32_t)fp;
         float f = fp - (float)ph;
-        const float *k0 = kd[ph], *k1 = kd[ph + 1u];
+        int32_t s0, s1;
+        const float *k0 = phase(&kd[0][0], TD, ph, &s0), *k1 = phase(&kd[0][0], TD, ph + 1u, &s1);
         uint32_t base = pd_i - (TD / 2u - 1u);
         for (t = 0; t < TD; t++) {
             float s = rd[(base + t) & (RD - 1u)];
-            a += k0[t] * s;
-            b += k1[t] * s;
+            a += *k0 * s;
+            b += *k1 * s;
+            k0 += s0;
+            k1 += s1;
         }
         x[n] = a + f * (b - a);
         pd += STEP_DN;

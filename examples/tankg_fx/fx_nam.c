@@ -27,11 +27,15 @@ static const uint16_t dil[LAYERS] = {1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41,
 /* ring sizes, (K - 1) * dilation + SUB, in columns of 3 floats: 7067 columns, 83 KB */
 #define HIST_COLS 7067u
 
-static union { uint32_t u[2][NAM_WEIGHTS]; float f[2][NAM_WEIGHTS]; } wbuf;   /* two sets: one in use */
-static volatile uint8_t w_ready = 0xFF;         /* the set the main loop has ready (0xFF: none new) */
+/* one set of weights: while a new model arrives the block is silent (it starts from an empty history anyway) */
+static union { uint32_t u[NAM_WEIGHTS]; float f[NAM_WEIGHTS]; } wbuf;
+#define W_NONE 0u                               /* no model: the signal passes */
+#define W_LOADING 1u                            /* weights being written: the block outputs silence */
+#define W_NEW 2u                                /* a model is complete: the audio starts it from silence */
+#define W_RUN 3u
+static volatile uint8_t w_state = W_NONE;
 static volatile uint8_t loaded;
-static volatile int8_t w_use = -1;              /* the set the audio uses (-1: no model) */
-static uint8_t rx_set, rx_bad;
+static uint8_t rx_bad;
 
 static float hist[HIST_COLS * CH];
 static float *h_base[LAYERS];
@@ -75,28 +79,34 @@ static uint32_t place(uint32_t i)
     return i;                                   /* head bias, head scale */
 }
 
+/* the audio interrupt only reads the weights in W_NEW/W_RUN, and it preempts this loop, never the other way round,
+ * so once w_state is W_LOADING the main loop owns them */
 void nam_rx_begin(void)
 {
-    rx_set = w_use == 0 ? 1u : 0u;
-    rx_bad = w_ready != 0xFF;                   /* the previous one is not taken yet */
+    w_state = W_LOADING;
+    __asm__ volatile("" ::: "memory");
+    loaded = 0;
+    rx_bad = 0;
 }
 
 void nam_rx_word(uint32_t index, uint32_t bits)
 {
     uint32_t e = (bits >> 23) & 0xFFu;
-    if (index >= NAM_WEIGHTS || e == 0xFFu || e > 127u + 20u) {   /* NaN, infinity, above 2^20: not a model */
+    if (w_state != W_LOADING || index >= NAM_WEIGHTS || e == 0xFFu || e > 127u + 20u) {   /* NaN, infinity, above 2^20: not a model */
         rx_bad = 1;
         return;
     }
-    wbuf.u[rx_set][place(index)] = bits;
+    wbuf.u[place(index)] = bits;
 }
 
 int nam_rx_end(uint32_t count)
 {
-    if (rx_bad || count != NAM_WEIGHTS || w_ready != 0xFF)
+    if (rx_bad || count != NAM_WEIGHTS || w_state != W_LOADING) {
+        w_state = W_NONE;                       /* half a model is no model: the signal passes */
         return 0;
+    }
     __asm__ volatile("" ::: "memory");
-    w_ready = rx_set;
+    w_state = W_NEW;
     loaded = 1;
     return 1;
 }
@@ -235,14 +245,18 @@ static void pass(const float *w, float *x, uint32_t nf, float in_gain, float out
 void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
 {
     uint32_t n;
-    if (w_ready != 0xFF) {                      /* a new model: take it, start from silence */
-        w_use = (int8_t)w_ready;
-        __asm__ volatile("" ::: "memory");
-        w_ready = 0xFF;
-        reset_history();
-    }
-    if (w_use < 0)
+    uint8_t st = w_state;
+    if (st == W_NONE)
         return;                                 /* no model: the signal passes */
+    if (st == W_LOADING) {
+        for (n = 0; n < frames; n++)
+            x[n] = 0.0f;
+        return;
+    }
+    if (st == W_NEW) {                          /* a new model: start from silence */
+        reset_history();
+        w_state = W_RUN;
+    }
     for (n = 0; n < frames; n += SUB)
-        pass(wbuf.f[w_use], x + n, frames - n > SUB ? SUB : frames - n, in_gain, out_gain);
+        pass(wbuf.f, x + n, frames - n > SUB ? SUB : frames - n, in_gain, out_gain);
 }

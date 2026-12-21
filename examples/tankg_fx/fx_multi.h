@@ -22,5 +22,4 @@ struct mfx_effect {
     void (*process)(void *state, float *l, float *r, uint32_t frames, const struct mfx_knobs *k);
 };
 
-extern const struct mfx_effect mfx_tape, mfx_pingpong, mfx_chorus, mfx_flanger, mfx_phaser, mfx_tremolo, mfx_plate,
-    mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso;
+extern const struct mfx_effect mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso;

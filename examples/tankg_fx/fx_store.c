@@ -16,7 +16,7 @@
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
 /* a preset (TGP5; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
- * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16) [13][6] u16, 196 the footswitches' 12
+ * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16; 9..15 unused now) [13][6] u16, 196 the footswitches' 12
  * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, (erased to 256), 256 those of blocks 19 and 20; two
  * pages. TGP3 ends at 220, TGP4 at 244: the blocks they do not hold come in off. */
 #define P_SLOTS 25u
@@ -40,7 +40,7 @@ typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * 
 static uint32_t p_off(uint32_t blk, uint32_t p)
 {
     return (blk <= FX_PITCH ? P_PARAMS + (blk - 1u) * P_PER * 2u : blk <= FX_LOFI ?
-            P_PARAMS + (blk - FX_MFX_FIRST + FX_PITCH) * P_PER * 2u : blk <= FX_FUZZ ?
+            P_PARAMS + (blk - 9u + FX_PITCH) * P_PER * 2u : blk <= FX_FUZZ ?
             P_V3 + (blk - FX_GATE) * P_PER * 2u : P_V5 + (blk - FX_EQ) * P_PER * 2u) + p * 2u;
 }
 
@@ -131,7 +131,10 @@ static void preset_apply(const uint8_t *b)
 {
     uint32_t blk, p, ver = preset_version(b);
     uint16_t a[FS_SWITCHES * FG_N];
-    fx_set_chain(b + P_SLOTS);                  /* (all at once: a chain that fits may pass through one that does not) */
+    uint8_t slots[FX_SLOTS];
+    for (p = 0; p < FX_SLOTS; p++)              /* (a block taken out of the firmware since: an empty slot) */
+        slots[p] = FX_IS_BLOCK(b[P_SLOTS + p]) ? b[P_SLOTS + p] : 0u;
+    fx_set_chain(slots);                        /* (all at once: a chain that fits may pass through one that does not) */
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
         if (!FX_IS_BLOCK(blk))
             continue;

@@ -11,7 +11,7 @@
 <style>
   :root {
     --bg: #15171a; --panel: #1f2226; --panel2: #272b30; --line: #353a41; --text: #e8e6e3; --dim: #9aa0a6;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cho: #5ec4d6; --fla: #8f9bff; --pha: #c77dff; --tre: #ff9f5a; --tap: #d9b26f; --png: #4fd1a5; --pla: #9ad0ff; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --ok: #4cc38a; --bad: #e05a4f;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --ok: #4cc38a; --bad: #e05a4f;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
@@ -157,14 +157,13 @@ const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_
 const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4;
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
 const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 55 };
-const BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16];
+const BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, 5, 16];
 // the meters' place for each block: 8 + id and 25 + id up to 16; 17, 18 at 47, 48 and 49, 50; 19, 20 at 51, 52 and 53, 54
 const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : 32 + id, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : 34 + id;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
 const pct = (v) => Math.round(v / 10.23) + " %";
 const signedPct = (v) => { const x = Math.round((v / 1023 - 0.5) * 200); return (x > 0 ? "+" : "") + x + " %"; };
-const hzLfo = (f) => (f < 1 ? f.toFixed(2) : f.toFixed(1)) + " Hz";
 const MIX = { p: 5, name: "Mezcla (seco · efecto)", fmt: v => v <= 512 ? "100 · " + Math.round(v / 5.12) + " %" : Math.round((1023 - v) / 5.11) + " · 100 %" };
 const BLOCKS = {
   1: { key: "od", name: "Overdrive", sub: "Pedal A", color: "var(--od)", params: [
@@ -190,42 +189,7 @@ const BLOCKS = {
         { p: 1, name: "Semitonos", max: 48, fmt: v => (v > 24 ? "+" : "") + (v - 24) },
         { p: 2, name: "Cents", max: 200, fmt: v => (v > 100 ? "+" : "") + (v - 100) },
         { p: 3, name: "Mezcla", fmt: v => pct(v) } ] },
-  // GalaxiaSDK's effects (examples/multifx): its four knobs, then the mix (dry full up to noon, then the wet takes over)
-  9: { key: "cho", name: "Chorus", sub: "GalaxiaSDK", color: "var(--cho)", params: [
-        { p: 1, name: "Profundidad", fmt: v => (0.2 + 3.8 * v / 1023).toFixed(1) + " ms" },
-        { p: 2, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.08, 6)) },
-        { p: 3, name: "Anchura", fmt: v => pct(v) },
-        { p: 4, name: "Tono", fmt: v => hz(expo(v / 1023, 1500, 16000)) }, MIX ] },
-  10: { key: "fla", name: "Flanger", sub: "GalaxiaSDK", color: "var(--fla)", params: [
-        { p: 1, name: "Manual", fmt: v => expo(v / 1023, 0.25, 8).toFixed(2) + " ms" },
-        { p: 2, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.03, 4)) },
-        { p: 3, name: "Profundidad", fmt: v => pct(v) },
-        { p: 4, name: "Realimentación", fmt: v => signedPct(v) }, MIX ] },
-  11: { key: "pha", name: "Phaser", sub: "GalaxiaSDK", color: "var(--pha)", params: [
-        { p: 1, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.05, 8)) },
-        { p: 2, name: "Profundidad", fmt: v => (0.5 + 4.5 * v / 1023).toFixed(1) + " oct" },
-        { p: 3, name: "Resonancia", fmt: v => pct(v) },
-        { p: 4, name: "Etapas", fmt: v => String(2 * (1 + Math.floor(v / 1023 * 3.99))) }, MIX ] },
-  12: { key: "tre", name: "Trémolo", sub: "GalaxiaSDK", color: "var(--tre)", params: [
-        { p: 1, name: "Velocidad", fmt: v => hzLfo(expo(v / 1023, 0.5, 12)) },
-        { p: 2, name: "Profundidad", fmt: v => pct(v) },
-        { p: 3, name: "Forma (seno a cuadrada)", fmt: v => pct(v) },
-        { p: 4, name: "Paneo", fmt: v => v ? pct(v) : "no (mono)" }, MIX ] },
-  13: { key: "tap", name: "Eco de cinta", sub: "GalaxiaSDK", color: "var(--tap)", params: [
-        { p: 1, name: "Tiempo", fmt: v => Math.round(60 + 940 * (v / 1023) ** 2) + " ms" },
-        { p: 2, name: "Realimentación", fmt: v => pct(v) + (v > 778 ? " (se dispara)" : "") },
-        { p: 3, name: "Wow y flutter", fmt: v => pct(v) },
-        { p: 4, name: "Saturación", fmt: v => pct(v) }, MIX ] },
-  14: { key: "png", name: "Ping-pong", sub: "GalaxiaSDK", color: "var(--png)", params: [
-        { p: 1, name: "Tiempo", fmt: v => Math.round(20 + 1480 * (v / 1023) ** 2) + " ms" },
-        { p: 2, name: "Realimentación", fmt: v => pct(v) },
-        { p: 3, name: "Tono de las repeticiones", fmt: v => pct(v) },
-        { p: 4, name: "Apertura", fmt: v => pct(v) }, MIX ] },
-  15: { key: "pla", name: "Plate", sub: "Reverb de placa (GalaxiaSDK)", color: "var(--pla)", params: [
-        { p: 1, name: "Decay", fmt: v => pct(v) },
-        { p: 2, name: "Predelay", fmt: v => Math.round(v / 1023 * 200) + " ms" },
-        { p: 3, name: "Amortiguación", fmt: v => pct(v) },
-        { p: 4, name: "Modulación", fmt: v => pct(v) }, MIX ] },
+  // the effects with four knobs (GalaxiaSDK's lo-fi and ours): the knobs, then the mix (dry full up to noon, then the wet)
   16: { key: "lof", name: "Lo-fi", sub: "GalaxiaSDK", color: "var(--lof)", params: [
         { p: 1, name: "Crush (frecuencia)", fmt: v => hz(expo(1 - v / 1023, 1500, 44118)) },
         { p: 2, name: "Bits", fmt: v => (15 - 13 * v / 1023 + 1).toFixed(1) },
@@ -256,9 +220,7 @@ function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
                 4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
-                9: [0, 400, 300, 700, 700, 512], 10: [0, 400, 300, 700, 600, 512], 11: [0, 300, 700, 400, 400, 512],
-                12: [0, 500, 600, 200, 0, 1023], 13: [0, 500, 450, 400, 300, 400], 14: [0, 450, 450, 600, 800, 400],
-                15: [0, 600, 100, 400, 400, 400], 16: [0, 500, 500, 600, 300, 1023],
+                16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 512, 512, 512, 512, 1023], 20: [0, 512, 600, 600, 400, 1023] };
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
@@ -441,7 +403,7 @@ function renderChain() {
 }
 
 // the memory each block takes while in the chain (KiB), for «Añadir»: what the firmware's pool lends it
-const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, 9: 9, 10: 9, 11: 1, 12: 1, 13: 90, 14: 259, 15: 166, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6 };
+const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter and GalaxiaSDK's chorus, flanger,
- * phaser, tremolo, tape echo, ping-pong delay, plate reverb and lo-fi, up to eight in any order (fx_chain.c; the
+/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter, GalaxiaSDK's lo-fi, a noise gate, a
+ * fuzz, an equaliser and a resonance remover, up to eight in any order (fx_chain.c; the
  * reverb is GalaxiaSDK's examples/reverb), and a tuner, edited from the browser (tools/editor, the protocol in
  * docs/EDITOR.md). NAM can run on both cores (the editor's switch; fx_nam.c).
  * NAM models are loaded from the editor and kept in the pedal (16), with presets (15) of the chain and its
@@ -540,10 +540,7 @@ static void panel_poll(void)
  * yellow; the tuner: cyan; nothing: dark. All dark while tuning (as the stock firmware). ---- */
 static const uint8_t block_rgb[FX_BLOCKS][3] = {
     [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
-    [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_CHORUS] = {0x5E, 0xC4, 0xD6},
-    [FX_FLANGER] = {0x8F, 0x9B, 0xFF}, [FX_PHASER] = {0xC7, 0x7D, 0xFF}, [FX_TREMOLO] = {0xFF, 0x9F, 0x5A},
-    [FX_TAPE] = {0xD9, 0xB2, 0x6F}, [FX_PINGPONG] = {0x4F, 0xD1, 0xA5}, [FX_PLATE] = {0x9A, 0xD0, 0xFF},
-    [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
+    [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
     [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9},
 };
 #define LED_BRIGHT 3u                           /* the colour >> this: a WS2812 at full is blinding */

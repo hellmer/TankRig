@@ -15,7 +15,7 @@
 
 enum {
     FA_NONE,
-    FA_TOGGLE,          /* argument: a block (1..5, 9..16), its on / off */
+    FA_TOGGLE,          /* argument: a block (1..5, 16..20), its on / off */
     FA_MOMENTARY,       /* the block on (or off, if it was on) while held; tap only */
     FA_MUTE,            /* mute on / off */
     FA_MUTE_MOM,        /* mute while held; tap only */

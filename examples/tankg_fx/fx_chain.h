@@ -16,17 +16,16 @@
  *   block 4 NAM: 0 on, 1 input (0..1023: -12..+24 dB), 2 output (-30..+12 dB), 3 a model is loaded (read only),
  *                4 run it at 48 kHz (resampled: for a capture trained at 48 kHz)
  *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix
- *   blocks 9..20, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
- *     GalaxiaSDK's: 9 chorus, 10 flanger, 11 phaser, 12 tremolo, 13 tape echo, 14 ping-pong delay, 15 plate reverb,
- *     16 lo-fi; ours: 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c), 20 resonance remover
- *     (fx_m_dereso.c) */
+ *   blocks 16..20, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
+ *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
+ *     20 resonance remover (fx_m_dereso.c) */
 #pragma once
 #include <stdint.h>
 
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_CHORUS = 9, FX_FLANGER, FX_PHASER, FX_TREMOLO, FX_TAPE,
-       FX_PINGPONG, FX_PLATE, FX_LOFI, FX_GATE, FX_FUZZ, FX_EQ,
-       FX_DERESO, FX_BLOCKS };
-#define FX_MFX_FIRST FX_CHORUS
+/* (9..15 were GalaxiaSDK's chorus, flanger, phaser, tremolo, tape echo, ping-pong and plate, taken out 2026-12-22:
+ * their numbers stay unused, so presets and the editor keep the others' numbers) */
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
+#define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
 #define FX_PARAMS 12u
 #define FX_IS_BLOCK(b) ((b) >= FX_OD && (b) < FX_BLOCKS && ((b) <= FX_PITCH || (b) >= FX_MFX_FIRST))

@@ -1,8 +1,8 @@
 # Editor de la cadena de efectos
 
 `tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI). Sirve para:
-montar la cadena (hasta 8 bloques de 17: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive, delay, reverb, NAM, pitch shifter y los
-efectos de GalaxiaSDK: chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate y lo-fi), ordenarla arrastrando o con las flechas,
+montar la cadena (hasta 8 bloques de 10: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive,
+delay, reverb, NAM, pitch shifter y el lo-fi de GalaxiaSDK), ordenarla arrastrando o con las flechas,
 encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
 segundo núcleo para NAM, guardar presets y capturas NAM en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
 página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
@@ -25,10 +25,9 @@ Ocho efectos de `examples/multifx` de GalaxiaSDK (MPL-2.0, David Hilowitz), copi
 puestos como bloques: cada uno con sus cuatro knobs y una mezcla (el seco a tope hasta la mitad mientras entra el
 efecto, luego el seco baja, como en GalaxiaSDK). Comprobado en el ordenador: con el bloque encendido la salida es
 idéntica bit a bit a la de GalaxiaSDK con los mismos knobs. Lo que añade el bloque (`fx_mfx.c`), para la CPU y la
-memoria: apagado, deja de calcularse en cuanto se ha desvanecido (los ecos y el plate dejan sonar su cola y paran
-cuando lleva en silencio tanto como su línea); encendido y con la mezcla al máximo solo se calcula el efecto; solo
-ocupa memoria mientras está en la cadena; y el eco de cinta, el lo-fi, la puerta, el fuzz y el trémolo sin paneo no
-convierten la señal en estéreo, así que lo que va detrás sigue calculando un solo canal.
+memoria: apagado, deja de calcularse en cuanto se ha desvanecido; encendido y con la mezcla al máximo solo se calcula
+el efecto; solo ocupa memoria mientras está en la cadena; y no convierte la señal en estéreo, así que lo que va detrás
+sigue calculando un solo canal.
 
 ## Segundo núcleo
 
@@ -119,7 +118,7 @@ el estado, y cada entrada que cambia.
 Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
 (0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
-encender/apagar el bloque (argumento 1..5 o 9..16); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
+encender/apagar el bloque (argumento 1..5 o 16..20); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
 siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
 dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
 (formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
@@ -145,13 +144,6 @@ página muestre el que vale).
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
 | 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura); 4 correr a 48 kHz (0/1) |
 | 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla |
-| 9 chorus | 0 on; 1 profundidad (0,2–4 ms); 2 velocidad (0,08–6 Hz); 3 anchura; 4 tono (1,5–16 kHz); 5 mezcla |
-| 10 flanger | 0 on; 1 manual (0,25–8 ms); 2 velocidad (0,03–4 Hz); 3 profundidad; 4 realimentación (− a la izquierda, + a la derecha); 5 mezcla |
-| 11 phaser | 0 on; 1 velocidad (0,05–8 Hz); 2 profundidad (0,5–5 octavas); 3 resonancia; 4 etapas (2, 4, 6, 8); 5 mezcla |
-| 12 trémolo | 0 on; 1 velocidad (0,5–12 Hz); 2 profundidad; 3 forma (seno a cuadrada); 4 paneo; 5 mezcla |
-| 13 eco de cinta | 0 on; 1 tiempo (60 ms–1 s); 2 realimentación; 3 wow y flutter; 4 saturación; 5 mezcla |
-| 14 ping-pong | 0 on; 1 tiempo (20 ms–1,5 s); 2 realimentación; 3 tono de las repeticiones; 4 apertura; 5 mezcla |
-| 15 plate | 0 on; 1 decay; 2 predelay (0–200 ms); 3 amortiguación; 4 modulación; 5 mezcla |
 | 16 lo-fi | 0 on; 1 crush (44,1 kHz a 1,5 kHz); 2 bits (16 a 3); 3 tono; 4 drive; 5 mezcla |
 | 17 puerta de ruido | 0 on; 1 umbral (−80 a −30 dBFS); 2 cierre (20 ms–0,8 s); 3 cuánto cierra (10 a 90 dB); 5 mezcla. Mejor la primera de la cadena |
 | 18 fuzz | 0 on; 1 fuzz; 2 tono (Big Muff: graves a agudos pasando por el hueco de medios; Fuzz Face: oscuro a brillante); 3 volumen; 4 tipo (hasta la mitad Big Muff, desde la mitad Fuzz Face); 5 mezcla (a la mitad entra el limpio entero: los graves del bajo) |

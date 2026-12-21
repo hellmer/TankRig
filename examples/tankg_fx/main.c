@@ -7,8 +7,8 @@
  *   knob 1             master volume (fully clockwise: unity)
  *   knob 10            reverb mix
  *   knobs 2..9, 11..15 nothing yet
- *   footswitches       A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
- *                      (NAM and pitch: from the editor)
+ *   footswitches       set in the editor (fx_switch.c: tap, double tap, long press, momentary); by default
+ *                      A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
  * A knob takes over its parameter when it is turned: until then the editor's value stays.
  * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows the chain and the input and
  * output peaks (0..8388607, full scale) since the last line.
@@ -22,8 +22,11 @@
 #include "fx_nam.h"
 #include "fx_pitch.h"
 #include "fx_store.h"
+#include "fx_switch.h"
 
-/* ---- the flash for fx_store.c: 0x86000..0xB5FFF only ---- */
+/* ---- the flash for fx_store.c: 0x81000..0x82FFF and 0x86000..0xB5FFF only ---- */
+#define ST_IN(off, len) (((off) >= ST_LO && (off) < ST_HI && (len) <= ST_HI - (off)) || \
+                         ((off) >= ST_CFG_LO && (off) < ST_CFG_HI && (len) <= ST_CFG_HI - (off)))
 /* One step of an erase (op 0) or a page program (op 1), interrupts off, from RAM: start it (start) or resume it,
  * let it run for up to budget_us, then suspend it (75h, resume 7Ah: the Puya P25Q80 and most NOR parts) and give
  * the flash back to XIP; as the runtime's settings writes. 0: done; 1: suspended, call again after the next audio
@@ -34,8 +37,7 @@ static RAMFN int st_step_ram(uint32_t op, uint32_t off, const uint8_t *src, uint
     fl_saved_t s;
     uint32_t t0, i, took;
     int rc = 0;
-    if (off < ST_LO || off >= ST_HI || (op ? (n == 0 || n > 256u || ((off & 0xFFu) + n) > 256u || n > ST_HI - off)
-                                           : ((off & 0xFFFu) != 0 || 0x1000u > ST_HI - off)))
+    if (!ST_IN(off, op ? n : 0x1000u) || (op ? (n == 0 || n > 256u || ((off & 0xFFu) + n) > 256u) : (off & 0xFFFu) != 0))
         return -1;
     if (fl_enter(&s))
         return -2;
@@ -98,7 +100,7 @@ int st_hw_read(uint32_t off, uint8_t *dst, uint32_t n)
 {
     uint32_t f;
     int rc;
-    if (off < ST_LO || off >= ST_HI || n > ST_HI - off)
+    if (!ST_IN(off, n))
         return -1;
     f = irq_save();
     rc = FL_FAR(fl_read_ram)(off, dst, n);
@@ -122,6 +124,7 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
        CC_CUR_PRESET = 30, CC_CUR_MODEL = 31 };
 /* block 7: the store's commands (NRPN writes, value = preset or model number) */
 #define FX_STORE 7u
+#define FX_SWITCHES_BLOCK 8u                    /* block 8: the footswitches' settings (fx_switch.h) */
 enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET };
 
 static uint8_t ed_dirty[FX_BLOCKS];         /* bit p: parameter p to send */
@@ -189,6 +192,7 @@ static void ed_dump(void)
     ed_all_params();
     st_dir_dirty = (1u << ST_PRESETS) - 1u | ((1u << ST_MODELS) - 1u) << 16;
     st_cur_dirty = 1;
+    fs_dirty = (uint16_t)((1u << FS_PARAMS) - 1u);
     ed_dump_end = 1;
 }
 
@@ -232,6 +236,16 @@ static void ed_send(void)                   /* a few messages a call, while the 
     if (st_applied) {                           /* a preset or a model's settings changed parameters */
         st_applied = 0;
         ed_all_params();
+    }
+    if (fs_dirty) {                             /* the footswitches' settings, block 8 */
+        uint32_t q = 0;
+        while (!(fs_dirty >> q & 1u)) q++;
+        fs_dirty &= (uint16_t)~(1u << q);
+        ed_cc(CC_BLOCK, FX_SWITCHES_BLOCK);
+        ed_cc(CC_PARAM, q);
+        ed_cc(CC_DATA_MSB, fs_cfg[q] >> 7);
+        ed_cc(CC_DATA_LSB, fs_cfg[q] & 0x7Fu);
+        return;
     }
     if (st_dir_dirty) {                         /* a directory entry: CC 24 id, CC 25 its name's characters, CC 26 */
         static char name[ST_NAME];
@@ -347,6 +361,11 @@ static void ed_receive(void)
                 store_cmd(ed_param, (uint32_t)ed_msb << 7 | v);
                 break;
             }
+            if (ed_block == FX_SWITCHES_BLOCK) {
+                if (!fs_set(ed_param, (uint32_t)ed_msb << 7 | v) && ed_param < FS_PARAMS)
+                    fs_dirty |= (uint16_t)(1u << ed_param);   /* refused: the value that stands */
+                break;
+            }
             if (fx_set(ed_block, ed_param, (uint32_t)ed_msb << 7 | v)) {
                 if (ed_block == FX_GLOBAL && ed_param >= G_SLOT1 && ed_param < G_SLOT1 + FX_SLOTS)
                     ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
@@ -376,6 +395,9 @@ static void app_init(void)
 {
     uint32_t i;
     fx_ok = fx_init();
+    fs_defaults();
+    st_cfg_boot(fs_cfg, sizeof fs_cfg);         /* the saved footswitch settings, if any */
+    fs_changed = 0;
     st_boot();                                  /* (before the audio: the last preset's parameters) */
     for (i = 0; i < KNOBS_USED; i++)
         last[i] = 0xFFFFu;
@@ -400,21 +422,22 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
     peak_out = po;
 }
 
-static void toggle(uint32_t block, uint32_t param)
-{
-    fx_set(block, param, !fx_p[block][param]);
-    ed_mark(block, param);
-}
+void fs_mark(uint32_t block, uint32_t param) { ed_mark(block, param); }
 
 static void app_poll(uint32_t now_ms)
 {
-    static uint32_t prev, settled;
-    uint32_t sw = gx_in.switches, down = sw & ~prev, i;
-    prev = sw;
-    if (down & GX_SW_A) toggle(FX_OD, P_ON);
-    if (down & GX_SW_B) toggle(FX_DLY, P_ON);
-    if (down & GX_SW_C) toggle(FX_RV, P_ON);
-    if (down & GX_SW_D) toggle(FX_GLOBAL, G_MUTE);
+    static uint32_t settled, fs_since;
+    uint32_t sw = gx_in.switches, i;
+    fs_poll((sw & GX_SW_A ? 1u : 0u) | (sw & GX_SW_B ? 2u : 0u) | (sw & GX_SW_C ? 4u : 0u) | (sw & GX_SW_D ? 8u : 0u),
+            now_ms);
+    if (fs_changed) {                           /* the footswitch settings: saved 1.5 s after the last change */
+        fs_changed = 0;
+        fs_since = now_ms | 1u;
+    }
+    if (fs_since && now_ms - fs_since >= 1500u) {
+        fs_since = 0;
+        st_cfg_save(fs_cfg, sizeof fs_cfg);
+    }
     if (!settled && now_ms > 300u)          /* the knobs' first readings set their parameters */
         settled = 1;
     for (i = 0; settled && i < KNOBS_USED; i++) {

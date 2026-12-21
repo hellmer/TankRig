@@ -9,6 +9,8 @@
  *                          output, name) and the 1871 weights in the engine's layout, as one stream over two sectors
  *   0xA6000                the log: 8-byte entries, the last one names the preset to load at power-up
  *   0xA7000 + p * 0x1000   preset p (15): name, chain, every block's parameters and its model
+ * And 0x81000 / 0x82000 (also erased in the stock firmware, above what install writes): the footswitch settings,
+ * 64-byte records with a sequence number, appended to one sector and moving to the other (erased first) when it fills.
  * Each sector's last 256 bytes stay erased (the update loader looks there for an update record).
  *
  * Writing: erase and page-program steps of a few hundred microseconds right after an audio block, suspending the
@@ -23,6 +25,9 @@
 #define ST_NONE 127u                            /* no preset / no model */
 #define ST_LO 0x86000u
 #define ST_HI 0xB6000u
+#define ST_CFG_LO 0x81000u                      /* the footswitch settings: two sectors */
+#define ST_CFG_HI 0x83000u
+#define ST_CFG_MAX 48u                          /* bytes of settings */
 
 /* the flash, from main.c: one erase (op 0, a 4 KiB sector) or page-program (op 1) step, 0 done, 1 call again
  * (suspended), < 0 failed; a read (0 ok); and a wait for the end of the next audio block */
@@ -40,6 +45,10 @@ void st_name_char(uint32_t c);                  /* the name for the next save */
 int st_preset_save(uint32_t p);
 int st_preset_load(uint32_t p);
 int st_preset_delete(uint32_t p);
+int st_preset_step(int dir);                    /* the next (1) / previous (-1) saved preset, wrapping */
+/* the footswitch settings: saved in the background (the latest wins); st_cfg_boot gives the saved ones back */
+void st_cfg_save(const void *src, uint32_t n);
+int st_cfg_boot(void *dst, uint32_t n);        /* 1: found (n bytes), 0: none saved */
 int st_model_use(uint32_t k);                   /* load model k, with its input, output and 48 kHz settings */
 int st_model_delete(uint32_t k);
 void st_model_target(uint32_t k);               /* where the next upload is saved (ST_NONE: nowhere) */

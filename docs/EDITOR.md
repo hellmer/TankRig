@@ -71,7 +71,15 @@ valor. 0 cargar preset; 1 guardar preset (cadena, parámetros de los bloques 1 a
 el mute no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
 guardará la próxima captura que se suba (`127`: ninguno). Para subir una captura el editor envía su salida y 48 kHz,
 el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). El pedal manda el directorio entero al pedir
-el estado, y cada entrada que cambia. Dónde se guarda en la flash: docs/TANKG.md.
+el estado, y cada entrada que cambia.
+
+Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
+(0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
+(300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
+encender/apagar el bloque (argumento 1..5); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset siguiente;
+6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay. Los momentáneos solo van en el toque y
+dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Es una configuración global, no por preset;
+el pedal la guarda en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una

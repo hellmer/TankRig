@@ -91,6 +91,12 @@
           border-radius: 6px; padding: 7px 10px; width: 200px; }
   select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
   #store-msg { color: var(--dim); font-size: 13px; }
+  .switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .sw { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .sw .letter { font-weight: 700; font-size: 18px; margin-bottom: 8px; }
+  .sw label { display: block; color: var(--dim); font-size: 12px; margin: 8px 0 3px; }
+  .sw select { width: 100%; }
+  .sw select:disabled { opacity: .4; }
 </style>
 </head>
 <body>
@@ -109,10 +115,13 @@
   <div class="add" id="add"></div>
   <p class="hint">Arrastra los bloques (o usa las flechas) para cambiar el orden. Haz clic en un bloque para ver sus
     parámetros. Con × quitas un bloque de la cadena y deja libre su memoria; lo vuelves a poner con los botones de
-    «Añadir» (empieza en silencio: el delay y la reverb sin colas). Al cambiar la cadena hay un corte muy breve. Los pedales A, B y C del Tank-G encienden y apagan overdrive, delay y reverb; el D es mute. NAM y pitch se encienden desde aquí.</p>
+    «Añadir» (empieza en silencio: el delay y la reverb sin colas). Al cambiar la cadena hay un corte muy breve. Qué hace cada pedal del Tank-G se elige en «Pedales».</p>
 
   <h2>Parámetros</h2>
   <div class="panel" id="panel"></div>
+
+  <h2>Pedales</h2>
+  <div class="panel" id="switches"></div>
 
   <h2>General</h2>
   <div class="panel global" id="global"></div>
@@ -129,6 +138,9 @@ const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_B
 // block 7: the pedal's store (presets and NAM models in its flash)
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5 };
 const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
+// block 8: the footswitches (examples/tankg_fx/fx_switch.h): action = type << 7 | argument, per switch tap / double / long
+const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8 };
+const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_DOUBLE = 13;
 const SLOTS = 5, G_MUTE = 1 + SLOTS;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
@@ -162,7 +174,8 @@ const BLOCKS = {
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
 const state = { 0: [1023, 5, 1, 4, 2, 3, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
-                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1], 6: new Array(15).fill(0) };
+                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023, 1], 6: new Array(15).fill(0),
+                8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300] };
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
 let selected = 1, sliding = null;
@@ -299,7 +312,7 @@ function renderChain() {
     el.style.setProperty("--c", B.color);
     el.draggable = true;
     el.dataset.id = id;
-    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin modelo") : B.sub}</div><div class="cpu"></div>
+    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin modelo") : switchFor(id)}</div><div class="cpu"></div>
       <div class="foot"><button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>
       <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button><button class="rm" title="Quitar de la cadena">×</button></span></div>`;
     el.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { selected = id; render(); } });
@@ -329,11 +342,11 @@ function renderChain() {
   }
 }
 
-function slider(label, value, fmt, color, oninput, max) {
+function slider(label, value, fmt, color, oninput, max, min) {
   const d = document.createElement("div");
   d.className = "param";
   d.style.setProperty("--c", color);
-  d.innerHTML = `<label><span>${label}</span><b>${fmt(value)}</b></label><input type="range" min="0" max="${max || 1023}" value="${value}">`;
+  d.innerHTML = `<label><span>${label}</span><b>${fmt(value)}</b></label><input type="range" min="${min || 0}" max="${max || 1023}" value="${value}">`;
   const r = d.querySelector("input"), b = d.querySelector("b");
   r.addEventListener("input", () => { const v = Number(r.value); b.textContent = fmt(v); oninput(v); });
   return d;
@@ -542,7 +555,51 @@ function renderPresets() {
   }
 }
 
-function render() { renderPresets(); renderChain(); renderPanel(); renderGlobal(); renderMeters(); }
+// ---- the footswitches ----
+function actions(gesture) {
+  const list = [[0, "Nada"]];
+  for (const id of [1, 2, 3, 4, 5]) list.push([FA.TOGGLE << 7 | id, BLOCKS[id].name + " on / off"]);
+  if (gesture === 0) for (const id of [1, 2, 3, 4, 5]) list.push([FA.MOM << 7 | id, BLOCKS[id].name + " momentáneo"]);
+  list.push([FA.MUTE << 7, "Mute"]);
+  if (gesture === 0) list.push([FA.MUTE_MOM << 7, "Mute momentáneo"]);
+  list.push([FA.NEXT << 7, "Preset siguiente"], [FA.PREV << 7, "Preset anterior"]);
+  for (let i = 0; i < N_PRESETS; i++) list.push([FA.PRESET << 7 | i, "Preset " + (i + 1) + (presets[i] ? ": " + presets[i] : "")]);
+  list.push([FA.TAP_TEMPO << 7, "Tap tempo del delay"]);
+  return list;
+}
+const isMom = (v) => (v >> 7) === FA.MOM || (v >> 7) === FA.MUTE_MOM;
+function renderSwitches() {
+  const el = document.getElementById("switches"), S = state[SWB];
+  if (sliding && el.contains(sliding)) return;
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // (a list open)
+  el.innerHTML = `<div class="switches">${["A", "B", "C", "D"].map((L, s) => `<div class="sw"><div class="letter">${L}</div>
+    ${GESTURES.map((g, k) => `<label>${g}</label><select data-p="${s * 3 + k}"${k && isMom(S[s * 3]) ? " disabled" : ""}>
+      ${actions(k).map(([v, t]) => `<option value="${v}"${v === S[s * 3 + k] ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`).join("")}
+    </div>`).join("")}</div><div class="params" style="margin-top:14px"></div>
+    <div class="hint">El toque actúa al pisar si ese pedal no tiene doble toque ni pulsación larga. Con pulsación larga actúa al
+    soltar; con doble toque espera la ventana de doble toque por si llega la segunda pisada. Un momentáneo dura lo que
+    lo pisas y deja ese pedal sin doble toque ni pulsación larga. La configuración es la misma para todos los presets y
+    el pedal la guarda sola.</div>`;
+  for (const sel of el.querySelectorAll("select"))
+    sel.onchange = () => { const p = Number(sel.dataset.p), v = Number(sel.value);
+      state[SWB][p] = v;
+      if (p % 3 === 0 && isMom(v)) { state[SWB][p + 1] = 0; state[SWB][p + 2] = 0; }   // (the pedal clears them too)
+      sendNow(SWB, p, v); sel.blur(); render(); };
+  const grid = el.querySelector(".params");
+  grid.append(slider("Pulsación larga", S[SW_LONG], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_LONG, v), 2000, 300));
+  grid.append(slider("Ventana de doble toque", S[SW_DOUBLE], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_DOUBLE, v), 600, 150));
+}
+// which footswitch turns a block on and off (for its tile)
+function switchFor(id) {
+  const S = state[SWB], hit = [];
+  for (let s = 0; s < 4; s++) for (let k = 0; k < 3; k++) {
+    const v = S[s * 3 + k];
+    if (((v >> 7) === FA.TOGGLE || (v >> 7) === FA.MOM) && (v & 127) === id) hit.push("ABCD"[s] + (k ? (k === 1 ? " doble" : " largo") : ""));
+  }
+  return hit.length ? "Pedal " + hit.join(", ") : "Sin pedal";
+}
+
+function render() { renderPresets(); renderSwitches(); renderChain(); renderPanel(); renderGlobal(); renderMeters(); }
 
 document.getElementById("connect").onclick = connect;
 document.getElementById("reload").onclick = requestDump;

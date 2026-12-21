@@ -4,6 +4,7 @@
 #include "fx_store.h"
 #include "fx_chain.h"
 #include "fx_nam.h"
+#include "fx_switch.h"
 
 #define SECTOR 0x1000u
 #define USABLE 0xF00u                           /* the last 256 bytes of a sector stay erased */
@@ -22,7 +23,8 @@
 
 typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE) ? 1 : -1];
 
-enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG };
+enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG };
+#define CFG_REC 64u
 struct job {
     uint8_t kind, arg, use_params;
     char name[ST_NAME];
@@ -39,6 +41,10 @@ static struct {                                 /* the job running: q[0] */
     uint8_t started, in_op;
 } run;
 static uint8_t page[PAGE];
+static uint8_t cfg_blob[ST_CFG_MAX], cfg_len, cfg_queued, cfg_sector;
+static uint32_t cfg_pos, cfg_seq;
+static void job_done(int ok);
+static int op(uint32_t kind, uint32_t off, const uint8_t *src, uint32_t n, int *ok);
 
 uint32_t st_dir_dirty;
 uint8_t st_cur_preset = ST_NONE, st_cur_model = ST_NONE, st_cur_dirty, st_result, st_applied;
@@ -109,6 +115,7 @@ static void preset_apply(const uint8_t *b)
             fx_set(blk, p, v[0] | (uint32_t)v[1] << 8);
         }
     st_applied = 1;
+    fs_preset_loaded();
 }
 
 static void preset_build(uint8_t *b, const char *name, uint32_t model)
@@ -194,6 +201,96 @@ void st_name_char(uint32_t c)
 int st_preset_save(uint32_t p) { return p < ST_PRESETS && queue(J_SAVE_PRESET, p, 0); }
 int st_preset_load(uint32_t p) { return p < ST_PRESETS && dir_p[p].used && queue(J_LOAD_PRESET, p, 0); }
 int st_preset_delete(uint32_t p) { return p < ST_PRESETS && dir_p[p].used && queue(J_DEL_PRESET, p, 0); }
+int st_preset_step(int dir)
+{
+    uint32_t i, p = st_cur_preset < ST_PRESETS ? st_cur_preset : (dir > 0 ? ST_PRESETS - 1u : 0u);
+    for (i = 0; i < ST_PRESETS; i++) {
+        p = dir > 0 ? (p + 1u) % ST_PRESETS : (p + ST_PRESETS - 1u) % ST_PRESETS;
+        if (dir_p[p].used)
+            return st_preset_load(p);
+    }
+    return 0;
+}
+
+/* ---- the footswitch settings ---- */
+
+static uint32_t cfg_crc(const uint8_t *r)
+{
+    uint32_t c = 0xFFFFFFFFu, i;
+    for (i = 12; i < 12u + r[7]; i++)
+        c = crc32_byte(c, r[i]);
+    return ~c;
+}
+
+int st_cfg_boot(void *dst, uint32_t n)
+{
+    uint8_t r[CFG_REC];
+    uint32_t sec, o, found = 0, used[2] = {0, 0};
+    for (sec = 0; sec < 2u; sec++)
+        for (o = 0; o + CFG_REC <= USABLE; o += CFG_REC) {
+            uint32_t i, blank = 1;
+            if (st_hw_read(ST_CFG_LO + sec * SECTOR + o, r, CFG_REC))
+                break;
+            for (i = 0; i < CFG_REC; i++)
+                if (r[i] != 0xFFu) blank = 0;
+            if (blank)
+                continue;
+            used[sec] = o + CFG_REC;
+            if (is_magic(r, 'C') && r[7] <= ST_CFG_MAX && rd32(r + 8) == cfg_crc(r)) {
+                uint32_t seq = r[4] | (uint32_t)r[5] << 8;
+                if (!found || (int16_t)(uint16_t)(seq - cfg_seq) > 0) {
+                    found = 1;
+                    cfg_seq = seq;
+                    cfg_sector = (uint8_t)sec;
+                    cfg_len = r[7];
+                    bytes_cpy(cfg_blob, r + 12, r[7]);
+                }
+            }
+        }
+    cfg_pos = used[cfg_sector];
+    if (!found || cfg_len != n)
+        return 0;
+    bytes_cpy(dst, cfg_blob, n);
+    return 1;
+}
+
+void st_cfg_save(const void *src, uint32_t n)
+{
+    if (n > ST_CFG_MAX)
+        return;
+    bytes_cpy(cfg_blob, src, n);
+    cfg_len = (uint8_t)n;
+    if (!cfg_queued && queue(J_CFG, 0, 0))
+        cfg_queued = 1;                         /* (one in the queue: it writes the latest) */
+}
+
+static void job_cfg(void)
+{
+    int ok;
+    if (run.idx == 0u) {
+        if (cfg_pos + CFG_REC > USABLE) {       /* this sector is full: erase the other, move there */
+            if (!op(0, ST_CFG_LO + (cfg_sector ^ 1u) * SECTOR, 0, 0, &ok)) return;
+            if (!ok) { cfg_queued = 0; job_done(0); return; }
+            cfg_sector ^= 1u;
+            cfg_pos = 0;
+        }
+        bytes_set(page, 0xFF, CFG_REC);
+        page[0] = 'T'; page[1] = 'G'; page[2] = 'C'; page[3] = '1';
+        cfg_seq = (cfg_seq + 1u) & 0xFFFFu;
+        page[4] = (uint8_t)cfg_seq; page[5] = (uint8_t)(cfg_seq >> 8);
+        page[6] = 0; page[7] = cfg_len;
+        bytes_cpy(page + 12, cfg_blob, cfg_len);
+        wr32(page + 8, cfg_crc(page));
+        cfg_queued = 0;                         /* (a change from here on queues another) */
+        run.idx = 1;
+        return;
+    }
+    if (!op(1, ST_CFG_LO + cfg_sector * SECTOR + cfg_pos, page, CFG_REC, &ok)) return;
+    cfg_pos += CFG_REC;
+    job_done(ok);
+    if (ok) st_result = 0;                      /* (a quiet save: nothing to tell the editor) */
+}
+
 int st_model_use(uint32_t k) { return k < ST_MODELS && dir_m[k].used && queue(J_LOAD_MODEL, k, 1); }
 int st_model_delete(uint32_t k) { return k < ST_MODELS && dir_m[k].used && queue(J_DEL_MODEL, k, 0); }
 void st_model_target(uint32_t k) { target = (uint8_t)(k < ST_MODELS ? k : ST_NONE); }
@@ -231,7 +328,8 @@ static void job_done(int ok)
 static int op(uint32_t kind, uint32_t off, const uint8_t *src, uint32_t n, int *ok)
 {
     int rc;
-    if (off < ST_LO || off + (kind ? n : SECTOR) > ST_HI) { *ok = 0; return 1; }
+    uint32_t end = off + (kind ? n : SECTOR);
+    if (!((off >= ST_LO && end <= ST_HI) || (off >= ST_CFG_LO && end <= ST_CFG_HI))) { *ok = 0; return 1; }
     st_hw_sync();
     rc = st_hw_step(kind, off, src, n, !run.started);
     run.started = 1;
@@ -420,6 +518,7 @@ void st_poll(void)
         run.idx = 0;
         break;
     }
+    case J_CFG: job_cfg(); break;
     case J_LOG:
         log_write(j->arg, &ok, &done);
         if (done) job_done(ok);

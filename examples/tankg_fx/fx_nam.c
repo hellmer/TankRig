@@ -8,12 +8,10 @@
  *                a = LeakyReLU(z, 0.01);  head += a;  l += layer1x1 a + bias   (the last layer skips the 1x1)
  *   output       y = (conv_16(head history) + bias) * head_scale
  *
- * Cost, for the Tank-G's pi32v2 (floats live in the 16 general registers, no fused multiply-add): each frame keeps
- * its three sums in registers through all of a layer's taps; the frames go in runs where no tap's read wraps the
- * ring, so a tap's read is a pointer and an offset. No partial sums go back to memory and nothing spills in the
- * tap loop (checked in the compiler's output: two frames at a time, sharing the weight loads, spilled and was
- * slower). The work goes in sub-blocks of 32 frames, so each layer's history ring needs only lookback + 32
- * columns. */
+ * Everything between the block's input and the head is in integers, because of what the Tank-G's pi32v2 does per cycle
+ * (360 MHz): a float add or multiply takes two; a 64-bit multiply-add, two; two 16-bit multiply-adds in one instruction,
+ * one; a load of a word, two. So the convolutions (nine tenths of the multiplies) are in 16 bits, one instruction doing a
+ * weight for two frames, and the rest in 32 with 64-bit products. The work goes in sub-blocks of 32 frames. */
 #include "fx_nam.h"
 #ifdef __PI32V2__
 #include "fx_nam_conv.h"
@@ -28,8 +26,9 @@
 static const uint8_t kern[LAYERS] = {6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 15, 15, 6, 6, 6, 6, 6, 6, 6};
 static const uint16_t dil[LAYERS] = {1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239, 1, 13, 1, 3, 7, 17, 41,
                                      101, 239};
-/* ring sizes, (K - 1) * dilation + SUB, in columns of 3 floats: 7067 columns, 83 KB */
-#define HIST_COLS 7067u
+/* each layer's ring: (K - 1) * dilation + SUB columns of 3 words, then its first SUB columns again, so that no read of a
+ * sub-block wraps. In all 7803 columns, 91 KB */
+#define HIST_COLS 7803u
 
 /* one set of weights: while a new model arrives the block is silent (it starts from an empty history anyway) */
 static union { uint32_t u[NAM_WEIGHTS]; float f[NAM_WEIGHTS]; } wbuf;
@@ -41,18 +40,15 @@ static volatile uint8_t w_state = W_NONE;
 static volatile uint8_t loaded;
 static uint8_t rx_bad;
 
-static float *hist;                             /* HIST_COLS * CH floats of the chain's shared memory (nam_attach) */
-static float *h_base[LAYERS];                   /* (16-bit layers: words, see ring16) */
+static uint32_t *hist;                          /* HIST_COLS * CH words of the chain's shared memory (nam_attach) */
+static uint32_t *h_base[LAYERS];
 static uint16_t h_size[LAYERS], h_wp[LAYERS];
 static float head_hist[(HEAD_K - 1 + SUB) * CH];
-/* a sub-block between the two halves of the model (SPLIT): its input, the layers' running input and the head's
- * sum; two of them, so the second core can run the first half of one while this core runs the second half of the
- * one before (nam_process) */
-static float lin0[SUB * CH], cond0[SUB], hh0[SUB * CH];
-static float lin1[SUB * CH], cond1[SUB], hh1[SUB * CH];
-#define LIN(S) ((S) ? lin1 : lin0)
-#define COND(S) ((S) ? cond1 : cond0)
-#define HH(S) ((S) ? hh1 : hh0)
+/* a sub-block on its way through the layers: per frame, the layers' running input (3, x sl), the block's input (x SC)
+ * and the head's sum (3, x sz). Two of them, so the second core can run the first half of one while this core runs the
+ * second half of the one before (nam_process) */
+static int32_t rec0[SUB * 7u], rec1[SUB * 7u];
+#define REC(S) ((S) ? rec1 : rec0)
 #define SPLIT 13u                               /* layers 0..12 | 13..22 and the head: about 820 | 830 MACs a frame */
 /* two cores: the sub-block whose second half is still to do (its frames; 0: none), its slot, and the output waiting,
  * which starts as SUB samples of silence: the two-core pipeline's latency */
@@ -60,27 +56,35 @@ static float obuf[128u + SUB];
 static uint32_t o_n, pend_nf, pend_S;
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
-/* The layers from FLOAT_LAYERS on convolve in 16 bits: weights scaled by a power of two per layer (so that a sum can
- * not overflow 32 bits), inputs by one that halves when a sample does not fit (h_scale). The first layers stay in
- * float: an error there goes through all the rest. Simulated on seven captures, the error is under what noise of
- * -87 dBFS at the input does. */
-#ifndef FLOAT_LAYERS
-#define FLOAT_LAYERS 4
-#endif
-#define TAPS16 (156 - 6 * FLOAT_LAYERS)
+/* The convolutions' numbers: weights scaled by a power of two per layer, so that a sum can not overflow 32 bits; inputs
+ * by one that starts high and halves when a sample does not fit (h_scale), with the rounding error carried to the next
+ * sample. Compared with the float model on seven captures, the error stays under what noise of -87 dBFS at the input
+ * makes. */
+#define TAPS 156
+#define KN 17                                   /* a layer's constants: 0 layer1x1 [out][in], 9 mixin, 12 sums -> sz,
+                                                 * 13 the leak, 14 biases */
 #ifdef __PI32V2__                               /* in the code's RAM, where there is room for it */
 #define STR_(x) #x
 #define STR(x) STR_(x)
 extern uint32_t w16[];                          /* per tap: w1:w0 w3:w2 w5:w4 w7:w6 0:w8 */
-__asm__(".section .ram_text,\"ax\",@progbits\n.align 2\nw16:\n.space " STR(TAPS16) " * 20\n.text\n");
+extern int32_t kc[][KN];
+__asm__(".section .ram_text,\"ax\",@progbits\n.align 4\nw16:\n.space " STR(TAPS) " * 20\nkc:\n.space " STR(LAYERS) " * " STR(KN) " * 4\n.text\n");
 #else
-static uint32_t w16[TAPS16 * 5];
+static uint32_t w16[TAPS * 5];
+static int32_t kc[LAYERS][KN];
 #endif
-static float w16_inv[LAYERS], h_scale[LAYERS];
+static float w16_scale[LAYERS], h_scale[LAYERS];
 static volatile uint8_t rescaling[LAYERS];
 
+/* the scales, per half: a layer's output, and the running input (an eighth: so a layer1x1 weight can be up to 4). The
+ * second half's numbers are larger, and its sums' scales smaller */
+static const float sz[2] = {524288.0f, 262144.0f}, sl[2] = {65536.0f, 32768.0f};
+#define HALF_SHIFT 1                            /* from the first's to the second's */
+#define SC 33554432.0f                          /* 2^25: the block's input */
+#define HALF(l) ((l) >= SPLIT)
+
 int nam_loaded(void) { return loaded; }
-const uint32_t nam_bytes = HIST_COLS * CH * sizeof(float);
+const uint32_t nam_bytes = HIST_COLS * CH * sizeof(uint32_t);
 
 /* ---- receiving (main loop: integers only) ---- */
 
@@ -168,12 +172,12 @@ static void reset_history(void)
         h_base[l] = &hist[at * CH];
         h_size[l] = (uint16_t)((kern[l] - 1u) * dil[l] + SUB);
         h_wp[l] = 0;
-        h_scale[l] = 16384.0f;
+        h_scale[l] = sl[HALF(l)] < 32768.0f ? sl[HALF(l)] : 32768.0f;
         rescaling[l] = 0;
-        at += h_size[l];
+        at += h_size[l] + SUB;
     }
     for (i = 0; i < HIST_COLS * CH; i++)
-        hist[i] = 0.0f;
+        hist[i] = 0;
     for (i = 0; i < (HEAD_K - 1 + SUB) * CH; i++)
         head_hist[i] = 0.0f;
     for (i = 0; i < SUB; i++)
@@ -185,99 +189,11 @@ static void reset_history(void)
 
 void nam_attach(float *mem)
 {
-    hist = mem;
+    hist = (uint32_t *)mem;
     reset_history();
 }
 
-/* after the convolution: LeakyReLU, into the head's sum, and the layer's 1x1 back into its input */
-static inline __attribute__((always_inline)) void post(uint32_t f, float a0, float a1, float a2, int first, int last,
-                                                       float *hh, const float *lw, const float *lb, const uint32_t S)
-{
-    a0 = a0 >= 0.0f ? a0 : 0.01f * a0;
-    a1 = a1 >= 0.0f ? a1 : 0.01f * a1;
-    a2 = a2 >= 0.0f ? a2 : 0.01f * a2;
-    if (first) {
-        hh[f * 3u] = a0; hh[f * 3u + 1u] = a1; hh[f * 3u + 2u] = a2;
-    } else {
-        hh[f * 3u] += a0; hh[f * 3u + 1u] += a1; hh[f * 3u + 2u] += a2;
-    }
-    if (!last) {
-        float *li = &LIN(S)[f * 3u];
-        li[0] += lb[0] + lw[0] * a0 + lw[3] * a1 + lw[6] * a2;
-        li[1] += lb[1] + lw[1] * a0 + lw[4] * a1 + lw[7] * a2;
-        li[2] += lb[2] + lw[2] * a0 + lw[5] * a1 + lw[8] * a2;
-    }
-}
-
-#ifndef NAM_FAST
-#define NAM_FAST 1
-#endif
-/* one layer over nf frames; K is a constant at each call */
-static inline __attribute__((always_inline)) void layer_k(const float *w, uint32_t l, uint32_t nf, int first, int last,
-                                                          const uint32_t K, const uint32_t S)
-{
-    const uint32_t D = dil[l], size = h_size[l];
-    float *h = h_base[l];
-    const float *cb = w + K * 9u, *mw = cb + 3, *lw = mw + 3, *lb = lw + 9;
-    float *hh = HH(S), *lin = LIN(S);
-    const float *cond = COND(S);
-    uint32_t wp = h_wp[l], k, f, start[15];
-
-    for (f = 0; f < nf; f++) {                  /* the block's input into the ring */
-        uint32_t c = wp + f >= size ? wp + f - size : wp + f;
-        h[c * 3u] = lin[f * 3u];
-        h[c * 3u + 1u] = lin[f * 3u + 1u];
-        h[c * 3u + 2u] = lin[f * 3u + 2u];
-    }
-    wp += nf;
-    if (wp >= size) wp -= size;
-    h_wp[l] = (uint16_t)wp;
-    for (k = 0; k < K; k++) {                   /* each tap's first column */
-        uint32_t back = (K - 1u - k) * D + nf;
-        start[k] = wp >= back ? wp - back : wp + size - back;
-    }
-
-    /* frames in runs where no tap's read wraps around the ring: inside a run each tap reads straight on */
-    f = 0;
-    while (f < nf) {
-        const float *p[15];
-        uint32_t end = nf, fr;
-        for (k = 0; k < K; k++) {
-            uint32_t c = start[k] + f;
-            if (c >= size) c -= size;
-            if (size - c < end - f) end = f + (size - c);   /* this tap wraps at frame f + (size - c) */
-            p[k] = &h[c * 3u];
-        }
-        fr = f;
-#ifdef __PI32V2__
-        for (; NAM_FAST && fr + 2u <= end; fr += 2u) {      /* two frames at a time; an odd one goes below */
-            const float x0 = cond[fr], x1 = cond[fr + 1u];
-            float z[6] = {cb[0] + mw[0] * x0, cb[1] + mw[1] * x0, cb[2] + mw[2] * x0,
-                          cb[0] + mw[0] * x1, cb[1] + mw[1] * x1, cb[2] + mw[2] * x1};
-            if (K == 6u) nam_conv6(w, z, p); else nam_conv15(w, z, p);
-            for (k = 0; k < K; k++) p[k] += 6;
-            post(fr, z[0], z[1], z[2], first, last, hh, lw, lb, S);
-            post(fr + 1u, z[3], z[4], z[5], first, last, hh, lw, lb, S);
-        }
-#endif
-        for (k = 0; k < K; k++) p[k] -= (fr - f) * 3u;
-        for (; fr < end; fr++) {
-            const float x = cond[fr];
-            float a0 = cb[0] + mw[0] * x, a1 = cb[1] + mw[1] * x, a2 = cb[2] + mw[2] * x;
-            const float *wk = w;
-            const uint32_t o = (fr - f) * 3u;
-            for (k = 0; k < K; k++, wk += 9) {
-                const float *sp = p[k] + o;
-                const float s0 = sp[0], s1 = sp[1], s2 = sp[2];
-                a0 += wk[0] * s0; a1 += wk[1] * s0; a2 += wk[2] * s0;
-                a0 += wk[3] * s1; a1 += wk[4] * s1; a2 += wk[5] * s1;
-                a0 += wk[6] * s2; a1 += wk[7] * s2; a2 += wk[8] * s2;
-            }
-            post(fr, a0, a1, a2, first, last, hh, lw, lb, S);
-        }
-        f = end;
-    }
-}
+#define NOINLINE __attribute__((noinline))       /* (inlined, its copies only take room in the code cache) */
 
 static uint32_t w_at[LAYERS + 1u];              /* each layer's first weight; [LAYERS]: the head's */
 
@@ -288,15 +204,20 @@ static inline __attribute__((always_inline)) uint32_t round_bits(float v)
     return b.u;                                 /* 0x4B400000 + the integer */
 }
 
+static float kc_scale[LAYERS];                  /* the h_scale they are for (0: none) */
+/* The layer1x1 biases are left out of the running input and added, through the convolution, to the later layers'
+ * biases: they are constants. What is left out of each layer's input: */
+static float lin_bias[LAYERS][CH];
 /* a new model's weights in 16 bits */
 static void prepare(const float *w)
 {
     uint32_t l, k, i, o, n = 0;
     for (l = 0; l < LAYERS; l++) {
         const float *c = w + w_at[l];
-        float s = 32768.0f, top = 0.0f, sum = 0.0f;
-        if (l < FLOAT_LAYERS)
-            continue;
+        float s = 16384.0f, top = 0.0f, sum = 0.0f;
+        kc_scale[l] = 0.0f;
+        for (i = 0; i < 3u; i++)                /* (the bias is the last three of the layer before) */
+            lin_bias[l][i] = l ? lin_bias[l - 1u][i] + c[(int)i - 3] : 0.0f;
         for (o = 0; o < 3u; o++) {              /* the largest weight, the largest sum of an output's weights */
             float t = 0.0f;
             for (i = o; i < kern[l] * 9u; i += 3u) {
@@ -308,163 +229,218 @@ static void prepare(const float *w)
         }
         while (s > 1.0f / 1048576.0f && (top * s > 32767.0f || sum * s > 65000.0f))
             s *= 0.5f;
-        w16_inv[l] = 1.0f / s;
+        w16_scale[l] = s;
         for (k = 0; k < kern[l]; k++, c += 9)
             for (i = 0; i < 9u; i += 2u)
                 w16[n++] = (round_bits(c[i] * s) & 0xFFFFu) | (i < 8u ? round_bits(c[i + 1u] * s) << 16 : 0u);
     }
 }
 
-/* the block's input into a 16-bit layer's ring: each word a sample (low half) and the next frame's (high half) */
-static inline __attribute__((always_inline)) void ring16(uint32_t *h, uint32_t l, uint32_t nf, const float *lin)
+/* ---- the layers ---- */
+static int32_t fix(float v)                     /* (saturated) */
 {
-    const uint32_t size = h_size[l], wp = h_wp[l];
-    for (;;) {
-        const float sc = h_scale[l];
-        uint32_t *p = &h[(wp ? wp - 1u : size - 1u) * 3u], *e = &h[size * 3u], f, over = 0;
-        uint32_t b0 = p[0], b1 = p[1], b2 = p[2];
-        for (f = 0; f < nf * 3u; f += 3u) {
-            uint32_t n0 = round_bits(lin[f] * sc), n1 = round_bits(lin[f + 1u] * sc), n2 = round_bits(lin[f + 2u] * sc);
-            over |= (n0 - 0x4B3F8000u) | (n1 - 0x4B3F8000u) | (n2 - 0x4B3F8000u);
-            p[0] = (b0 & 0xFFFFu) | n0 << 16;
-            p[1] = (b1 & 0xFFFFu) | n1 << 16;
-            p[2] = (b2 & 0xFFFFu) | n2 << 16;
-            p += 3;
-            if (p == e) p = h;
-            b0 = n0; b1 = n1; b2 = n2;
-        }
-        p[0] = b0 & 0xFFFFu; p[1] = b1 & 0xFFFFu; p[2] = b2 & 0xFFFFu;
-        if (!(over >> 16) || sc < 1.0f / 65536.0f)
-            return;
-        rescaling[l] = 1;                       /* one does not fit: the whole ring at half the scale, and again */
-        __asm__ volatile("" ::: "memory");
-        for (f = 0; f < size * 3u; f++) {
-            int32_t v = (int32_t)h[f];
-            h[f] = ((uint32_t)(v >> 1) & 0xFFFF0000u) | ((uint32_t)((int32_t)((uint32_t)v << 16) >> 17) & 0xFFFFu);
-        }
-        h_scale[l] = sc * 0.5f;
-        __asm__ volatile("" ::: "memory");
-        rescaling[l] = 0;
-    }
+    return v >= 2147483520.0f ? 2147483520 : v <= -2147483520.0f ? -2147483520 : (int32_t)(v + (v < 0.0f ? -0.5f : 0.5f));
 }
 
-#ifndef __PI32V2__                              /* (what the assembly does, for tests on a computer) */
-static void conv16_c(const uint32_t *w, int32_t *sums, const uint32_t **taps, uint32_t K)
+static NOINLINE void constants(const float *w, uint32_t l)
 {
-    uint32_t k, i, fr;
-    for (i = 0; i < 6u; i++) sums[i] = 0;
-    for (k = 0; k < K; taps[k++] += 6, w += 5)
-        for (i = 0; i < 9u; i++)
-            for (fr = 0; fr < 2u; fr++)
-                sums[i % 3u * 2u + fr] += (int16_t)(w[i / 2u] >> (i % 2u * 16u)) * (int16_t)(taps[k][i / 3u] >> (fr * 16u));
+    const uint32_t K = kern[l];
+    const float *cb = w + K * 9u, *mw = cb + 3, *lw = mw + 3, z = sz[HALF(l)];
+    const float sum = h_scale[l] * w16_scale[l];    /* a sum's scale */
+    int32_t *k = kc[l];
+    uint32_t i, o;
+    for (o = 0; o < 3u; o++) {
+        float b = cb[o];
+        for (i = 0; i < K * 3u; i++) b += w[i * 3u + o] * lin_bias[l][i % 3u];
+        k[14u + o] = fix(b * sum);
+        k[9u + o] = fix(mw[o] * (z / SC * 4294967296.0f));
+        for (i = 0; i < 3u; i++)                /* (the last layer has no layer1x1) */
+            k[o * 3u + i] = l == LAYERS - 1u ? 0 : fix(lw[i * 3u + o] * (4294967296.0f / 8.0f));
+    }
+    k[12] = fix(4294967296.0f * z / sum);
+    k[13] = 42949673;                           /* 0.01 * 2^32 */
+    kc_scale[l] = h_scale[l];
 }
-#define nam_conv16_6(w, s, t) conv16_c(w, s, t, 6u)
-#define nam_conv16_15(w, s, t) conv16_c(w, s, t, 15u)
+
+static int32_t log2_of(float v)                 /* (of a power of two) */
+{
+    union { float f; uint32_t u; } b = {v};
+    return (int32_t)(b.u >> 23) - 127;
+}
+
+/* a sample does not fit: the whole ring at a smaller scale */
+static NOINLINE void shrink_ring(uint32_t l, uint32_t by)
+{
+    int16_t *h = (int16_t *)h_base[l];
+    uint32_t f;
+    rescaling[l] = 1;
+    __asm__ volatile("" ::: "memory");
+    for (f = 0; f < (h_size[l] + SUB) * 6u; f++)
+        h[f] = (int16_t)(h[f] >> by);
+    h_scale[l] *= 1.0f / (float)(1u << by);
+    __asm__ volatile("" ::: "memory");
+    rescaling[l] = 0;
+}
+
+/* (the inner loops are in assembly; the C here is the same, bit for bit, for tests on a computer) */
+#ifndef __PI32V2__
+/* nf frames of the running input into a ring, 16 bits, from the column before them (little endian: a word's low half is
+ * its frame, the high half the next one). Each sample's rounding error is added to the next. Over 16 bits: one did not
+ * fit */
+static uint32_t ring_c(int16_t *p, const int32_t *rec, uint32_t nf, uint32_t sh)
+{
+    const int32_t mask = (int32_t)((1u << sh) - 1u);
+    int32_t e[3] = {mask >> 1, mask >> 1, mask >> 1};
+    uint32_t over = 0, i;
+    for (; nf; nf--, rec += 7, p += 6)
+        for (i = 0; i < 3u; i++) {
+            int32_t n;
+            e[i] += rec[i];
+            n = e[i] >> sh;
+            e[i] &= mask;
+            p[i * 2u + 1u] = p[i * 2u + 6u] = (int16_t)n;
+            over |= (uint32_t)(n + 32768);
+        }
+    return over;
+}
+#define nam_ring ring_c
 #endif
 
-/* layer_k in 16 bits, two frames at a time */
-static inline __attribute__((always_inline)) void layer16_k(const float *w, uint32_t l, uint32_t nf, int last,
-                                                            const uint32_t K, const uint32_t S)
+/* the running input into a layer's ring, 16 bits: each word a frame (low half) and the next (high half) */
+static inline void copy3(uint32_t *to, const uint32_t *from) { to[0] = from[0]; to[1] = from[1]; to[2] = from[2]; }
+static NOINLINE void ring_write(uint32_t l, uint32_t nf, int32_t *rec)
 {
-    const uint32_t D = dil[l], size = h_size[l], *wi = &w16[((w_at[l] - w_at[FLOAT_LAYERS]) - 18u * (l - FLOAT_LAYERS)) / 9u * 5u];
-    uint32_t *h = (uint32_t *)h_base[l];
-    const float *cb = w + K * 9u, *mw = cb + 3, *lw = mw + 3, *lb = lw + 9;
-    float *hh = HH(S), *lin = LIN(S), inv;
-    const float *cond = COND(S);
-    uint32_t wp, k, f = 0, start[15];
-
-    ring16(h, l, nf, lin);
-    inv = w16_inv[l] / h_scale[l];
-    wp = h_wp[l] + nf;
-    if (wp >= size) wp -= size;
-    h_wp[l] = (uint16_t)wp;
-    for (k = 0; k < K; k++) {                   /* each tap's first column */
-        uint32_t back = (K - 1u - k) * D + nf;
-        start[k] = wp >= back ? wp - back : wp + size - back;
+    const uint32_t size = h_size[l], first = (h_wp[l] ? h_wp[l] : size) - 1u;
+    uint32_t *const h = h_base[l];
+    for (;;) {
+        const uint32_t sh = (uint32_t)(log2_of(sl[HALF(l)]) - log2_of(h_scale[l]));
+        uint32_t f;
+        if (!(nam_ring((int16_t *)&h[first * 3u], rec, nf, sh) >> 16))
+            break;
+        {
+            uint32_t by = 0, room = 0, i;       /* halvings to fit, and how many kc[12] has room for */
+            float sum = h_scale[l] * w16_scale[l];
+            int32_t top = (int32_t)(32767u << sh);
+            for (f = 0; f < nf * 7u; f += 7u)
+                for (i = 0; i < 3u; i++)
+                    while (by < 16u && (rec[f + i] >> by > top || rec[f + i] >> by < -top)) by++;
+            while (room < by && sum >= sz[HALF(l)] * 8.0f) { room++; sum *= 0.5f; }
+            if (room < by) {                    /* louder than there is room for: clipped */
+                top = (int32_t)(32767u << (sh + room));
+                for (f = 0; f < nf * 7u; f += 7u)
+                    for (i = 0; i < 3u; i++)
+                        rec[f + i] = rec[f + i] > top ? top : rec[f + i] < -top ? -top : rec[f + i];
+            }
+            if (room) shrink_ring(l, room);
+        }
     }
-    while (f < nf) {                            /* runs of pairs in which no tap wraps (a pair may start in the ring's */
-        const uint32_t *p[15];                  /* last column: its word has the next frame too) */
-        uint32_t end = nf;
-        for (k = 0; k < K; k++) {
-            uint32_t c = start[k] + f;
-            if (c >= size) c -= size;
-            if (size - c < end - f) end = f + ((size - c + 1u) & ~1u);
-            p[k] = &h[c * 3u];
-        }
-        for (; f < end; f += 2u) {
-            int32_t z[6];
-            float x = cond[f];
-            if (K == 6u) nam_conv16_6(wi, z, p); else nam_conv16_15(wi, z, p);
-            post(f, cb[0] + mw[0] * x + (float)z[0] * inv, cb[1] + mw[1] * x + (float)z[2] * inv,
-                 cb[2] + mw[2] * x + (float)z[4] * inv, 0, last, hh, lw, lb, S);
-            if (f + 1u == nf) break;            /* an odd last frame: the pair's second is not there yet */
-            x = cond[f + 1u];
-            post(f + 1u, cb[0] + mw[0] * x + (float)z[1] * inv, cb[1] + mw[1] * x + (float)z[3] * inv,
-                 cb[2] + mw[2] * x + (float)z[5] * inv, 0, last, hh, lw, lb, S);
-        }
-        f = end;
+    {                                           /* what is in the first SUB columns or their copy: into the other */
+        uint32_t c, end = first + nf + 1u;
+        for (c = first; c < end && c < SUB; c++) copy3(&h[(c + size) * 3u], &h[c * 3u]);
+        for (c = c < size ? size : c; c < end; c++) copy3(&h[(c - size) * 3u], &h[c * 3u]);
     }
 }
 
-#define LAYER_FNS(S)                                                                                            \
-    static void layer6_first_##S(const float *w, uint32_t nf) { layer_k(w, 0, nf, 1, 0, 6u, S); }                \
-    static void layer6_##S(const float *w, uint32_t l, uint32_t nf) { layer_k(w, l, nf, 0, 0, 6u, S); }          \
-    static void layer16_##S(const float *w, uint32_t l, uint32_t nf) { layer16_k(w, l, nf, 0, 6u, S); }          \
-    static void layer16_last_##S(const float *w, uint32_t l, uint32_t nf) { layer16_k(w, l, nf, 1, 6u, S); }     \
-    static void layer16_15_##S(const float *w, uint32_t l, uint32_t nf) { layer16_k(w, l, nf, 0, 15u, S); }
-LAYER_FNS(0)
-LAYER_FNS(1)
+/* n pairs of frames; taps[k]: tap k's first column. */
+struct pairs { const uint32_t *w; const uint32_t **taps; int32_t *rec; const int32_t *k; uint32_t n; };
+#ifndef __PI32V2__
+static void pairs_c(struct pairs *j, uint32_t K)
+{
+    for (; j->n; j->n--, j->rec += 14) {
+        const uint32_t *w = j->w;
+        const int32_t *kt = j->k;
+        int32_t z[6];
+        uint32_t k, i, fr;
+        for (i = 0; i < 6u; i++) z[i] = kt[14u + i / 2u];
+        for (k = 0; k < K; k++, w += 5) {
+            for (i = 0; i < 9u; i++)
+                for (fr = 0; fr < 2u; fr++) {   /* (saturated) */
+                    int64_t s = (int64_t)z[i % 3u * 2u + fr] + (int16_t)(w[i / 2u] >> (i % 2u * 16u)) * (int16_t)(j->taps[k][i / 3u] >> (fr * 16u));
+                    z[i % 3u * 2u + fr] = s > 2147483647 ? 2147483647 : s < -2147483647 - 1 ? -2147483647 - 1 : (int32_t)s;
+                }
+            j->taps[k] += 6;
+        }
+        for (i = 0; i < 6u; i++) {              /* the mixin, LeakyReLU, the head's sum */
+            int32_t *r = j->rec + i % 2u * 7u;
+            int64_t v = (int64_t)z[i] * kt[12] + (int64_t)r[3] * kt[9u + i / 2u];
+            if (v < 0) v = (v >> 32) * kt[13];
+            z[i] = (int32_t)(v >> 32);
+            r[4u + i / 2u] += z[i];
+        }
+        for (i = 0; i < 6u; i++) {              /* the layer1x1 */
+            int32_t *r = j->rec + i % 2u * 7u + i / 2u;
+            int64_t s = 0;
+            for (k = 0; k < 3u; k++) s += (int64_t)z[k * 2u + i % 2u] * kt[i / 2u * 3u + k];
+            *r += (int32_t)(s >> 32);
+        }
+    }
+}
+#define nam_pairs6(j) pairs_c(j, 6u)
+#define nam_pairs15(j) pairs_c(j, 15u)
+#endif
 
-#define LAYERS_IN(S)                                                                                            \
-    if (l == 0) layer6_first_##S(lw, nf);                                                                       \
-    else if (l < FLOAT_LAYERS) layer6_##S(lw, l, nf);                                                           \
-    else if (l == LAYERS - 1u) layer16_last_##S(lw, l, nf);                                                     \
-    else if (kern[l] == 15u) layer16_15_##S(lw, l, nf);                                                         \
-    else layer16_##S(lw, l, nf);
-static void layers(uint32_t S, const float *w, uint32_t from, uint32_t to, uint32_t nf)
+static void layers(int32_t *rec, const float *w, uint32_t from, uint32_t to, uint32_t nf)
 {
     uint32_t l;
+    const uint32_t *w16_at = &w16[from ? (w_at[from] - CH - 18u * from) / 9u * 5u : 0u];
     for (l = from; l < to; l++) {
-        const float *lw = w + w_at[l];
-        if (S) { LAYERS_IN(1) } else { LAYERS_IN(0) }
+        const uint32_t K = kern[l], size = h_size[l];
+        const uint32_t *taps[15];
+        struct pairs j = {w16_at, taps, rec, kc[l], (nf + 1u) / 2u};    /* an odd last frame: its pair is scratch */
+        uint32_t k, c;
+        ring_write(l, nf, rec);
+        if (kc_scale[l] != h_scale[l]) constants(w + w_at[l], l);
+        c = h_wp[l] + size - (K - 1u) * dil[l]; /* the first tap's column */
+        for (k = 0; k < K; k++, c += dil[l]) {
+            if (c >= size) c -= size;
+            taps[k] = &h_base[l][c * 3u];
+        }
+        h_wp[l] = (uint16_t)(h_wp[l] + nf >= size ? h_wp[l] + nf - size : h_wp[l] + nf);
+        if (K == 6u) nam_pairs6(&j); else nam_pairs15(&j);
+        w16_at += K * 5u;
     }
 }
 
 /* the first half: the sub-block's input, layers 0..SPLIT-1 (on either core) */
 static void stage_a(uint32_t S, const float *w, const float *x, uint32_t nf, float in_gain)
 {
-    float *cond = COND(S), *lin = LIN(S);
+    int32_t *r = REC(S);
     uint32_t f;
-    for (f = 0; f < nf; f++) {
+    for (f = 0; f < nf; f++, r += 7) {
         float v = x[f] * in_gain;
-        cond[f] = v;
-        lin[f * 3u] = w[0] * v;
-        lin[f * 3u + 1u] = w[1] * v;
-        lin[f * 3u + 2u] = w[2] * v;
+        r[0] = fix(w[0] * sl[0] * v);
+        r[1] = fix(w[1] * sl[0] * v);
+        r[2] = fix(w[2] * sl[0] * v);
+        r[3] = fix(v * SC);
+        r[4] = r[5] = r[6] = 0;
     }
-    layers(S, w, 0, SPLIT, nf);
+    layers(REC(S), w, 0, SPLIT, nf);
 }
 
 /* the second half: layers SPLIT..22, then the head over its last 16 columns, into x (this core) */
 static void stage_b(uint32_t S, const float *w, float *x, uint32_t nf, float out)
 {
-    const float *hs = HH(S);
+    int32_t *r = REC(S);
     uint32_t f, k, at = w_at[LAYERS];
     float hb;
-    layers(S, w, SPLIT, LAYERS, nf);
-    for (f = 0; f < nf * CH; f++)
-        head_hist[(HEAD_K - 1u) * CH + f] = hs[f];
+    for (f = 0; f < nf * 7u; f += 7u)           /* to the second half's scales */
+        for (k = 0; k < 7u; k++)
+            if (k != 3u) r[f + k] >>= HALF_SHIFT;
+    layers(r, w, SPLIT, LAYERS, nf);
+    for (f = 0; f < nf; f++)
+        for (k = 0; k < CH; k++)
+            head_hist[(HEAD_K - 1u + f) * CH + k] = (float)r[f * 7u + 4u + k];
     hb = w[at + HEAD_K * CH];
     out *= w[at + HEAD_K * CH + 1u];            /* the head scale */
     for (f = 0; f < nf; f++) {
         const float *hw = w + at, *s = &head_hist[f * CH];
-        float y0 = hb, y1 = 0.0f;               /* (two sums: shorter dependency chains) */
+        float y0 = 0.0f, y1 = 0.0f;               /* (two sums: shorter dependency chains) */
         for (k = 0; k < HEAD_K; k += 2u, hw += 6, s += 6) {
             y0 += hw[0] * s[0] + hw[1] * s[1] + hw[2] * s[2];
             y1 += hw[3] * s[3] + hw[4] * s[4] + hw[5] * s[5];
         }
         if (fade < 1.0f) fade += 1.0f / 8192.0f;   /* 0.19 s */
-        x[f] = (y0 + y1) * out * fade;
+        x[f] = ((y0 + y1) * (1.0f / sz[1]) + hb) * out * fade;
     }
     for (f = 0; f < (HEAD_K - 1u) * CH; f++)       /* keep the last 15 columns for the next pass */
         head_hist[f] = head_hist[nf * CH + f];
@@ -539,7 +515,7 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
                 h_wp[l] = wp_keep[l];
                 if (rescaling[l]) {             /* cut off while halving a ring: half of it is lost, so all of it */
                     uint32_t i;
-                    for (i = 0; i < h_size[l] * 3u; i++) h_base[l][i] = 0.0f;
+                    for (i = 0; i < (h_size[l] + SUB) * 3u; i++) h_base[l][i] = 0;
                     rescaling[l] = 0;
                 }
             }

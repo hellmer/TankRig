@@ -1,61 +1,23 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 tankg-fw contributors
-"""Writes examples/tankg_fx/fx_nam_conv.h: the NAM convolution of one layer (K taps, 3x3 weights) for two frames at
-once, in pi32v2 assembly. One float operation in every slot, multiplies and adds taking turns, each product added five
-slots after it is made (three temporaries), and every load paired with a float operation ("#"). The additions keep the
-order of the C loop, so the result is the same bit for bit.
+"""Writes examples/tankg_fx/fx_nam_conv.h: the inner loops of NAM's layers in pi32v2 assembly, the same as ring_c() and
+pairs_c() in fx_nam.c. In the convolution one instruction multiplies a 16-bit weight by an input's two frames and adds
+each product to its own 32-bit sum (three register pairs: one per output, the low register the first frame). The rest
+uses 64-bit multiply-adds, whose high words are the results. "#": in parallel with the next instruction.
 
   python3 tools/gen_nam_conv.py > examples/tankg_fx/fx_nam_conv.h
 """
-T = ["r6", "r14", "r15"]                        # products
-W = ["r2", "r7"]                                # weights, in turns
-A = ["r8", "r9", "r10", "r11", "r12", "r13"]    # sums: frame 0's three, frame 1's three
 
 
-def conv(K):
-    n = 9 * K * 2                               # products
-    fp, ld = {}, {}
-
-    def load(slot, text):
-        assert slot not in ld, slot
-        ld[slot] = text
-
-    for p in range(n):
-        i, fr = divmod(p, 2)
-        fp[2 * p] = "%s = %s * %s (f)" % (T[p % 3], W[i % 2], ("r3", "r4")[fr])
-        a = A[fr * 3 + i % 3]
-        fp[2 * p + 5] = "%s = %s + %s (f)" % (a, a, T[p % 3])
-    for i in range(2, 9 * K):                   # weight i replaces weight i - 2, last read in slot 4 (i - 2) + 2
-        load(4 * i - 4, "%s = [r0++=4]" % W[i % 2])
-    for g in range(1, 3 * K):                   # the next input's two samples
-        load(12 * g - 3, "r3 = [r1+%d]" % (4 * (g % 3)))
-        load(12 * g - 1, "r4 = [r1+%d]" % (12 + 4 * (g % 3)))
-    for k in range(1, K):                       # the next tap's pointer
-        load(36 * k - 11, "r1 = [r5++=4]")
-    out = ["[--sp] = {rets, r15-r4}", "[--sp] = {r1}", "r5 = r2"]
-    out += ["%s = [r1+%d]" % (a, 4 * j) for j, a in enumerate(A)]
-    out += ["r1 = [r5++=4]", "r2 = [r0++=4]", "r7 = [r0++=4]", "r3 = [r1+0]", "r4 = [r1+12]"]
-    for s in range(max(fp) + 1):
-        f, l = fp.get(s), ld.get(s)
-        if f and l:
-            out += [f + "  #", l]
-        elif f or l:
-            out.append(f or l)
-    out += ["{r1} = [sp++]"]
-    out += ["[r1+%d] = %s" % (4 * j, a) for j, a in enumerate(A)]
-    out += ["{pc, r15-r4} = [sp++]"]
-    return out
-
-
-def conv16(K):
-    """The same over 16-bit weights and inputs: one instruction multiplies a weight by an input's two frames and adds
-    each product to its own 32-bit sum (three register pairs: one per output, the low half the first frame)."""
-    x = [3, 5, 14]                              # the tap's three inputs, both frames in each
-    out = ["[--sp] = {rets, r15-r4}"] + ["r%d = 0" % r for r in range(8, 14)]
-    for k in range(K):
-        out += ["r4 = [r2+0]"] + ["r%d = [r4+%d]" % (r, 4 * i) for i, r in enumerate(x)]
-        out += ["r4 += 24", "r7_r6 = d[r0++=8]", "[r2++=4] = r4"]
+def pairs(K):
+    x = [3, 5, 14]                              # a tap's three inputs, both frames in each
+    out = ["[--sp] = {rets, r15-r4}", "r1 = r0", "1:", "r0 = [r1+0]", "r2 = [r1+4]", "r4 = [r1+12]",
+           "r8 = [r4+56]", "r10 = [r4+60]", "r12 = [r4+64]", "r9 = r8", "r11 = r10", "r13 = r12"]
+    out += ["r4 = [r2+0]"]
+    for k in range(K):                          # (loads go ahead of their use, which would wait for them)
+        out += ["r7_r6 = d[r0++=8]"] + ["r%d = [r4+%d]" % (r, 4 * i) for i, r in enumerate(x)]
+        out += ["r4 += 24", "[r2++=4] = r4"]
         for i in range(9):                      # weight i: input i / 3, output i % 3
             if i == 4:
                 out.append("r7_r6 = d[r0++=8]")
@@ -63,26 +25,61 @@ def conv16(K):
                 out.append("r6 = [r0++=4]")
             a, w, h, r = 8 + 2 * (i % 3), 6 + i // 2 % 2, "lh"[i % 2], x[i // 3]
             out.append("r%d_r%d += r%d.%s,r%d.%s *|* r%d.h,r%d.l (ssat)" % (a + 1, a, w, h, w, h, r, r))
-    return out + ["d[r1+0] = r9_r8", "d[r1+8] = r11_r10", "d[r1+16] = r13_r12", "{pc, r15-r4} = [sp++]"]
+            if i == 5 and k < K - 1:
+                out.append("r4 = [r2+0]")
+    # r8..r13: the sums, output by output, two frames each; they become the layer's outputs
+    out += ["r4 = [r1+12]", "r5 = [r1+8]", "r0 = [r4+48]", "r3 = [r4+52]", "r2 = [r4+36]",
+            "r14 = [r5+12]", "r15 = [r5+40]"]
+    for o in range(3):                          # mixin, LeakyReLU: the two frames in turns, so none waits for itself
+        a, b = 8 + 2 * o, 9 + 2 * o
+        out += ["r7_r6 = r%d * r0 (s)" % a, "r%d_r%d = r%d * r0 (s)" % (b, a, b), "r7_r6 += r14 * r2 (s)",
+                "r%d_r%d += r15 * r2 (s)" % (b, a)]
+        if o < 2:                               # the next output's mixin weight
+            out.append("r2 = [r4+%d]" % (40 + 4 * o))
+        out += ["ifs (r7 < 0) {", "r7_r6 = r7 * r3 (s)", "}", "ifs (r%d < 0) {" % b, "r%d_r%d = r%d * r3 (s)" % (b, a, b), "}",
+                "r%d = r7" % a]
+    H = [2, 6, 0, 3, 14, 15]                    # the head's sum
+    at = [16 + 4 * (i // 2) + 28 * (i % 2) for i in range(6)]
+    out += ["r%d = [r5+%d]" % (r, a) for r, a in zip(H, at)]
+    out += ["r%d = r%d + r%d" % (r, r, 8 + i) for i, r in enumerate(H)]
+    out += ["[r5+%d] = r%d" % (a, r) for r, a in zip(H, at)]
+    W = [0, 2, 3]                               # the layer1x1, output by output
+    out += ["r%d = [r4+%d]" % (r, 4 * i) for i, r in enumerate(W)]
+    for o in range(3):
+        nxt = {2: 0, 4: 1} if o < 2 else {}     # the next output's weights, where the registers are free
+        out += ["r7 = [r5+%d]" % (4 * o), "r15 = [r5+%d]" % (28 + 4 * o), "r6 = 0", "r14 = 0"]
+        if o:
+            out.append("r3 = [r4+%d]" % (12 * o + 8))
+        for i in range(6):
+            m = "%s += r%d * r%d (s)" % (("r7_r6", "r15_r14")[i % 2], W[i // 2], 8 + i)
+            if i in nxt:
+                out += [m + "  #", "r%d = [r4+%d]" % (W[nxt[i]], 12 * (o + 1) + 4 * nxt[i])]
+            else:
+                out.append(m)
+        out += ["[r5+%d] = r7" % (4 * o), "[r5+%d] = r15" % (28 + 4 * o)]
+    return out + ["r5 += 56", "[r1+8] = r5", "r2 = [r1+16]", "r2 += -1", "[r1+16] = r2", "if (r2 != 0) goto 1b",
+                  "{pc, r15-r4} = [sp++]"]
 
 
-def emit(name, lines):
-    print('__asm__(".section .text.%s,\\"ax\\",@progbits\\n.align 2\\n.globl %s\\n.type %s,@function\\n%s:\\n"' % ((name,) * 4))
-    for l in lines:
-        print('        "%s\\n"' % l)
-    print('        ".size %s, .-%s\\n.text\\n");' % (name, name))
+def ring():
+    out = ["[--sp] = {rets, r15-r4}", "r4 = 1", "r4 = r4 << r3", "r4 += -1", "r5 = r4 >> 1", "r6 = r5", "r7 = r5",
+           "r8 = 0", "r9 = 32768", "r10 = r2", "1:"]
+    for i in range(3):
+        e = "r%d" % (5 + i)
+        out += ["r2 = [r1+%d]" % (4 * i), "%s = %s + r2" % (e, e), "r2 = %s >>> r3" % e, "%s = %s & r4" % (e, e),
+                "h[r0+%d] = r2" % (2 + 4 * i), "h[r0+%d] = r2" % (12 + 4 * i), "r2 = r2 + r9", "r8 = r8 | r2"]
+    return out + ["r0 += 12", "r1 += 28", "if (--r10 != 0) goto 1b", "r0 = r8", "{pc, r15-r4} = [sp++]"]
 
 
-print("/* SPDX-License-Identifier: MPL-2.0\n * Copyright (C) 2026 tankg-fw contributors */")
-print("/* Generated by tools/gen_nam_conv.py: do not edit. */\n#pragma once")
-for K in (6, 15):
-    name = "nam_conv%d" % K
-    print("/* sums[6] += the %d taps of two frames; taps[k]: tap k's first frame (3 floats), the second right after */" % K)
-    print("void %s(const float *w, float *sums, const float *const *taps);" % name)
-    emit(name, conv(K))
-for K in (6, 15):
-    name = "nam_conv16_%d" % K
-    print("/* sums[out * 2 + frame] = the %d taps of two frames; w: 5 words a tap, two weights in each (see prepare());\n"
-          " * taps[k]: tap k's first column, 3 words with both frames in each; it is moved on by two frames */" % K)
-    print("void %s(const uint32_t *w, int32_t *sums, const uint32_t **taps);" % name)
-    emit(name, conv16(K))
+if __name__ == "__main__":
+    print("/* SPDX-License-Identifier: MPL-2.0\n * Copyright (C) 2026 tankg-fw contributors */")
+    print("/* Generated by tools/gen_nam_conv.py: do not edit. */\n#pragma once\n#include <stdint.h>")
+    print("struct pairs;                                   /* (fx_nam.c) */")
+    for name, proto, code in (("nam_ring", "uint32_t %s(int16_t *p, const int32_t *rec, uint32_t nf, uint32_t sh);", ring()),
+                              ("nam_pairs6", "void %s(struct pairs *j);", pairs(6)),
+                              ("nam_pairs15", "void %s(struct pairs *j);", pairs(15))):
+        print(proto % name)
+        print('__asm__(".section .text.%s,\\"ax\\",@progbits\\n.align 2\\n.globl %s\\n.type %s,@function\\n%s:\\n"' % ((name,) * 4))
+        for l in code:
+            print('        "%s\\n"' % l)
+        print('        ".size %s, .-%s\\n.text\\n");' % (name, name))

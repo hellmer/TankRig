@@ -81,7 +81,7 @@ static inline int32_t to_q(float v)
 static __attribute__((noinline)) float fir(const int16_t *k, uint32_t phases, uint32_t taps, uint32_t ph,
                                            const int32_t *s)
 {
-    int64_t a = 0;
+    int64_t a = 0, b = 0;                        /* (in turns: a sum waits for its last multiply-add) */
     int32_t step = 1;
     uint32_t n = taps / 4u;
     if (ph <= phases / 2u) {
@@ -92,11 +92,11 @@ static __attribute__((noinline)) float fir(const int16_t *k, uint32_t phases, ui
     }
     do {
         a += (int64_t)*k * *s++; k += step;
+        b += (int64_t)*k * *s++; k += step;
         a += (int64_t)*k * *s++; k += step;
-        a += (int64_t)*k * *s++; k += step;
-        a += (int64_t)*k * *s++; k += step;
+        b += (int64_t)*k * *s++; k += step;
     } while (--n);
-    return (float)(int32_t)(a >> 15) * (1.0f / ONE);
+    return (float)(int32_t)((a + b) >> 15) * (1.0f / ONE);
 }
 
 /* what the next window needs (from `behind` samples before the read point), to the buffer's front */
@@ -135,8 +135,7 @@ void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void
         if (pu >= PU) { pu -= PU; pu_i++; }
     }
     to_front(bu, &nu, &pu_i, TU / 2u - 1u);
-    for (n = 0; n < m; n += 128u)                /* the block at 48 kHz */
-        fn(&y48[n], m - n > 128u ? 128u : m - n, arg);
+    fn(y48, m, arg);                             /* the block at 48 kHz */
     for (n = 0; n < m; n++)
         bd[nd + n] = to_q(y48[n]);
     nd += m;

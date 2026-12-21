@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #define NAM_WEIGHTS 1871u
+#define NAM_FRAMES 160u                         /* nam_process's most at a time (128 at 44.1 kHz are 139 or 140 at 48) */
 
 void nam_rx_begin(void);
 void nam_rx_word(uint32_t index, uint32_t bits);   /* index: the word's place in the .nam's weights */
@@ -22,11 +23,11 @@ int nam_loaded(void);
 extern const uint32_t nam_bytes;            /* the memory nam_attach wants (its history) */
 void nam_attach(float *mem);                /* the history, lent by the chain while NAM is in it; starts it clean */
 
-/* in place, mono, any number of frames; in_gain / out_gain linear */
+/* in place, mono, at most NAM_FRAMES frames; in_gain / out_gain linear */
 void nam_process(float *x, uint32_t frames, float in_gain, float out_gain);
 
 /* second core: with nam_cpu1(1) the first half of each sub-block's layers runs on CPU1 while CPU0 runs the second half
- * of the sub-block before (a two-stage pipeline inside each audio block: no added delay).
+ * of the sub-block before (a two-stage pipeline: 32 samples later).
  * The output is the same bit for bit either way. main.c provides the two hooks (only its translation unit can call the
  * CPU1 API): nam_hw_run hands fn(arg) over (1) or refuses (0); nam_hw_wait gives 0 when it ran, -1 when CPU1 retired. */
 void nam_cpu1(int on);

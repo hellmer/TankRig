@@ -20,11 +20,15 @@ int nam_hw_wait(void) { return 0; }
 static float in[N], ref[N], one[N], out[N];
 static void play(float *o, int cores)
 {
-    int i;
+    int i, n;
     memcpy(o, in, sizeof in);
     nam_cpu1(cores == 2);
     w_state = W_NEW;
-    for (i = 0; i < N; i += 100) nam_process(o + i, 100, 1.0f, 1.0f);   /* (not a multiple of 32) */
+    for (i = 0; i < N; i += n) {
+        n = i % 7 ? 100 : 139;                  /* (not multiples of 32) */
+        if (n > N - i) n = N - i;
+        nam_process(o + i, (uint32_t)n, 1.0f, 1.0f);
+    }
 }
 static void model(void)                         /* fx_nam.c's header, literally */
 {

@@ -52,7 +52,7 @@ static int32_t rec0[SUB * 7u], rec1[SUB * 7u];
 #define SPLIT 13u                               /* layers 0..12 | 13..22 and the head: about 820 | 830 MACs a frame */
 /* two cores: the sub-block whose second half is still to do (its frames; 0: none), its slot, and the output waiting,
  * which starts as SUB samples of silence: the two-core pipeline's latency */
-static float obuf[128u + SUB];
+static float obuf[NAM_FRAMES + SUB];
 static uint32_t o_n, pend_nf, pend_S;
 static float fade;                              /* fades in after a new model (its history starts empty) */
 
@@ -459,7 +459,7 @@ int nam_cpu1_state(void) { return cpu1_state; }
 
 void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
 {
-    uint32_t n;
+    uint32_t n, sub;
     uint8_t st = w_state;
     if (st == W_NONE)
         return;                                 /* no model: the signal passes */
@@ -482,10 +482,14 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
         two = use_cpu1;
         reset_history();
     }
+    /* sub-blocks of about the same size: with two cores a short one saves nothing, as it goes at the same time as the
+     * whole one before it (at 48 kHz, 139 frames: 5 of 28, not 4 of 32 and one of 11) */
+    n = (frames + SUB - 1u) / SUB;
+    sub = n ? ((frames + n - 1u) / n + 1u) & ~1u : SUB;                 /* (even: the layers go by pairs) */
     if (!two) {
         cpu1_state = 0;
-        for (n = 0; n < frames; n += SUB) {     /* each sub-block: both halves here */
-            uint32_t nf = frames - n > SUB ? SUB : frames - n;
+        for (n = 0; n < frames; n += sub) {     /* each sub-block: both halves here */
+            uint32_t nf = frames - n > sub ? sub : frames - n;
             stage_a(0, wbuf.f, x + n, nf, in_gain);
             stage_b(0, wbuf.f, x + n, nf, out_gain);
         }
@@ -494,14 +498,14 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain)
     /* two cores, a pipeline: while the second core runs the first half of a sub-block, this one runs the second half
      * of the one before (they touch different layers' rings and different slots). The last sub-block's second half
      * waits for the next call, so no step has a core idle; the output comes SUB samples later (0.7 ms). The same
-     * arithmetic in the same order as on one core: the same output, bit for bit. frames <= 128. */
-    for (n = 0; n < frames; n += SUB) {
+     * arithmetic in the same order as on one core: the same output, bit for bit. */
+    for (n = 0; n < frames; n += sub) {
         uint32_t l, S = pend_S ^ 1u;
         uint16_t wp_keep[SPLIT];
         int done;
         for (l = 0; l < SPLIT; l++)             /* (a job cut off part way is run again from here) */
             wp_keep[l] = h_wp[l];
-        a_job = (struct a_job){S, frames - n > SUB ? SUB : frames - n, wbuf.f, x + n, in_gain};
+        a_job = (struct a_job){S, frames - n > sub ? sub : frames - n, wbuf.f, x + n, in_gain};
         done = nam_hw_run(a_job_run, (uint32_t)(uintptr_t)&a_job);
         if (pend_nf) {
             stage_b(pend_S, wbuf.f, obuf + o_n, pend_nf, out_gain);

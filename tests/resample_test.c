@@ -14,7 +14,7 @@
 #include RS
 
 static uint32_t made;
-static void same(float *y, uint32_t n, void *arg) { (void)y; (void)arg; assert(n <= 128); made += n; }
+static void same(float *y, uint32_t n, void *arg) { (void)y; (void)arg; assert(n <= 160); made += n; }
 /* the gain and what is left without the tone (dB), over the second half; vary: blocks of 1..128 */
 static double tone(double hz, double amp, int vary, double *gain, double *delay)
 {

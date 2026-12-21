@@ -5,7 +5,7 @@
 #pragma once
 #include <stdint.h>
 
-/* frames <= 128 at 44.1 kHz in x, in place; fn runs on the 48 kHz samples, in chunks of at most 128 */
+/* frames <= 128 at 44.1 kHz in x, in place; fn runs on the 48 kHz samples, at most 160 */
 void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void *arg), void *arg);
 void rs_reset(void);
 extern const uint32_t rs_bytes;             /* the memory rs_attach wants */

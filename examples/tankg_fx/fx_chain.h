@@ -18,7 +18,7 @@
  *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix
  *   blocks 16..20, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
- *     20 resonance remover (fx_m_dereso.c) */
+ *     20 resonance remover (fx_m_dereso.c); the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c) */
 #pragma once
 #include <stdint.h>
 
@@ -36,6 +36,7 @@ enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
 enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
 enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_N };     /* (presets of older versions may hold a 4 and a 5: ignored) */
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
+#define EQ_N 12u                                /* the equaliser: on and its eleven (fx_m_eq.c), no mix */
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];
 extern const uint8_t fx_nparams[FX_BLOCKS];

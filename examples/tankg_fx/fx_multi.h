@@ -14,6 +14,7 @@ struct mfx_knobs {
     float main;                                 /* time, depth, rate, decay or crush */
     float a, b, c;
     float tempo;                                /* tap tempo in seconds, 0 = none (the time knobs rule) */
+    const volatile uint16_t *p;                 /* the block's parameters raw (the equaliser's eleven) */
 };
 
 struct mfx_effect {

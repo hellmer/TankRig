@@ -15,10 +15,11 @@
 #define M_HDR 32u
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
-/* a preset (TGP5; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
+/* a preset (TGP6; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
  * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16; 9..15 unused now) [13][6] u16, 196 the footswitches' 12
- * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, (erased to 256), 256 those of blocks 19 and 20; two
- * pages. TGP3 ends at 220, TGP4 at 244: the blocks they do not hold come in off. */
+ * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, (erased to 256), 256 those of blocks 19 (unused
+ * since TGP6) and 20, 280 the equaliser's 12 u16; two pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
+ * equaliser had three bands): the blocks they do not hold come in off. */
 #define P_SLOTS 25u
 #define P_PARAMS 40u
 #define P_PER 6u                                /* parameters kept per block (the most any block has) */
@@ -27,7 +28,8 @@
 #define P_V3 (P_SW + 24u)
 #define P_V4 (P_V3 + 2u * P_PER * 2u)
 #define P_V5 PAGE
-#define P_BYTES (P_V5 + 2u * P_PER * 2u)
+#define P_V6 (P_V5 + 2u * P_PER * 2u)
+#define P_BYTES (P_V6 + EQ_N * 2u)
 #define LOG_ENTRY 8u
 #define CHUNK 64u
 #define QLEN 4u
@@ -41,8 +43,11 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
 {
     return (blk <= FX_PITCH ? P_PARAMS + (blk - 1u) * P_PER * 2u : blk <= FX_LOFI ?
             P_PARAMS + (blk - 9u + FX_PITCH) * P_PER * 2u : blk <= FX_FUZZ ?
-            P_V3 + (blk - FX_GATE) * P_PER * 2u : P_V5 + (blk - FX_EQ) * P_PER * 2u) + p * 2u;
+            P_V3 + (blk - FX_GATE) * P_PER * 2u : blk == FX_EQ ? P_V6 : P_V5 + (blk - FX_EQ) * P_PER * 2u) + p * 2u;
 }
+
+/* how many of a block's parameters a preset keeps */
+static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : P_PER; }
 
 enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG };
 #define CFG_REC 64u
@@ -89,7 +94,7 @@ static void bytes_cpy(void *d, const void *s, uint32_t n) { uint8_t *a = d; cons
 static int is_magic(const uint8_t *p, char c3) { return p[0] == 'T' && p[1] == 'G' && p[2] == (uint8_t)c3 && p[3] == '1'; }
 static uint32_t preset_version(const uint8_t *p)
 {
-    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && p[3] >= '3' && p[3] <= '5' ? (uint32_t)(p[3] - '0') : 0u;
+    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && p[3] >= '3' && p[3] <= '6' ? (uint32_t)(p[3] - '0') : 0u;
 }
 
 /* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
@@ -121,7 +126,7 @@ static int preset_valid(const uint8_t *b)
     uint32_t c = 0xFFFFFFFFu, i, v = preset_version(b);
     if (!v)
         return 0;
-    for (i = 8; i < (v == 3u ? P_V3 : v == 4u ? P_V4 : P_BYTES); i++)
+    for (i = 8; i < (v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : P_BYTES); i++)
         c = crc32_byte(c, b[i]);
     return ~c == rd32(b + 4);
 }
@@ -138,11 +143,11 @@ static void preset_apply(const uint8_t *b)
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
         if (!FX_IS_BLOCK(blk))
             continue;
-        for (p = 0; p < fx_nparams[blk] && p < P_PER; p++) {
+        for (p = 0; p < fx_nparams[blk] && p < kept(blk); p++) {
             const uint8_t *v = b + p_off(blk, p);
             if (blk == FX_NAM && p == NAM_LOADED)
                 continue;
-            if ((ver == 3u && blk >= FX_GATE) || (ver == 4u && blk >= FX_EQ)) {   /* (not in it: off) */
+            if ((ver == 3u && blk >= FX_GATE) || (ver == 4u && blk >= FX_EQ) || (ver == 5u && blk == FX_EQ)) {   /* (not in it: off) */
                 if (p == P_ON) fx_set(blk, p, 0);
                 continue;
             }
@@ -160,7 +165,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
 {
     uint32_t c = 0xFFFFFFFFu, i, blk, p;
     bytes_set(b, 0xFF, P_BYTES);
-    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '5';
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '6';
     bytes_cpy(b + 8, name, ST_NAME);
     b[24] = (uint8_t)model;
     for (i = P_SLOTS; i < P_PARAMS; i++)
@@ -168,7 +173,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
         if (!FX_IS_BLOCK(blk))
             continue;
-        for (p = 0; p < P_PER; p++) {
+        for (p = 0; p < kept(blk); p++) {
             uint32_t v = p < fx_nparams[blk] ? fx_p[blk][p] : 0u, o = p_off(blk, p);
             b[o] = (uint8_t)v;
             b[o + 1u] = (uint8_t)(v >> 8);

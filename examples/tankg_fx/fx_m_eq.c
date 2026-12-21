@@ -1,35 +1,60 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* 19. Equaliser: three bands, for a bass as much as a guitar.
- *   main  lows: a shelf at 100 Hz, -15 to +15 dB (0 at noon)      b  the mids' frequency, 150 Hz to 5 kHz
- *   a     mids: a bell (Q 0.9), -15 to +15 dB                       c  highs: a shelf at 3.5 kHz, -15 to +15 dB
- * The coefficients are worked out again only when a knob moves (fx_biquad.h). */
+/* 19. Equaliser: parametric, four points that move in frequency and gain (the editor draws them on the curve).
+ *   1, 2   lows: a shelf, 30-500 Hz, -15 to +15 dB          6, 7, 8  bell 2: as bell 1
+ *   3, 4, 5 bell 1: 40 Hz-10 kHz, -15 to +15 dB, Q 0.3-8    9, 10    highs: a shelf, 1-12 kHz, -15 to +15 dB
+ *   11     output level, -15 to +15 dB                       (gains 0 dB at 512)
+ * No mix (fx_mfx.c keeps it all wet): its parameters are read raw, 0..1023, glided once a block, and the filters
+ * worked out again only while one moves (fx_biquad.h). */
 #include "fx_multi.h"
 #include "fx_biquad.h"
 
+#define EQ_P 11u
+
 struct state {
-    float knob[4];                              /* the knobs the filters were worked out for (-1: not yet) */
-    struct bq f[3];
-    struct bq_st z[2][3];
+    float cur[EQ_P];                            /* the glided parameters, 0..1 */
+    float level;
+    uint8_t primed;
+    struct bq f[4];
+    struct bq_st z[2][4];
 };
 _Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "equaliser: more than the arena");
+
+static float gain_db(float x) { return 30.0f * x - 15.0f; }
+
+static void design(struct state *s)
+{
+    const float *c = s->cur;
+    s->f[0] = bq_design(1, mfx_expo(c[0], 30.0f, 500.0f), gain_db(c[1]), 0.0f);
+    s->f[1] = bq_design(0, mfx_expo(c[2], 40.0f, 10000.0f), gain_db(c[3]), mfx_expo(c[4], 0.3f, 8.0f));
+    s->f[2] = bq_design(0, mfx_expo(c[5], 40.0f, 10000.0f), gain_db(c[6]), mfx_expo(c[7], 0.3f, 8.0f));
+    s->f[3] = bq_design(2, mfx_expo(c[8], 1000.0f, 12000.0f), gain_db(c[9]), 0.0f);
+    s->level = bq_db_amp(2.0f * gain_db(c[10]));          /* (bq_db_amp is 10^(dB/40): twice the dB, the amplitude) */
+}
 
 static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
 {
     struct state *s = p;
-    uint32_t n, side;
-    if (s->knob[0] != k->main || s->knob[1] != k->a || s->knob[2] != k->b || s->knob[3] != k->c ||
-        (s->f[0].b0 == 0.0f)) {
-        s->knob[0] = k->main; s->knob[1] = k->a; s->knob[2] = k->b; s->knob[3] = k->c;
-        s->f[0] = bq_design(1, 100.0f, 30.0f * k->main - 15.0f, 0.0f);
-        s->f[1] = bq_design(0, mfx_expo(k->b, 150.0f, 5000.0f), 30.0f * k->a - 15.0f, 0.9f);
-        s->f[2] = bq_design(2, 3500.0f, 30.0f * k->c - 15.0f, 0.0f);
+    uint32_t n, side, i, moved = !s->primed;
+    for (i = 0; i < EQ_P; i++) {
+        float t = (float)k->p[1u + i] * (1.0f / 1023.0f), d = t - s->cur[i];
+        if (!s->primed || (d < 2e-4f && d > -2e-4f)) {
+            moved |= s->cur[i] != t;
+            s->cur[i] = t;
+        } else {
+            s->cur[i] += 0.3f * d;              /* (as the other blocks' knobs: no zipper while dragging) */
+            moved = 1;
+        }
     }
+    s->primed = 1;
+    if (moved)
+        design(s);
     for (side = 0; side < (r == l ? 1u : 2u); side++) {
         float *x = side ? r : l;
         struct bq_st *z = s->z[side];
         for (n = 0; n < frames; n++)
-            x[n] = bq_run(&s->f[2], &z[2], bq_run(&s->f[1], &z[1], bq_run(&s->f[0], &z[0], x[n])));
+            x[n] = s->level * bq_run(&s->f[3], &z[3], bq_run(&s->f[2], &z[2],
+                              bq_run(&s->f[1], &z[1], bq_run(&s->f[0], &z[0], x[n]))));
     }
 }
 

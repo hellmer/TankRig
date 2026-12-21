@@ -58,7 +58,7 @@ void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *ste
     struct mb *m = &mb[i];
     const volatile uint16_t *p = fx_p[block];
     struct mfx_knobs kn;
-    float on_t = p[P_ON] ? 1.0f : 0.0f, mix_t = (float)p[M_MIX] * k, d_on, d_mix;
+    float on_t = p[P_ON] ? 1.0f : 0.0f, mix_t = block == FX_EQ ? 1.0f : (float)p[M_MIX] * k, d_on, d_mix;   /* (no mix) */
     uint32_t n, j;
 
     if (!m->st || frames > FRAMES_MAX)
@@ -78,6 +78,7 @@ void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *ste
     if (!m->primed) { m->mix = mix_t; m->primed = 1; }
     kn.main = m->knob[0]; kn.a = m->knob[1]; kn.b = m->knob[2]; kn.c = m->knob[3];
     kn.tempo = 0.0f;
+    kn.p = p;
 
     if (!*stereo)
         for (n = 0; n < frames; n++) r[n] = l[n];

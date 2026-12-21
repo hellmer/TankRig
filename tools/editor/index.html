@@ -204,11 +204,18 @@ const BLOCKS = {
         { p: 2, name: "Tono", fmt: v => pct(v) },
         { p: 3, name: "Volumen", fmt: v => pct(v) },
         { p: 4, name: "Tipo", fmt: v => v < 512 ? "Big Muff" : "Fuzz Face" }, MIX ] },
-  19: { key: "eq", name: "Ecualizador", sub: "3 bandas", color: "var(--eq)", params: [
-        { p: 1, name: "Graves (100 Hz)", fmt: v => db(30 * v / 1023 - 15) },
-        { p: 2, name: "Medios", fmt: v => db(30 * v / 1023 - 15) },
-        { p: 3, name: "Frecuencia de medios", fmt: v => hz(expo(v / 1023, 150, 5000)) },
-        { p: 4, name: "Agudos (3,5 kHz)", fmt: v => db(30 * v / 1023 - 15) }, MIX ] },
+  19: { key: "eq", name: "Ecualizador", sub: "Paramétrico", color: "var(--eq)", eqGraph: true, params: [
+        { p: 1, name: "Graves: frecuencia", fmt: v => hz(expo(v / 1023, 30, 500)) },
+        { p: 2, name: "Graves: ganancia", fmt: v => db(30 * v / 1023 - 15) },
+        { p: 3, name: "Campana 1: frecuencia", fmt: v => hz(expo(v / 1023, 40, 10000)) },
+        { p: 4, name: "Campana 1: ganancia", fmt: v => db(30 * v / 1023 - 15) },
+        { p: 5, name: "Campana 1: ancho (Q)", fmt: v => expo(v / 1023, 0.3, 8).toFixed(2) },
+        { p: 6, name: "Campana 2: frecuencia", fmt: v => hz(expo(v / 1023, 40, 10000)) },
+        { p: 7, name: "Campana 2: ganancia", fmt: v => db(30 * v / 1023 - 15) },
+        { p: 8, name: "Campana 2: ancho (Q)", fmt: v => expo(v / 1023, 0.3, 8).toFixed(2) },
+        { p: 9, name: "Agudos: frecuencia", fmt: v => hz(expo(v / 1023, 1000, 12000)) },
+        { p: 10, name: "Agudos: ganancia", fmt: v => db(30 * v / 1023 - 15) },
+        { p: 11, name: "Nivel de salida", fmt: v => db(30 * v / 1023 - 15) } ] },
   20: { key: "res", name: "Antirresonancias", sub: "Quita picos y fizz", color: "var(--res)", params: [
         { p: 1, name: "Sensibilidad", fmt: v => (12 - 9 * v / 1023).toFixed(1) + " dB sobre lo de alrededor" },
         { p: 2, name: "Profundidad", fmt: v => "hasta -" + (18 * v / 1023).toFixed(1) + " dB" },
@@ -222,7 +229,7 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
-                19: [0, 512, 512, 512, 512, 1023], 20: [0, 512, 600, 600, 400, 1023] };
+                19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023] };
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
@@ -439,8 +446,96 @@ function renderPanel() {
     } else
       grid.append(slider(P.name, state[selected][P.p], P.fmt, B.color, (v) => setParam(selected, P.p, v), P.max));
   }
-  panel.append(head, grid);
+  panel.append(head);
+  if (B.eqGraph) panel.append(eqGraph());
+  panel.append(grid);
   if (B.nam) panel.append(namLoader());
+}
+
+// ---- the equaliser's curve: four points to drag (frequency and gain), the wheel on a bell changes its width ----
+// the points: [frequency param, gain param, Q param or 0, filter kind (0 bell, 1 low shelf, 2 high shelf), lo, hi Hz]
+const EQ_PTS = [[1, 2, 0, 1, 30, 500], [3, 4, 5, 0, 40, 10000], [6, 7, 8, 0, 40, 10000], [9, 10, 0, 2, 1000, 12000]];
+const EQ_SR = 44100, EQ_LO = 20, EQ_HI = 20000, EQ_DB = 18;
+function eqBiquad(kind, f, g, q) {   // the cookbook, as fx_biquad.h
+  const A = Math.pow(10, g / 40), w = 2 * Math.PI * f / EQ_SR, s = Math.sin(w), c = Math.cos(w);
+  let b0, b1, b2, a0, a1, a2;
+  if (kind === 0) {
+    const al = s / (2 * q);
+    b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A;
+  } else {
+    const sa = 2 * Math.sqrt(A) * s * Math.SQRT1_2, k = kind === 1 ? 1 : -1;
+    b0 = A * ((A + 1) - k * (A - 1) * c + sa); b1 = 2 * k * A * ((A - 1) - k * (A + 1) * c); b2 = A * ((A + 1) - k * (A - 1) * c - sa);
+    a0 = (A + 1) + k * (A - 1) * c + sa; a1 = -2 * k * ((A - 1) + k * (A + 1) * c); a2 = (A + 1) + k * (A - 1) * c - sa;
+  }
+  return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+}
+function eqMag(fl, f) {   // dB of one filter at f
+  const w = 2 * Math.PI * f / EQ_SR, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  const nr = fl[0] + fl[1] * c1 + fl[2] * c2, ni = -(fl[1] * s1 + fl[2] * s2);
+  const dr = 1 + fl[3] * c1 + fl[4] * c2, di = -(fl[3] * s1 + fl[4] * s2);
+  return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+}
+function eqGraph() {
+  const cv = document.createElement("canvas"), st = state[19], W = 720, H = 220;
+  cv.width = W * 2; cv.height = H * 2;
+  cv.style.cssText = "width:100%;max-width:" + W + "px;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 16px;" +
+                     "background:var(--bg);border-radius:8px;touch-action:none;cursor:crosshair";
+  const X = (f) => Math.log(f / EQ_LO) / Math.log(EQ_HI / EQ_LO) * W, F = (x) => EQ_LO * Math.pow(EQ_HI / EQ_LO, x / W);
+  const Y = (d) => H / 2 - d / EQ_DB * (H / 2 - 12), D = (y) => (H / 2 - y) / (H / 2 - 12) * EQ_DB;
+  const pt = (P) => ({ f: expo(st[P[0]] / 1023, P[4], P[5]), g: 30 * st[P[1]] / 1023 - 15 });
+  const draw = () => {
+    const g = cv.getContext("2d"), css = getComputedStyle(cv), col = css.getPropertyValue("--eq").trim() || "#c9c36a";
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.strokeStyle = "#ffffff18"; g.fillStyle = "#ffffff60"; g.font = "10px sans-serif"; g.lineWidth = 1;
+    for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
+      g.beginPath(); g.moveTo(X(f), 0); g.lineTo(X(f), H); g.stroke(); g.fillText(hz(f), X(f) + 3, H - 4);
+    }
+    for (const d of [-12, -6, 0, 6, 12]) {
+      g.strokeStyle = d ? "#ffffff18" : "#ffffff40";
+      g.beginPath(); g.moveTo(0, Y(d)); g.lineTo(W, Y(d)); g.stroke(); g.fillText((d > 0 ? "+" : "") + d, 3, Y(d) - 3);
+    }
+    const fl = EQ_PTS.map(P => { const p = pt(P); return eqBiquad(P[3], p.f, p.g, P[2] ? expo(st[P[2]] / 1023, 0.3, 8) : 0); });
+    const lvl = 30 * st[11] / 1023 - 15;
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+    for (let x = 0; x <= W; x += 2) {
+      const f = F(x), d = lvl + fl.reduce((a, q) => a + eqMag(q, f), 0);
+      x ? g.lineTo(x, Y(d)) : g.moveTo(x, Y(d));
+    }
+    g.stroke();
+    EQ_PTS.forEach((P, i) => {
+      const p = pt(P);
+      g.fillStyle = col; g.beginPath(); g.arc(X(p.f), Y(p.g), 7, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = "#000"; g.font = "bold 10px sans-serif"; g.fillText(String(i + 1), X(p.f) - 3, Y(p.g) + 4);
+    });
+  };
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+  const nearest = (x, y) => {
+    let best = -1, bd = 400;
+    EQ_PTS.forEach((P, i) => { const p = pt(P), d = (X(p.f) - x) ** 2 + (Y(p.g) - y) ** 2; if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const put = (p, v) => { v = Math.max(0, Math.min(1023, Math.round(v))); if (st[p] !== v) setParam(19, p, v); };
+  let drag = -1;
+  cv.onpointerdown = (e) => { const [x, y] = at(e); drag = nearest(x, y); if (drag >= 0) { cv.setPointerCapture(e.pointerId); sliding = cv; } };
+  cv.onpointermove = (e) => {
+    if (drag < 0) return;
+    const [x, y] = at(e), P = EQ_PTS[drag], f = Math.max(P[4], Math.min(P[5], F(x)));
+    put(P[0], Math.log(f / P[4]) / Math.log(P[5] / P[4]) * 1023);
+    put(P[1], (Math.max(-15, Math.min(15, D(y))) + 15) / 30 * 1023);
+    draw();
+  };
+  cv.onpointerup = cv.onpointercancel = () => { if (drag >= 0) { drag = -1; sliding = null; render(); } };
+  cv.onwheel = (e) => {
+    const [x, y] = at(e), i = nearest(x, y);
+    if (i < 0 || !EQ_PTS[i][2]) return;
+    e.preventDefault();
+    put(EQ_PTS[i][2], st[EQ_PTS[i][2]] - Math.sign(e.deltaY) * 20);
+    draw(); render();
+  };
+  requestAnimationFrame(draw);
+  draw();
+  return cv;
 }
 
 // ---- NAM models: the A2-Lite (3 channels) out of a .nam, sent as 1871 float32 words ----

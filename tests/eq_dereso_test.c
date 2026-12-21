@@ -58,14 +58,27 @@ int main(void)
     d = resp(bq_design(0, 1000, 0, 0.9f), 1000);
     check(fabs(d) < 0.01, "eq: flat at 0 dB");
     check(mfx_eq.bytes <= sizeof st && mfx_dereso.bytes <= sizeof st, "both states fit");
-    for (i = 0; i < N; i++) x[i] = 0.1f * sinf(2 * 3.14159265f * 50.0f * i / SR);
-    memcpy(y, x, sizeof x);
-    memset(st, 0, sizeof st);
-    k = (struct mfx_knobs){1.0f, 0.5f, 0.5f, 0.5f, 0};
-    for (i = 0; i < N; i += B) mfx_eq.process(st, y + i, y + i, B, &k);
-    d = tone_db(y + SR, SR / 2, 50) - tone_db(x + SR, SR / 2, 50);
-    snprintf(line, sizeof line, "eq: the block itself, lows full up: 50 Hz %+.1f dB (+13.7 expected)", d);
-    check(fabs(d - 13.7) < 0.5, line);
+    {   /* the block itself: its defaults flat; then the lows full up (shelf at 100 Hz), bell 1 at 1 kHz full down */
+        static const double f[3] = {50, 1000, 6000}, want[2][3] = {{0, 0, 0}, {13.7, -15, 0}};
+        static uint16_t prm[2][12] = {{0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512},
+                                      {0, 438, 1023, 587, 0, 375, 725, 512, 375, 1023, 512, 512}};
+        unsigned c, j;
+        for (c = 0; c < 2; c++)
+            for (j = 0; j < 3; j++) {
+                for (i = 0; i < N; i++) x[i] = 0.1f * sinf(2 * 3.14159265f * f[j] * i / SR);
+                memcpy(y, x, sizeof x);
+                memset(st, 0, sizeof st);
+                k = (struct mfx_knobs){0};
+                k.p = prm[c];
+                prm[1][9] = 0;                  /* (highs at 12 kHz, 0 dB: the 6 kHz probe stays flat) */
+                prm[1][10] = 512;
+                for (i = 0; i < N; i += B) mfx_eq.process(st, y + i, y + i, B, &k);
+                d = tone_db(y + SR, SR / 2, f[j]) - tone_db(x + SR, SR / 2, f[j]);
+                snprintf(line, sizeof line, "eq block, %s: %.0f Hz %+.2f dB (%+.1f expected)", c ? "moved" : "defaults",
+                         f[j], d, want[c][j]);
+                check(fabs(d - want[c][j]) < (c ? 0.6 : 0.05), line);
+            }
+    }
 
     /* the resonance remover */
     srand(2);

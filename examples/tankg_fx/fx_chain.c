@@ -45,11 +45,11 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_LOFI] = {0, 500, 500, 600, 300, 1023},
     [FX_GATE] = {0, 512, 400, 1023, 0, 1023},   /* -55 dBFS, 80 ms, closes all the way (90 dB); all wet */
     [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
-    [FX_EQ] = {0, 512, 512, 512, 512, 1023},    /* flat */
+    [FX_EQ] = {0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512},   /* flat: 100 Hz, 400 Hz and 2 kHz (Q 1), 5 kHz */
     [FX_DERESO] = {0, 512, 600, 600, 400, 1023},   /* 7.5 dB above, cuts up to 10.5 dB, from 1.4 kHz, 0.3 s */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N,
-                                       [FX_LOFI] = M_N, M_N, M_N, M_N, M_N};
+                                       [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
                    FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1},   /* (slots: 0 empty) */
@@ -60,7 +60,8 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_PITCH] = {1, 48, 200, 1023},
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_LOFI] = MFX_MAX,
-    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_EQ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
+    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
+    [FX_EQ] = {1, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023},
 };
 
 static struct mfx_line dly = {0, DLY_LEN, 0};    /* its line: DLY_LEN int16 of the pool */

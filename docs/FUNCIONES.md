@@ -66,13 +66,15 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Presets | Hecho | 15 (UltraRig: 32), con cadena, parámetros, captura y pedales; vuelve el último al encender | Sin probar |
 | Escenas por preset | Falta | se podría guardar 4 juegos de on/off y parámetros por preset | — |
 | Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales | Sin probar |
-| Colores de los LED de los pedales | Falta | aún no sabemos cómo se manejan los LED del Tank-G | — |
+| Colores de los LED de los pedales | Falta | localizados en el firmware de fábrica (12 LED WS2812 por SPI1, PC10); falta el controlador | — |
 | Tap tempo | Parcial | solo el delay; el eco de cinta, el ping-pong y las modulaciones aceptan tempo pero no está conectado | Sin probar |
-| Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal | Sin probar |
+| Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, como el de fábrica: la nota en la pantalla (punto = sostenido) y los LED de los knobs como aguja (29 pasos) | Sin probar |
+| Pantalla y LED de los knobs | Parcial | sabemos manejarlos (registro de 29 bits, leído del firmware de fábrica); hoy solo los usa el afinador | Sin probar |
 | Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, con tracking de graves | Sin oír |
 | Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
 | Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
 | Luz trasera como vúmetro | Falta | | — |
+| Número de preset en la pantalla | Falta | la pantalla es de un dígito de 7 segmentos con punto | — |
 | Cambio de preset sin cortes | Parcial | hay un fundido de un bloque al cambiar la cadena; un preset con otra captura NAM tarda en leerla | Sin medir |
 
 ## 7. Conectividad

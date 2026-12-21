@@ -11,7 +11,12 @@
  *   knobs      15, through two 8-way multiplexers selected by PC6/PC7/PC8: positions 0..7 into SARADC channel 3
  *              (PB1), 8..15 into channel 8 (PC9). gx_in.knob[k] is knob k+1, left to right, top to bottom
  *   switches   footswitches A PA10, B PH9, C PH7, D PH6: low while pressed, pulled up
- *   LEDs       not mapped: gx_led() does nothing
+ *   panel      the 7-segment display and the 15 knob LEDs: one 29-bit shift register, bit-banged (stock firmware
+ *              099, read from its code, 2026-12-21; not yet checked on a unit): PA0 select (low while sending),
+ *              PA2 clock (rises with the data set), PA3 data, bit 28 first; PA1 low. Bits 0..14 the knob LEDs,
+ *              16..22 segments a..g, 23 the dot, 27 and 28 two indicators (the stock tuner lights 28), 24..26
+ *              unknown. gx_panel(word) sends one word (about 0.1 ms, main loop)
+ *   LEDs       the footswitch RGB LEDs (12, WS2812 on SPI1 / PC10) not driven yet: gx_led() does nothing
  *
  *   gx_board_init(), gx_scan_tick() (10 kHz), gx_audio_init(...): as on the Galaxia */
 #pragma once
@@ -69,6 +74,23 @@ static void tg__out(uint32_t port, uint32_t mask, uint32_t high)
 }
 
 static void gx_led(int red, int green) { (void)red; (void)green; }
+
+#define TG_PANEL_BITS 29u
+#define TG_PANEL_BOOT 0x1FFFFFFFu                  /* what gx_board_init leaves in it (29 ones, as the stock start) */
+static void gx_panel(uint32_t word)
+{
+    uint32_t i;
+    FM1_PR(FM1_PA, FM1_OUT) &= ~1u;                /* select */
+    fm1_delay_us(1);
+    for (i = TG_PANEL_BITS; i-- > 0u;) {
+        FM1_PR(FM1_PA, FM1_OUT) &= ~4u;            /* clock low, then the data, then the clock up */
+        if (word >> i & 1u) FM1_PR(FM1_PA, FM1_OUT) |= 8u; else FM1_PR(FM1_PA, FM1_OUT) &= ~8u;
+        fm1_delay_us(1);
+        FM1_PR(FM1_PA, FM1_OUT) |= 4u;
+        fm1_delay_us(2);
+    }
+    FM1_PR(FM1_PA, FM1_OUT) |= 1u;
+}
 
 #define GX_KNOB_HOLD 4u
 static uint32_t gx_knob_steady(uint32_t *held, uint32_t raw)

@@ -13,8 +13,9 @@ encender vuelve el último preset cargado o guardado.
 
 ## Afinador
 
-Botón **Afinador** (o un pedal con la acción «Afinador»). Mientras está encendido la salida queda en silencio y el
-pedal manda la frecuencia de la nota cada 40 ms; la página la convierte en nota y cents (La4 = 440 Hz). Detecta de 30
+Botón **Afinador** (o un pedal con la acción «Afinador»). Mientras está encendido la salida queda en silencio, el
+pedal enseña la nota en su pantalla y usa los LED de los knobs como aguja (el del centro: afinado), y
+manda la frecuencia de la nota cada 40 ms; la página la convierte en nota y cents (La4 = 440 Hz). Detecta de 30
 Hz (Si grave de un bajo de 5 cuerdas) a 1,4 kHz con YIN sobre la entrada a media frecuencia de muestreo. En el
 ordenador, con señales sintéticas: error de ±0,2 cents de 31 a 660 Hz, −1,8 cents a 1320 Hz.
 

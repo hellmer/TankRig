@@ -53,6 +53,9 @@ def find_uboot():
             continue
         if vendor.upper() == "WL82" and model.upper().startswith("UBOOT1.00") and "/usb" in os.path.realpath(e / "device"):
             found.append("/dev/" + e.name)
+    if not base.is_dir():
+        raise SystemExit("no SCSI generic devices: load the sg module (sudo modprobe sg; to keep it: "
+                         "echo sg | sudo tee /etc/modules-load.d/sg.conf), then run gx_softkey.py again")
     if len(found) != 1:
         raise SystemExit("need exactly one pedal in the bootloader (WL82 UBOOT1.00), found %d" % len(found))
     return found[0]

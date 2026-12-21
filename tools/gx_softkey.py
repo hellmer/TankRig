@@ -9,7 +9,7 @@ Elsewhere, with python-rtmidi installed: --port takes part of the MIDI port's na
 
   gx_softkey.py              then, within a few seconds, the pedal shows up as WL82 UBOOT1.00
 """
-import argparse, glob, os, sys, time
+import argparse, errno, glob, os, sys, time
 
 SOFT_KEY = bytes.fromhex("F0 22 24 35 7D F7")
 USB_IDS = ("4c4a:c755", "1209:")             # stock Galaxia, Galaxia SDK firmware
@@ -36,7 +36,15 @@ def main():
         port = port or linux_port()
         if not port:
             raise SystemExit("no Galaxia MIDI port found (is it plugged in and running?)")
-        fd = os.open(port, os.O_WRONLY)
+        import fcntl
+        try:                                    # (non-blocking: a port held open by another program, such as the
+            fd = os.open(port, os.O_WRONLY | os.O_NONBLOCK)   # editor in Chrome, would otherwise wait forever)
+        except OSError as e:
+            if e.errno in (errno.EBUSY, errno.EAGAIN):
+                raise SystemExit("%s is busy: close the editor (its browser tab) or any other MIDI program "
+                                 "using the pedal, and run this again" % port)
+            raise
+        fcntl.fcntl(fd, fcntl.F_SETFL, fcntl.fcntl(fd, fcntl.F_GETFL) & ~os.O_NONBLOCK)
         os.write(fd, SOFT_KEY)
         os.close(fd)
     else:

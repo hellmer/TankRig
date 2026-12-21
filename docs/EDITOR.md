@@ -69,7 +69,7 @@ Web MIDI solo funciona en Chrome, Chromium o Edge, y desde `localhost` o https. 
 python3 -m http.server 8000 --bind 127.0.0.1 -d tools/editor
 ```
 
-y abre <http://localhost:8000/> en Chrome o Chromium. Pulsa **Conectar** y acepta el permiso de MIDI.
+y abre <http://localhost:8000/> en Chrome o Chromium. Pulsa **Conectar** y acepta el permiso de MIDI. Para instalar un firmware, cierra antes la pestaña del editor: tiene ocupado el MIDI del pedal.
 
 ## Protocolo
 

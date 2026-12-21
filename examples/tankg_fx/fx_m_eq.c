@@ -5,7 +5,8 @@
  *   3, 4, 5 bell 1: 40 Hz-10 kHz, -15 to +15 dB, Q 0.3-8    9, 10    highs: a shelf, 1-12 kHz, -15 to +15 dB
  *   11     output level, -15 to +15 dB                       (gains 0 dB at 512)
  * No mix (fx_mfx.c keeps it all wet): its parameters are read raw, 0..1023, glided once a block, and the filters
- * worked out again only while one moves (fx_biquad.h). */
+ * worked out again only while one moves (fx_biquad.h). A band at 0 dB (within 0.1) is skipped, and so is the level:
+ * flat, the block costs almost nothing. */
 #include "fx_multi.h"
 #include "fx_biquad.h"
 
@@ -14,7 +15,7 @@
 struct state {
     float cur[EQ_P];                            /* the glided parameters, 0..1 */
     float level;
-    uint8_t primed;
+    uint8_t primed, live[4];                    /* live: the band is not flat, it runs */
     struct bq f[4];
     struct bq_st z[2][4];
 };
@@ -22,14 +23,24 @@ _Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "equaliser: more than th
 
 static float gain_db(float x) { return 30.0f * x - 15.0f; }
 
+static int flat(float x) { float d = gain_db(x); return d < 0.1f && d > -0.1f; }
+
 static void design(struct state *s)
 {
+    static const uint8_t g[4] = {1, 3, 6, 9};
     const float *c = s->cur;
+    uint32_t i;
+    for (i = 0; i < 4u; i++) {
+        uint8_t on = !flat(c[g[i]]);
+        if (on && !s->live[i])                  /* waking: from silence, not from where it stopped */
+            s->z[0][i] = s->z[1][i] = (struct bq_st){0};
+        s->live[i] = on;
+    }
     s->f[0] = bq_design(1, mfx_expo(c[0], 30.0f, 500.0f), gain_db(c[1]), 0.0f);
     s->f[1] = bq_design(0, mfx_expo(c[2], 40.0f, 10000.0f), gain_db(c[3]), mfx_expo(c[4], 0.3f, 8.0f));
     s->f[2] = bq_design(0, mfx_expo(c[5], 40.0f, 10000.0f), gain_db(c[6]), mfx_expo(c[7], 0.3f, 8.0f));
     s->f[3] = bq_design(2, mfx_expo(c[8], 1000.0f, 12000.0f), gain_db(c[9]), 0.0f);
-    s->level = bq_db_amp(2.0f * gain_db(c[10]));          /* (bq_db_amp is 10^(dB/40): twice the dB, the amplitude) */
+    s->level = flat(c[10]) ? 1.0f : bq_db_amp(2.0f * gain_db(c[10]));          /* (bq_db_amp is 10^(dB/40): twice the dB, the amplitude) */
 }
 
 static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
@@ -51,10 +62,20 @@ static void process(void *p, float *l, float *r, uint32_t frames, const struct m
         design(s);
     for (side = 0; side < (r == l ? 1u : 2u); side++) {
         float *x = side ? r : l;
-        struct bq_st *z = s->z[side];
-        for (n = 0; n < frames; n++)
-            x[n] = s->level * bq_run(&s->f[3], &z[3], bq_run(&s->f[2], &z[2],
-                              bq_run(&s->f[1], &z[1], bq_run(&s->f[0], &z[0], x[n]))));
+        for (i = 0; i < 4u; i++) {              /* a band at a time over the block */
+            struct bq f;
+            struct bq_st z;
+            if (!s->live[i])
+                continue;
+            f = s->f[i];
+            z = s->z[side][i];
+            for (n = 0; n < frames; n++)
+                x[n] = bq_run(&f, &z, x[n]);
+            s->z[side][i] = z;
+        }
+        if (s->level != 1.0f)
+            for (n = 0; n < frames; n++)
+                x[n] *= s->level;
     }
 }
 

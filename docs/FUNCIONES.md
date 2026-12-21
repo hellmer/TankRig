@@ -23,7 +23,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
-| NAM A2-Lite nativo (`.nam` sin convertir) | Hecho | motor propio en C (`fx_nam.c`), en coma fija desde el 21 dic (la versión float no cabía en la CPU del pedal: 174 %); error −134 dBFS frente a la referencia | Sin medir la nueva versión |
+| NAM A2-Lite nativo (`.nam` sin convertir) | Hecho | motor propio en C (`fx_nam.c`), error 3·10⁻⁷ frente a la referencia. No cabe en la CPU del pedal: 174 % de un bloque con un núcleo, 111 % con dos; la protección lo apaga | Medido: no cabe |
 | Capturas de 48 kHz | Parcial | el bloque NAM remuestrea 44,1→48→44,1 kHz; el resto de la cadena sigue a 44,1 kHz | Sin oír |
 | Todo el audio a 48 kHz | Falta | el reloj del códec va a 44,1 kHz; habría que cambiar la PLL del audio | — |
 | Banco de capturas en el pedal | Hecho | 16 capturas (UltraRig: 15) | Sin probar |
@@ -43,7 +43,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
 | Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
-| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 372 KiB de memoria | Sin probar |
+| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 380 KiB de memoria | Sin probar |
 | Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
 | Efectos disponibles | Parcial | 13: overdrive, delay, reverb, NAM, pitch shifter, chorus, flanger, phaser, trémolo, eco de cinta, ping-pong, plate, lo-fi (UltraRig: 40) | Sin oír los nuevos |
 | Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Falta | un overdrive genérico; los demás serían bloques nuevos | — |

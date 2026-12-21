@@ -86,7 +86,7 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define PITCH_BYTES (3000u * 4u)
 /* the pool: the RAM the rest of the firmware leaves (about 2 KiB stay free), so the chain holds as much as fits:
  * the five first blocks all at once take 321 KiB; the ping-pong alone 259 KiB */
-#define POOL_BYTES (380u * 1024u)
+#define POOL_BYTES (372u * 1024u)
 static float pool[POOL_BYTES / 4u] __attribute__((aligned(8)));
 static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */
 static volatile uint32_t in_chain;              /* bit per block: holding its memory now */

@@ -31,6 +31,14 @@ anterior, con la misma entrada.
   muestras van en tramos donde ninguna toma da la vuelta al anillo, así cada lectura es puntero más desplazamiento
   (3,9 instrucciones por multiplicación-suma, antes 5). Procesar dos muestras a la vez para compartir las cargas de
   pesos se probó y fue peor: no caben en los registros.
+- **NAM en coma fija** (21 dic): en el pedal la versión float gastaba el 174 % de un bloque (cada operación float
+  tarda unos 4 ciclos y no se solapan). Ahora las señales van en enteros de 32 bits (Q23; la suma de la cabeza Q21),
+  los pesos de cada capa en 32 bits con su propia escala, y las sumas en 64 bits con la instrucción
+  `r1_r0 += a * b (s)`, que multiplica y acumula de una vez: unas 2,8 instrucciones por multiplicación-suma, sin
+  spills. Error frente a la referencia en double: −117 dBFS con entrada a −40 dB y −134 dBFS a nivel normal (la
+  versión float: −122 y −138). Los valores guardados se saturan en vez de dar la vuelta; con una captura empujada
+  +24 dB con onda cuadrada llegan a 110 de 256 (capas) y 390 de 1024 (cabeza). La copia en coma fija de los pesos
+  ocupa 7,3 KiB, que salen de la reserva.
 - **Memoria según la cadena**: los buffers grandes (delay, reverb, historial NAM con su remuestreo, línea del pitch)
   están en una reserva común (`pool` en fx_chain.c) y solo los ocupa un bloque que está en la cadena. Un bloque
   nuevo pide su memoria con un `X_attach(mem)` y declara su tamaño; `fx_init` comprueba que cuadra.
@@ -50,7 +58,8 @@ anterior, con la misma entrada.
   principio (los punteros de escritura de esas capas se restauran: cada capa reescribe las mismas columnas).
 - **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
   cada 40 ms y solo con el afinador encendido.
-- **Reserva**: 380 KiB, lo que deja libre el resto del firmware (quedan ~2 KiB de RAM). Los bloques empiezan
+- **Reserva**: 372 KiB (antes 380: 8 KiB pasaron a los pesos de NAM en coma fija), lo que deja libre el resto del
+  firmware (quedan ~3 KiB de RAM). Los bloques empiezan
   alineados a 8 bytes.
 
 ## Para un bloque nuevo

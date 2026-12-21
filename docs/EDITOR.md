@@ -115,7 +115,7 @@ ahora, con los tiempos, se guarda además en flash 1,5 s después del último ca
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
-reserva de RAM (380 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
+reserva de RAM (372 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
 quepan (el editor desactiva «Añadir» de los que no caben). Un bloque que entra o cambia de sitio en la reserva
 empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
 bloques que salen (así una cadena que cabe no pasa por una que no) y luego la cadena entera de delante atrás. Un

@@ -336,7 +336,7 @@ async function connect() {
   out = pick(access.outputs); inp = pick(access.inputs);
   if (!out || !inp) { out = inp = null; setStatus("No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.", "bad"); return; }
   inp.onmidimessage = onMidi;
-  access.onstatechange = () => { if (out && out.state === "disconnected") { out = inp = null; setStatus("Pedal desconectado", "bad"); document.getElementById("reload").hidden = true; } };
+  access.onstatechange = () => { if (out && out.state === "disconnected") { out = inp = null; setStatus("Pedal desconectado", "bad"); document.getElementById("reload").hidden = true; render(); } };
   setStatus("Conectado a " + out.name + ", leyendo…");
   document.getElementById("reload").hidden = false;
   requestDump();
@@ -520,6 +520,11 @@ function namLoader() {
   const curName = curModel < N_MODELS && models[curModel] ? models[curModel] : namName;
   st.textContent = namMsg || (state[4][3] ? "En uso: " + (curName || "un modelo") + (curModel < N_MODELS ? " (hueco " + (curModel + 1) + ")" : " (sin guardar)") : "Ningún modelo cargado");
   d.querySelector(".slot-sel").onchange = (e) => { namSlot = Number(e.target.value); namSlotChosen = true; };
+  if (!out) {                                   // (not connected: nothing would reach the pedal)
+    const btn = d.querySelector(".btn");
+    btn.classList.add("disabled"); btn.style.opacity = "0.45"; btn.style.cursor = "not-allowed";
+    st.innerHTML = `<b style="color:var(--bad)">Pulsa «Conectar» (arriba) para poder cargar modelos</b>`;
+  } else
   d.querySelector(".btn").onclick = () => { namSlot = Number(d.querySelector(".slot-sel").value); namFile.value = ""; namFile.click(); };
   for (const el of d.querySelectorAll(".slot")) {
     const k = Number(el.dataset.k), use = el.querySelector(".use"), del = el.querySelector(".del");

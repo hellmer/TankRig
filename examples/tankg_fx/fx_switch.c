@@ -14,7 +14,7 @@ uint16_t fs_dirty;
 uint8_t fs_changed;
 
 static struct {
-    uint8_t down, taps, used, mom_on;
+    uint8_t down, taps, used, mom_on, quit;     /* quit: this press left the tuner; its release does nothing */
     uint8_t mom_block, mom_param, mom_set, mom_gen;  /* a momentary action held: what it set, and to what */
     uint32_t t_down, t_up;
 } sw[FS_SWITCHES];
@@ -151,7 +151,15 @@ void fs_poll(uint32_t bits, uint32_t now)
             sw[s].down = 1;
             sw[s].t_down = now;
             sw[s].used = 0;
-            if (mom) { mom_press(s, tap); sw[s].used = 1; }
+            sw[s].quit = 0;
+            if (fx_p[FX_GLOBAL][G_TUNER]) {     /* in the tuner, any footswitch leaves it (and does nothing else) */
+                uint32_t o;
+                set_param(FX_GLOBAL, G_TUNER, 0);
+                for (o = 0; o < FS_SWITCHES; o++)
+                    sw[o].taps = 0;             /* (nor a tap still waiting for its double) */
+                sw[s].used = 1;
+                sw[s].quit = 1;
+            } else if (mom) { mom_press(s, tap); sw[s].used = 1; }
             else if (sw[s].taps && dbl && now - sw[s].t_up <= fs_cfg[FS_DOUBLE_P]) {
                 sw[s].taps = 0;                 /* the second press: the double tap */
                 act(dbl, now);
@@ -162,7 +170,8 @@ void fs_poll(uint32_t bits, uint32_t now)
             }
         } else if (!down && sw[s].down) {       /* released */
             sw[s].down = 0;
-            if (mom) mom_release(s);
+            if (sw[s].quit) sw[s].quit = 0;
+            else if (mom) mom_release(s);
             else if (!sw[s].used) {
                 if (dbl) { sw[s].taps = 1; sw[s].t_up = now; }
                 else act(tap, now);

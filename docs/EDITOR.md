@@ -107,7 +107,7 @@ Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Par�
 (0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
 encender/apagar el bloque (argumento 1..5 o 9..16); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
-siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador. Los momentáneos solo van en el toque y
+siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
 dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
 (formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
 actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay

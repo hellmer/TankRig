@@ -23,7 +23,7 @@ enum {
     FA_PRESET_PREV,
     FA_PRESET,          /* argument: preset 0..14 */
     FA_TAP_TEMPO,       /* the delay time from the last two presses (40 ms .. 1.18 s) */
-    FA_TUNER,           /* the tuner on / off (the output silent while it is on) */
+    FA_TUNER,           /* the tuner on (the output silent while it is on); in the tuner any footswitch leaves it */
     FA_TYPES
 };
 #define FS_SWITCHES 4u

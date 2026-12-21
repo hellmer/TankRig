@@ -600,7 +600,7 @@ function renderTuner() {
   if (el.dataset.on !== String(on)) {           // (built once per state: the readings only update it, so a click lands)
     el.dataset.on = String(on);
     el.innerHTML = `<div class="tuner"><div class="note"></div><div class="scale"><i></i><b></b></div><div class="hz"></div></div>
-      <div class="hint">Con el afinador encendido la salida queda en silencio. También puedes asignarlo a un pedal en «Pedales».</div>`;
+      <div class="hint">Con el afinador encendido la salida queda en silencio. También puedes asignarlo a un pedal en «Pedales». Con el afinador encendido, cualquier pedal lo apaga (y no hace nada más).</div>`;
     const b = document.createElement("button");
     b.className = "toggle" + (on ? " on" : ""); b.style.setProperty("--c", "var(--ok)"); b.textContent = on ? "AFINADOR ON" : "Afinador";
     b.onclick = () => { setParam(0, G_TUNER, on ? 0 : 1); if (on) tuner.seen = false; render(); };

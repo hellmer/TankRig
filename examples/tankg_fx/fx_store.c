@@ -1,0 +1,430 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 tankg-fw contributors */
+/* Presets and NAM models in flash (see fx_store.h). */
+#include "fx_store.h"
+#include "fx_chain.h"
+#include "fx_nam.h"
+
+#define SECTOR 0x1000u
+#define USABLE 0xF00u                           /* the last 256 bytes of a sector stay erased */
+#define PAGE 256u
+#define MODEL_AT(k) (ST_LO + (k) * 2u * SECTOR)
+#define LOG_AT (ST_LO + ST_MODELS * 2u * SECTOR)
+#define PRESET_AT(p) (LOG_AT + SECTOR + (p) * SECTOR)
+#define M_HDR 32u
+#define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
+#define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
+#define P_BYTES 112u
+#define LOG_ENTRY 8u
+#define CHUNK 64u
+#define QLEN 4u
+#define MAX_STEPS 4000u                         /* one erase or program: far more than any part takes */
+
+typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE) ? 1 : -1];
+
+enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG };
+struct job {
+    uint8_t kind, arg, use_params;
+    char name[ST_NAME];
+};
+
+static struct { uint8_t used; char name[ST_NAME]; } dir_m[ST_MODELS], dir_p[ST_PRESETS];
+static char name_buf[ST_NAME];
+static uint8_t name_len, target = ST_NONE;
+static uint32_t log_pos;
+static struct job q[QLEN];
+static uint8_t q_n;
+static struct {                                 /* the job running: q[0] */
+    uint32_t idx, steps, crc, word, have;
+    uint8_t started, in_op;
+} run;
+static uint8_t page[PAGE];
+
+uint32_t st_dir_dirty;
+uint8_t st_cur_preset = ST_NONE, st_cur_model = ST_NONE, st_cur_dirty, st_result, st_applied;
+
+/* ---- small helpers ---- */
+
+static uint32_t crc32_byte(uint32_t c, uint32_t b)
+{
+    uint32_t i;
+    c ^= b;
+    for (i = 0; i < 8u; i++)
+        c = c & 1u ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+    return c;
+}
+
+static uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+static void bytes_set(uint8_t *p, uint32_t v, uint32_t n) { while (n--) *p++ = (uint8_t)v; }
+static void bytes_cpy(void *d, const void *s, uint32_t n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; }
+
+static int is_magic(const uint8_t *p, char c3) { return p[0] == 'T' && p[1] == 'G' && p[2] == (uint8_t)c3 && p[3] == '1'; }
+
+/* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
+static uint32_t stream_off(uint32_t k, uint32_t s) { return MODEL_AT(k) + (s / USABLE) * SECTOR + s % USABLE; }
+
+/* ---- the directory ---- */
+
+int st_entry(uint32_t id, char *name)
+{
+    const char *src;
+    uint32_t used;
+    if (id < ST_PRESETS) { used = dir_p[id].used; src = dir_p[id].name; }
+    else if (id >= 64u && id < 64u + ST_MODELS) { used = dir_m[id - 64u].used; src = dir_m[id - 64u].name; }
+    else return 0;
+    bytes_cpy(name, src, ST_NAME);
+    return (int)used;
+}
+
+static void dir_set(int model, uint32_t i, int used, const char *name)
+{
+    char *dst = model ? dir_m[i].name : dir_p[i].name;
+    if (model) dir_m[i].used = (uint8_t)used; else dir_p[i].used = (uint8_t)used;
+    if (used) bytes_cpy(dst, name, ST_NAME); else bytes_set((uint8_t *)dst, 0, ST_NAME);
+    st_dir_dirty |= 1u << (model ? 16u + i : i);
+}
+
+static int preset_valid(const uint8_t *b)
+{
+    uint32_t c = 0xFFFFFFFFu, i;
+    if (!is_magic(b, 'P'))
+        return 0;
+    for (i = 8; i < P_BYTES; i++)
+        c = crc32_byte(c, b[i]);
+    return ~c == rd32(b + 4);
+}
+
+/* a preset into the chain (the main loop's fx_set, as the editor would); 1: the model it wants, if any, differs */
+static void preset_apply(const uint8_t *b)
+{
+    uint32_t s, blk, p;
+    for (s = 0; s < FX_SLOTS; s++)
+        fx_set(FX_GLOBAL, G_SLOT1 + s, b[25 + s]);
+    for (blk = FX_OD; blk < FX_BLOCKS; blk++)
+        for (p = 0; p < fx_nparams[blk] && p < 8u; p++) {
+            const uint8_t *v = b + 32u + ((blk - 1u) * 8u + p) * 2u;
+            if (blk == FX_NAM && p == NAM_LOADED)
+                continue;
+            fx_set(blk, p, v[0] | (uint32_t)v[1] << 8);
+        }
+    st_applied = 1;
+}
+
+static void preset_build(uint8_t *b, const char *name, uint32_t model)
+{
+    uint32_t c = 0xFFFFFFFFu, i, blk, p;
+    bytes_set(b, 0xFF, PAGE);
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '1';
+    bytes_cpy(b + 8, name, ST_NAME);
+    b[24] = (uint8_t)model;
+    for (i = 0; i < FX_SLOTS; i++)
+        b[25 + i] = (uint8_t)fx_p[FX_GLOBAL][G_SLOT1 + i];
+    b[30] = b[31] = 0;
+    for (blk = FX_OD; blk < FX_BLOCKS; blk++)
+        for (p = 0; p < 8u; p++) {
+            uint32_t v = p < fx_nparams[blk] ? fx_p[blk][p] : 0u;
+            b[32u + ((blk - 1u) * 8u + p) * 2u] = (uint8_t)v;
+            b[33u + ((blk - 1u) * 8u + p) * 2u] = (uint8_t)(v >> 8);
+        }
+    for (i = 8; i < P_BYTES; i++)
+        c = crc32_byte(c, b[i]);
+    wr32(b + 4, ~c);
+}
+
+static int queue(uint32_t kind, uint32_t arg, uint32_t use_params)
+{
+    struct job *j;
+    if (q_n >= QLEN) {
+        st_result = 3;
+        return 0;
+    }
+    j = &q[q_n++];
+    j->kind = (uint8_t)kind;
+    j->arg = (uint8_t)arg;
+    j->use_params = (uint8_t)use_params;
+    bytes_cpy(j->name, name_buf, ST_NAME);
+    return 1;
+}
+
+void st_boot(void)
+{
+    uint8_t b[P_BYTES];
+    uint32_t k, p, o, last = ST_NONE;
+    for (k = 0; k < ST_MODELS; k++) {
+        if (st_hw_read(MODEL_AT(k), b, M_HDR) == 0 && is_magic(b, 'N'))
+            dir_set(1, k, 1, (const char *)b + 16);
+    }
+    for (p = 0; p < ST_PRESETS; p++) {
+        if (st_hw_read(PRESET_AT(p), b, P_BYTES) == 0 && preset_valid(b))
+            dir_set(0, p, 1, (const char *)b + 8);
+    }
+    for (o = 0, log_pos = 0; o < USABLE; o += CHUNK) {     /* the log: the last entry written */
+        uint32_t i;
+        if (st_hw_read(LOG_AT + o, b, CHUNK))
+            break;
+        for (i = 0; i < CHUNK; i += LOG_ENTRY) {
+            if (b[i] == 0xFFu)
+                continue;
+            log_pos = o + i + LOG_ENTRY;
+            if (b[i] == 0x5Au && b[i + 1] < ST_PRESETS && (uint8_t)~b[i + 2] == b[i + 1])
+                last = b[i + 1];
+        }
+    }
+    st_dir_dirty = 0;
+    if (last != ST_NONE && dir_p[last].used && st_hw_read(PRESET_AT(last), b, P_BYTES) == 0 && preset_valid(b)) {
+        preset_apply(b);
+        st_cur_preset = (uint8_t)last;
+        if (b[24] < ST_MODELS && dir_m[b[24]].used)
+            queue(J_LOAD_MODEL, b[24], 0);
+    }
+    st_result = 0;
+}
+
+/* ---- from the editor ---- */
+
+int st_busy(void) { return q_n != 0; }
+void st_name_clear(void) { name_len = 0; bytes_set((uint8_t *)name_buf, 0, ST_NAME); }
+void st_name_char(uint32_t c)
+{
+    if (name_len < ST_NAME && c >= 0x20u && c < 0x7Fu)
+        name_buf[name_len++] = (char)c;
+}
+
+int st_preset_save(uint32_t p) { return p < ST_PRESETS && queue(J_SAVE_PRESET, p, 0); }
+int st_preset_load(uint32_t p) { return p < ST_PRESETS && dir_p[p].used && queue(J_LOAD_PRESET, p, 0); }
+int st_preset_delete(uint32_t p) { return p < ST_PRESETS && dir_p[p].used && queue(J_DEL_PRESET, p, 0); }
+int st_model_use(uint32_t k) { return k < ST_MODELS && dir_m[k].used && queue(J_LOAD_MODEL, k, 1); }
+int st_model_delete(uint32_t k) { return k < ST_MODELS && dir_m[k].used && queue(J_DEL_MODEL, k, 0); }
+void st_model_target(uint32_t k) { target = (uint8_t)(k < ST_MODELS ? k : ST_NONE); }
+
+void st_model_uploaded(int ok)
+{
+    if (!ok) {                                  /* the engine was cleared for it: no model now */
+        st_cur_model = ST_NONE;
+        st_cur_dirty = 1;
+        target = ST_NONE;
+        return;
+    }
+    if (target < ST_MODELS && queue(J_SAVE_MODEL, target, 0))
+        st_cur_model = target;
+    else
+        st_cur_model = ST_NONE;                 /* in the engine, not in flash */
+    st_cur_dirty = 1;
+    target = ST_NONE;
+}
+
+/* ---- the jobs ---- */
+
+static void job_done(int ok)
+{
+    uint32_t i;
+    st_result = ok ? 1u : 2u;
+    for (i = 1; i < q_n; i++)
+        q[i - 1] = q[i];
+    q_n--;
+    run.idx = run.steps = run.crc = run.word = run.have = 0;
+    run.started = run.in_op = 0;
+}
+
+/* one erase / program, over as many calls as it takes; 1: finished (ok in *ok), 0: call again */
+static int op(uint32_t kind, uint32_t off, const uint8_t *src, uint32_t n, int *ok)
+{
+    int rc;
+    if (off < ST_LO || off + (kind ? n : SECTOR) > ST_HI) { *ok = 0; return 1; }
+    st_hw_sync();
+    rc = st_hw_step(kind, off, src, n, !run.started);
+    run.started = 1;
+    if (rc == 1 && ++run.steps < MAX_STEPS)
+        return 0;
+    *ok = rc == 0;
+    run.started = 0;
+    run.steps = 0;
+    return 1;
+}
+
+static void model_page(uint32_t j, const struct job *jb)
+{
+    uint32_t i, c = 0xFFFFFFFFu;
+    uint8_t hdr[M_HDR];
+    bytes_set(hdr, 0, M_HDR);
+    hdr[0] = 'T'; hdr[1] = 'G'; hdr[2] = 'N'; hdr[3] = '1';
+    if (j == 0u) {                              /* (the header page goes last: the CRC over all the weights) */
+        for (i = 0; i < NAM_WEIGHTS * 4u; i++)
+            c = crc32_byte(c, (nam_word(i >> 2) >> ((i & 3u) * 8u)) & 0xFFu);
+        wr32(hdr + 4, ~c);
+    }
+    hdr[8] = (uint8_t)fx_p[FX_NAM][NAM_RATE48];
+    hdr[10] = (uint8_t)fx_p[FX_NAM][NAM_IN]; hdr[11] = (uint8_t)(fx_p[FX_NAM][NAM_IN] >> 8);
+    hdr[12] = (uint8_t)fx_p[FX_NAM][NAM_OUT]; hdr[13] = (uint8_t)(fx_p[FX_NAM][NAM_OUT] >> 8);
+    bytes_cpy(hdr + 16, jb->name, ST_NAME);
+    for (i = 0; i < PAGE; i++) {
+        uint32_t s = j * PAGE + i;
+        page[i] = s < M_HDR ? hdr[s] : s < M_STREAM ? (uint8_t)(nam_word((s - M_HDR) >> 2) >> (((s - M_HDR) & 3u) * 8u)) : 0xFFu;
+    }
+}
+
+static void job_save_model(const struct job *j)
+{
+    uint32_t k = j->arg, pg;
+    int ok;
+    if (run.idx < 2u) {                         /* erase both sectors */
+        if (op(0, MODEL_AT(k) + run.idx * SECTOR, 0, 0, &ok)) {
+            if (!ok) { job_done(0); return; }
+            if (run.idx == 0u) dir_set(1, k, 0, 0);
+            run.idx++;
+        }
+        return;
+    }
+    pg = run.idx - 2u + 1u;                     /* pages 1..29, then 0 */
+    if (pg >= M_PAGES) pg = 0;
+    if (!run.started) model_page(pg, j);
+    if (op(1, MODEL_AT(k) + (pg / (USABLE / PAGE)) * SECTOR + (pg % (USABLE / PAGE)) * PAGE, page, PAGE, &ok)) {
+        if (!ok) { job_done(0); return; }
+        if (pg == 0u) {
+            dir_set(1, k, 1, j->name);
+            job_done(1);
+            return;
+        }
+        run.idx++;
+    }
+}
+
+static void job_load_model(const struct job *j)
+{
+    uint8_t b[CHUNK];
+    uint32_t k = j->arg, s = run.idx * CHUNK, i, n = M_STREAM - s < CHUNK ? M_STREAM - s : CHUNK;
+    st_hw_sync();
+    if (st_hw_read(stream_off(k, s), b, n)) {
+        if (run.idx) nam_rx_end(0);
+        job_done(0);
+        return;
+    }
+    if (s == 0u) {
+        if (!is_magic(b, 'N')) { job_done(0); return; }
+        nam_rx_begin();                         /* the block is silent until the model is in */
+        run.crc = 0xFFFFFFFFu;
+        run.have = rd32(b + 4);
+        if (j->use_params) {
+            fx_set(FX_NAM, NAM_RATE48, b[8] ? 1u : 0u);
+            fx_set(FX_NAM, NAM_IN, b[10] | (uint32_t)b[11] << 8);
+            fx_set(FX_NAM, NAM_OUT, b[12] | (uint32_t)b[13] << 8);
+            st_applied = 1;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        uint32_t at = s + i;
+        if (at < M_HDR)
+            continue;
+        run.crc = crc32_byte(run.crc, b[i]);
+        run.word |= (uint32_t)b[i] << (((at - M_HDR) & 3u) * 8u);
+        if (((at - M_HDR) & 3u) == 3u) {
+            nam_rx_raw((at - M_HDR) >> 2, run.word);
+            run.word = 0;
+        }
+    }
+    run.idx++;
+    if (s + n >= M_STREAM) {
+        int ok = ~run.crc == run.have && nam_rx_end(NAM_WEIGHTS);
+        if (!ok)
+            nam_rx_end(0);
+        st_cur_model = ok ? (uint8_t)k : ST_NONE;
+        st_cur_dirty = 1;
+        job_done(ok);
+    }
+}
+
+static void log_write(uint32_t p, int *ok_out, int *done)
+{
+    int ok;
+    *done = 0;
+    if (run.idx == 0u) {
+        if (log_pos + LOG_ENTRY > USABLE) {     /* full: erase and start over */
+            if (!op(0, LOG_AT, 0, 0, &ok)) return;
+            if (!ok) { *ok_out = 0; *done = 1; return; }
+            log_pos = 0;
+        }
+        run.idx = 1;
+        bytes_set(page, 0xFF, LOG_ENTRY);
+        page[0] = 0x5A; page[1] = (uint8_t)p; page[2] = (uint8_t)~p;
+        return;
+    }
+    if (!op(1, LOG_AT + log_pos, page, LOG_ENTRY, &ok)) return;
+    log_pos += LOG_ENTRY;
+    *ok_out = ok;
+    *done = 1;
+}
+
+void st_poll(void)
+{
+    struct job *j = &q[0];
+    int ok, done;
+    if (!q_n)
+        return;
+    switch (j->kind) {
+    case J_SAVE_MODEL: job_save_model(j); break;
+    case J_LOAD_MODEL: job_load_model(j); break;
+    case J_DEL_MODEL:
+        if (op(0, MODEL_AT(j->arg), 0, 0, &ok)) {
+            dir_set(1, j->arg, 0, 0);
+            if (st_cur_model == j->arg) { st_cur_model = ST_NONE; st_cur_dirty = 1; }
+            job_done(ok);
+        }
+        break;
+    case J_DEL_PRESET:
+        if (op(0, PRESET_AT(j->arg), 0, 0, &ok)) {
+            dir_set(0, j->arg, 0, 0);
+            if (st_cur_preset == j->arg) { st_cur_preset = ST_NONE; st_cur_dirty = 1; }
+            job_done(ok);
+        }
+        break;
+    case J_SAVE_PRESET:
+        if (run.idx == 0u) {
+            if (op(0, PRESET_AT(j->arg), 0, 0, &ok)) {
+                if (!ok) { job_done(0); return; }
+                dir_set(0, j->arg, 0, 0);
+                preset_build(page, j->name, st_cur_model);
+                run.idx = 1;
+            }
+        } else if (op(1, PRESET_AT(j->arg), page, P_BYTES, &ok)) {
+            if (!ok) { job_done(0); return; }
+            dir_set(0, j->arg, 1, j->name);
+            st_cur_preset = j->arg;
+            st_cur_dirty = 1;
+            j->kind = J_LOG;                    /* and remember it for power-up */
+            run.idx = 0;
+        }
+        break;
+    case J_LOAD_PRESET: {
+        uint8_t b[P_BYTES];
+        st_hw_sync();
+        if (st_hw_read(PRESET_AT(j->arg), b, CHUNK) || (st_hw_sync(), st_hw_read(PRESET_AT(j->arg) + CHUNK, b + CHUNK, P_BYTES - CHUNK)) ||
+            !preset_valid(b)) {
+            job_done(0);
+            return;
+        }
+        preset_apply(b);
+        st_cur_preset = j->arg;
+        st_cur_dirty = 1;
+        if (b[24] < ST_MODELS && (b[24] != st_cur_model || !nam_loaded()) && dir_m[b[24]].used) {   /* its model: next */
+            struct job lg = *j;
+            j->kind = J_LOAD_MODEL;
+            j->arg = b[24];
+            j->use_params = 0;
+            if (q_n < QLEN) {                   /* the log entry after it */
+                lg.kind = J_LOG;
+                q[q_n++] = lg;
+            }
+        } else
+            j->kind = J_LOG;
+        run.idx = 0;
+        break;
+    }
+    case J_LOG:
+        log_write(j->arg, &ok, &done);
+        if (done) job_done(ok);
+        break;
+    default:
+        job_done(0);
+    }
+}

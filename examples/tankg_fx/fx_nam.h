@@ -14,7 +14,10 @@
 
 void nam_rx_begin(void);
 void nam_rx_word(uint32_t index, uint32_t bits);   /* index: the word's place in the .nam's weights */
-int nam_rx_end(uint32_t count);             /* 1: checked and handed over, 0: refused */
+int nam_rx_end(uint32_t count);
+/* the same, with the words already in the engine's own layout (as nam_word gives them): a model saved in flash */
+void nam_rx_raw(uint32_t i, uint32_t bits);
+uint32_t nam_word(uint32_t i);              /* the loaded model's word i, in that layout */             /* 1: checked and handed over, 0: refused */
 int nam_loaded(void);
 extern const uint32_t nam_bytes;            /* the memory nam_attach wants (its history) */
 void nam_attach(float *mem);                /* the history, lent by the chain while NAM is in it; starts it clean */

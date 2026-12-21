@@ -57,7 +57,21 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 20 | (al pedal) empieza un modelo NAM: el bloque NAM se calla hasta el fin; si el modelo se rechaza queda sin modelo (pasa la señal) |
 | 21 | (al pedal) 7 bits del modelo: 1871 palabras float32, cada una en 5 trozos, el bajo primero |
 | 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
-| 23 | (del pedal) `1` modelo cargado, `2` rechazado |
+| 23 | (del pedal) `1` modelo cargado, `2` rechazado, `3` el pedal está ocupado con la flash (reintentar) |
+| 24 | (del pedal) empieza una entrada del directorio: `0`..`14` preset 1..15, `64`..`79` captura NAM 1..16 |
+| 25 | carácter ASCII de un nombre: del pedal, de la entrada en curso; al pedal, se añade al nombre del próximo guardado |
+| 26 | (del pedal) fin de la entrada: `1` ocupada, `0` vacía |
+| 27 | (del pedal) resultado de una orden de guardado: `1` hecho, `2` no se pudo, `3` ocupado |
+| 28 | (al pedal) borra el nombre del próximo guardado (máx. 16 caracteres) |
+| 30 | (del pedal) preset en uso (`127`: ninguno) |
+| 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
+
+Versión 3 del protocolo. Bloque 7, solo escritura: órdenes de la memoria del pedal, con el número (desde 0) como
+valor. 0 cargar preset; 1 guardar preset (cadena, parámetros de los bloques 1 a 5 y la captura en uso; el volumen y
+el mute no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
+guardará la próxima captura que se suba (`127`: ninguno). Para subir una captura el editor envía su salida y 48 kHz,
+el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). El pedal manda el directorio entero al pedir
+el estado, y cada entrada que cambia. Dónde se guarda en la flash: docs/TANKG.md.
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una

@@ -2,7 +2,8 @@
  * Copyright (C) 2026 tankg-fw contributors */
 /* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp and a pitch shifter, in any order (fx_chain.c; the
  * reverb is GalaxiaSDK's examples/reverb), edited from the browser (tools/editor, the protocol in docs/EDITOR.md).
- * NAM models are loaded from the editor; they are lost at power-off for now.
+ * NAM models are loaded from the editor and kept in the pedal (16), with presets (15) of the chain and its
+ * parameters; the last preset loaded or saved comes back at power-up (fx_store.c).
  *   knob 1             master volume (fully clockwise: unity)
  *   knob 10            reverb mix
  *   knobs 2..9, 11..15 nothing yet
@@ -14,18 +15,114 @@
  * Start with the amplifier or headphones turned down. */
 #define GX_USB_PRODUCT "Tank-G FX"
 #define GX_MIDI_UPDATE 0                    /* installs go through tools/gx_flash.py only */
-#define GX_SETTINGS 0                       /* nothing written to flash */
+#define GX_SETTINGS 0                       /* the runtime's settings sectors are the stock firmware's data here */
 #define GX_UPDATE_ID "SDK-TankG_902"
 #include "gx_runtime.c"
 #include "fx_chain.h"
 #include "fx_nam.h"
 #include "fx_pitch.h"
+#include "fx_store.h"
+
+/* ---- the flash for fx_store.c: 0x86000..0xB5FFF only ---- */
+/* One step of an erase (op 0) or a page program (op 1), interrupts off, from RAM: start it (start) or resume it,
+ * let it run for up to budget_us, then suspend it (75h, resume 7Ah: the Puya P25Q80 and most NOR parts) and give
+ * the flash back to XIP; as the runtime's settings writes. 0: done; 1: suspended, call again after the next audio
+ * block; < 0: error. A part that does not suspend finishes here, as one longer stall. */
+static RAMFN int st_step_ram(uint32_t op, uint32_t off, const uint8_t *src, uint32_t n, uint32_t start,
+                             uint32_t budget_us)
+{
+    fl_saved_t s;
+    uint32_t t0, i, took;
+    int rc = 0;
+    if (off < ST_LO || off >= ST_HI || (op ? (n == 0 || n > 256u || ((off & 0xFFu) + n) > 256u || n > ST_HI - off)
+                                           : ((off & 0xFFFu) != 0 || 0x1000u > ST_HI - off)))
+        return -1;
+    if (fl_enter(&s))
+        return -2;
+    if (start) {
+        fl_wren();
+        if (!(fl_rdsr(0x05) & 2u)) {
+            fl_exit(&s);
+            return -3;
+        }
+        fl_cs(0);
+        if (op) {
+            fl_tx(0x02); fl_addr(off);
+            for (i = 0; i < n; i++) fl_tx(src[i]);
+        } else {
+            fl_tx(0x20); fl_addr(off);
+        }
+        fl_cs(1);
+    } else {
+        fl_cs(0); fl_tx(0x7A); fl_cs(1);          /* resume */
+    }
+    t0 = T4_CNT;
+    while (fl_rdsr(0x05) & 1u)
+        if ((T4_CNT - t0) / 24u > budget_us)
+            break;
+    if (fl_rdsr(0x05) & 1u) {                     /* still busy: suspend */
+        fl_cs(0); fl_tx(0x75); fl_cs(1);
+        t0 = T4_CNT;
+        while ((fl_rdsr(0x05) & 1u) && (T4_CNT - t0) / 24u < 200u)
+            ;
+        if (fl_rdsr(0x05) & 1u)                   /* it does not suspend: finish here */
+            rc = fl_wait_ready(500000u, &took);
+        else if (fl_rdsr(0x35) & 0x80u) {         /* SUS: suspended, readable again */
+            fl_exit(&s);
+            return 1;
+        }                                         /* else it finished meanwhile */
+    }
+    fl_inval(off, op ? n : 0x1000u);
+    fl_exit(&s);
+    return rc;
+}
+
+static uint32_t st_max_us, st_steps;            /* the longest step (interrupts off), for the status line */
+int st_hw_step(uint32_t op, uint32_t off, const uint8_t *src, uint32_t n, uint32_t start)
+{
+    static uint8_t buf[256];                    /* (RAM: the source must stay readable with XIP off) */
+    uint32_t f, t0 = fm1_ticks(), dt, i;
+    int rc;
+    if (op && start)
+        for (i = 0; i < n && i < sizeof buf; i++) buf[i] = src[i];
+    f = irq_save();
+    rc = FL_FAR(st_step_ram)(op, off, buf, n, start, 200u);
+    irq_restore(f);
+    dt = (fm1_ticks() - t0) / 24u;
+    if (dt > st_max_us) st_max_us = dt;
+    st_steps++;
+    return rc;
+}
+
+int st_hw_read(uint32_t off, uint8_t *dst, uint32_t n)
+{
+    uint32_t f;
+    int rc;
+    if (off < ST_LO || off >= ST_HI || n > ST_HI - off)
+        return -1;
+    f = irq_save();
+    rc = FL_FAR(fl_read_ram)(off, dst, n);
+    irq_restore(f);
+    return rc;
+}
+
+void st_hw_sync(void)                           /* right after an audio block: the most time before the next */
+{
+    uint32_t b = load.blocks, t0 = fm1_ticks();
+    while (load.blocks == b && fm1_ticks() - t0 < 24000u * 10u)
+        ;
+}
 
 /* ---- the editor's MIDI protocol (docs/EDITOR.md): NRPN on channel 16 ---- */
 #define ED_CH 15u
-#define ED_VERSION 2u
+#define ED_VERSION 3u
 enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119,
-       CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23 };
+       CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23,
+       CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
+       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31 };
+/* block 7: the store's commands (NRPN writes, value = preset or model number) */
+#define FX_STORE 7u
+enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET };
 
 static uint8_t ed_dirty[FX_BLOCKS];         /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
@@ -40,15 +137,21 @@ static uint8_t ed_live;
 static volatile uint32_t audio_ticks, audio_peak;
 uint32_t fx_ticks(void) { return fm1_ticks(); }
 static uint8_t nam_result;                  /* 0 none, 1 loaded, 2 refused: sent once */
-static uint32_t nam_words, nam_chunk, nam_word, nam_sum, nam_receiving;
+static uint32_t nam_words, nam_chunk, nam_wacc, nam_sum, nam_receiving;
 
 /* a NAM model: 1871 words, each as five 7-bit chunks, low first (CC 21), then CC 22 with the sum of the chunks
  * mod 128 */
 static void nam_rx(uint32_t cc, uint32_t v)
 {
     if (cc == CC_NAM_BEGIN) {
+        if (st_busy()) {                        /* the flash is reading or writing a model: not now */
+            nam_receiving = 0;
+            nam_result = 3;
+            st_model_target(ST_NONE);
+            return;
+        }
         nam_receiving = 1;
-        nam_words = nam_chunk = nam_word = nam_sum = 0;
+        nam_words = nam_chunk = nam_wacc = nam_sum = 0;
         nam_rx_begin();
         return;
     }
@@ -56,29 +159,53 @@ static void nam_rx(uint32_t cc, uint32_t v)
         return;
     if (cc == CC_NAM_DATA) {
         nam_sum += v;
-        nam_word |= v << (7u * nam_chunk);
+        nam_wacc |= v << (7u * nam_chunk);
         if (++nam_chunk == 5u) {
-            nam_rx_word(nam_words++, nam_word);
-            nam_chunk = nam_word = 0;
+            nam_rx_word(nam_words++, nam_wacc);
+            nam_chunk = nam_wacc = 0;
         }
         return;
     }
     if (cc == CC_NAM_END) {
         nam_receiving = 0;
         nam_result = nam_chunk == 0 && (nam_sum & 0x7Fu) == v && nam_rx_end(nam_words) ? 1 : 2;
+        st_model_uploaded(nam_result == 1);
     }
 }
 
 static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= (uint8_t)(1u << param); }
 
-static void ed_dump(void)
+static void ed_all_params(void)
 {
     uint32_t b;
-    ed_hello = 1;
-    ed_live = 1;
     for (b = 0; b < FX_BLOCKS; b++)
         ed_dirty[b] = (uint8_t)((1u << fx_nparams[b]) - 1u);
+}
+
+static void ed_dump(void)
+{
+    ed_hello = 1;
+    ed_live = 1;
+    ed_all_params();
+    st_dir_dirty = (1u << ST_PRESETS) - 1u | ((1u << ST_MODELS) - 1u) << 16;
+    st_cur_dirty = 1;
     ed_dump_end = 1;
+}
+
+/* the store: a command from the editor (block 7) */
+static void store_cmd(uint32_t cmd, uint32_t v)
+{
+    int ok = 1;
+    switch (cmd) {
+    case SC_PRESET_LOAD: ok = st_preset_load(v); break;
+    case SC_PRESET_SAVE: ok = st_preset_save(v); break;
+    case SC_PRESET_DELETE: ok = st_preset_delete(v); break;
+    case SC_MODEL_USE: ok = !nam_receiving && st_model_use(v); break;
+    case SC_MODEL_DELETE: ok = st_model_delete(v); break;
+    case SC_MODEL_TARGET: st_model_target(v); break;
+    }
+    if (!ok && !st_result)
+        st_result = 2;
 }
 
 static int ed_cc(uint32_t cc, uint32_t v)
@@ -100,6 +227,43 @@ static void ed_send(void)                   /* a few messages a call, while the 
         ed_cc(CC_NAM_RESULT, nam_result);
         nam_result = 0;
         ed_mark(FX_NAM, NAM_LOADED);
+        return;
+    }
+    if (st_applied) {                           /* a preset or a model's settings changed parameters */
+        st_applied = 0;
+        ed_all_params();
+    }
+    if (st_dir_dirty) {                         /* a directory entry: CC 24 id, CC 25 its name's characters, CC 26 */
+        static char name[ST_NAME];
+        static uint8_t id, at, live;
+        if (midi_out_room() < 24u)
+            return;
+        if (!live) {
+            uint32_t bit = 0;
+            while (!(st_dir_dirty >> bit & 1u)) bit++;
+            id = (uint8_t)(bit < 16u ? bit : 64u + bit - 16u);
+            live = (uint8_t)(1u + st_entry(id, name));
+            at = 0;
+            ed_cc(CC_ENTRY, id);
+        }
+        while (live == 2u && at < ST_NAME && name[at] && midi_out_room() >= 2u)
+            ed_cc(CC_CHAR, (uint32_t)name[at++]);
+        if (live == 1u || at >= ST_NAME || !name[at]) {
+            ed_cc(CC_ENTRY_END, live - 1u);
+            st_dir_dirty &= ~(1u << (id < 64u ? id : id - 64u + 16u));
+            live = 0;
+        }
+        return;
+    }
+    if (st_cur_dirty) {
+        st_cur_dirty = 0;
+        ed_cc(CC_CUR_PRESET, st_cur_preset);
+        ed_cc(CC_CUR_MODEL, st_cur_model);
+        return;
+    }
+    if (st_result) {
+        ed_cc(CC_STORE_RESULT, st_result);
+        st_result = 0;
         return;
     }
     for (b = 0; b < FX_BLOCKS; b++)
@@ -176,7 +340,13 @@ static void ed_receive(void)
         case CC_BLOCK: ed_block = (uint8_t)v; break;
         case CC_PARAM: ed_param = (uint8_t)v; break;
         case CC_DATA_MSB: ed_msb = (uint8_t)v; break;
+        case CC_CHAR: st_name_char(v); break;
+        case CC_NAME_CLEAR: st_name_clear(); break;
         case CC_DATA_LSB:
+            if (ed_block == FX_STORE) {
+                store_cmd(ed_param, (uint32_t)ed_msb << 7 | v);
+                break;
+            }
             if (fx_set(ed_block, ed_param, (uint32_t)ed_msb << 7 | v)) {
                 if (ed_block == FX_GLOBAL && ed_param >= G_SLOT1 && ed_param < G_SLOT1 + FX_SLOTS)
                     ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
@@ -206,6 +376,7 @@ static void app_init(void)
 {
     uint32_t i;
     fx_ok = fx_init();
+    st_boot();                                  /* (before the audio: the last preset's parameters) */
     for (i = 0; i < KNOBS_USED; i++)
         last[i] = 0xFFFFu;
 }
@@ -258,6 +429,7 @@ static void app_poll(uint32_t now_ms)
     stats_update(now_ms);
     ed_receive();
     ed_send();
+    st_poll();
 }
 
 static int app_command(const char *line, uint32_t n)
@@ -279,6 +451,11 @@ static void app_status(void)
         gx_puts("fx: POOL SIZE MISMATCH ");
     gx_putd("chain=", chain);
     gx_putd("ram_kib=", stats[2]);
+    gx_putd("preset=", st_cur_preset);
+    gx_putd("model=", st_cur_model);
+    gx_putd("st_busy=", (uint32_t)st_busy());
+    gx_putd("st_steps=", st_steps);
+    gx_putd("st_max_us=", st_max_us);
     gx_putd("od=", fx_p[FX_OD][P_ON]);
     gx_putd("dly=", fx_p[FX_DLY][P_ON]);
     gx_putd("rv=", fx_p[FX_RV][P_ON]);

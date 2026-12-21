@@ -89,6 +89,19 @@ void nam_rx_begin(void)
     rx_bad = 0;
 }
 
+/* the weights in our layout, word by word (for saving a model to flash, and loading it back: nam_rx_raw) */
+uint32_t nam_word(uint32_t i) { return i < NAM_WEIGHTS ? wbuf.u[i] : 0u; }
+
+void nam_rx_raw(uint32_t i, uint32_t bits)
+{
+    uint32_t e = (bits >> 23) & 0xFFu;
+    if (w_state != W_LOADING || i >= NAM_WEIGHTS || e == 0xFFu || e > 127u + 20u) {
+        rx_bad = 1;
+        return;
+    }
+    wbuf.u[i] = bits;
+}
+
 void nam_rx_word(uint32_t index, uint32_t bits)
 {
     uint32_t e = (bits >> 23) & 0xFFu;

@@ -177,3 +177,20 @@ JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_fx
 python3 tools/gx_softkey.py
 python3 tools/gx_flash.py install build/tankg_fx/tankg_fx.bin ~/Descargas/backup_20261217_115324/flash_full_1MiB.bin
 ```
+
+## Flash de tankg_fx: presets y capturas NAM
+
+`examples/tankg_fx` guarda en 0x86000..0xB5FFF, 192 KiB que el firmware de fábrica deja en blanco y que
+`gx_flash.py install` no toca (llega a 0x7BFFF; la OTP está en 0xBE000). El código no borra ni escribe fuera de ese
+rango (lo comprueban `fx_store.c` y la función en RAM de `main.c`). `gx_flash.py restore` con el backup de fábrica lo
+deja como estaba, y con eso se pierden presets y capturas.
+
+| Zona | Contenido |
+|---|---|
+| 0x86000 + k·0x2000 (k 0..15) | captura k: cabecera de 32 B (`TGN1`, CRC-32 de los pesos, 48 kHz, entrada, salida, nombre) y 1871 pesos, en dos sectores |
+| 0xA6000 | registro: entradas de 8 B, la última dice qué preset cargar al encender |
+| 0xA7000 + p·0x1000 (p 0..14) | preset p: 112 B (`TGP1`, CRC-32, nombre, captura, cadena, parámetros) |
+
+Los últimos 256 B de cada sector se quedan sin escribir. Borrados y escrituras van en pasos de 200 µs justo después de
+cada bloque de audio, suspendiendo la flash entre medias (75h/7Ah); la consola enseña `st_steps` y `st_max_us` (el
+paso más largo con interrupciones cerradas). Un preset tarda un instante; una captura, uno o dos segundos.

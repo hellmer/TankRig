@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright (C) 2026 tankg-fw contributors
-     The Tank-G FX editor: the effects chain and its parameters, over Web MIDI (protocol: docs/EDITOR.md). -->
+     The Tank-G FX editor: presets, the effects chain and its parameters, the NAM models kept in the pedal, over
+     Web MIDI (protocol: docs/EDITOR.md). -->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -76,6 +77,20 @@
   table.blocks .mini { display: inline-block; width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; position: relative; vertical-align: middle; margin-left: 10px; }
   table.blocks .mini i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--c); }
   .block .cpu { font-size: 11px; color: var(--dim); min-height: 15px; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
+  .slot { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line);
+          border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+  .slot.cur { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
+  .slot .num { color: var(--dim); width: 20px; text-align: right; }
+  .slot .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot .nm.empty { color: var(--dim); font-style: italic; }
+  .slot button { padding: 3px 8px; font-size: 12px; }
+  .slot button.warn { border-color: var(--bad); color: var(--bad); }
+  .bar-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .bar-row input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+          border-radius: 6px; padding: 7px 10px; width: 200px; }
+  select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  #store-msg { color: var(--dim); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -86,6 +101,9 @@
   <button id="connect" class="primary">Conectar</button>
 </header>
 <main>
+  <h2>Presets</h2>
+  <div class="panel" id="presets"></div>
+
   <h2>Cadena</h2>
   <div class="chain" id="chain"></div>
   <div class="add" id="add"></div>
@@ -106,7 +124,11 @@
 "use strict";
 // ---- the model: the same numbers as the firmware (examples/tankg_fx/fx_chain.h) ----
 const CH = 15;                                        // MIDI channel 16
-const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23 };
+const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
+             ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31 };
+// block 7: the pedal's store (presets and NAM models in its flash)
+const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5 };
+const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
 const SLOTS = 5, G_MUTE = 1 + SLOTS;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
@@ -144,6 +166,9 @@ const state = { 0: [1023, 5, 1, 4, 2, 3, 0], 1: [0, 400, 600, 512], 2: [0, 400, 
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
 let selected = 1, sliding = null;
+// what the pedal keeps: names ("" empty, null not read yet), and what is in use
+const presets = new Array(N_PRESETS).fill(null), models = new Array(N_MODELS).fill(null);
+let curPreset = NONE, curModel = NONE, storeMsg = "", entry = null, storeSeen = false;
 
 // ---- MIDI ----
 let out = null, inp = null, rx = { block: 0, param: 0, msb: 0 };
@@ -165,6 +190,15 @@ function send(b, p, v) {
     pending.clear();
   }, 25);
 }
+// a name for the next save: ASCII only (accents dropped), 16 characters
+function asciiName(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 16); }
+function sendName(t) {
+  if (!out) return;
+  out.send([0xB0 | CH, CC.NAME_CLEAR, 0]);
+  for (const ch of asciiName(t)) out.send([0xB0 | CH, CC.CHAR, ch.charCodeAt(0)]);
+}
+function storeCmd(cmd, v) { sendNow(STORE, cmd, v); }
+let pendingSlot = null;
 function requestDump() { if (out) out.send([0xB0 | CH, CC.DUMP, 1]); }
 
 function onMidi(e) {
@@ -182,8 +216,29 @@ function onMidi(e) {
       state[rx.block][rx.param] = (rx.msb << 7) | v;
       scheduleRender();
     }
+  } else if (cc === CC.ENTRY) entry = { id: v, name: "" };
+  else if (cc === CC.CHAR) { if (entry) entry.name += String.fromCharCode(v); }
+  else if (cc === CC.ENTRY_END) {
+    if (entry) {
+      const name = v ? entry.name : "";
+      if (entry.id < N_PRESETS) presets[entry.id] = name;
+      else if (entry.id >= 64 && entry.id < 64 + N_MODELS) models[entry.id - 64] = name;
+      storeSeen = true;
+      scheduleRender();
+    }
+    entry = null;
+  } else if (cc === CC.CUR_PRESET) { curPreset = v; storeSeen = true; scheduleRender(); }
+  else if (cc === CC.CUR_MODEL) { curModel = v; if (/^Cargando/.test(namMsg)) namMsg = ""; scheduleRender(); }
+  else if (cc === CC.STORE_RESULT) {
+    if (/guardándolo/.test(namMsg)) namMsg = v === 1 ? "Modelo guardado en el pedal" : "No se pudo guardar el modelo";
+    storeMsg = v === 1 ? "Hecho" : v === 3 ? "El pedal está ocupado guardando: prueba en un momento" : "No se pudo (¿hueco vacío?)";
+    scheduleRender();
+    setTimeout(() => { storeMsg = ""; scheduleRender(); }, 4000);
   } else if (cc === CC.NAM_RESULT) {
-    namMsg = v === 1 ? "Modelo cargado en el pedal" : "El pedal rechazó el modelo (llegó incompleto o no es A2 Lite)";
+    namMsg = v === 1 ? (pendingSlot !== null ? "Modelo cargado; guardándolo en el hueco " + (pendingSlot + 1) + "…" : "Modelo cargado en el pedal")
+           : v === 3 ? "El pedal está ocupado con la flash: vuelve a enviarlo en un momento"
+           : "El pedal rechazó el modelo (llegó incompleto o no es A2 Lite)";
+    pendingSlot = null;
     if (v !== 1) { namName = ""; localStorage.removeItem("tankg-nam-name"); }
     scheduleRender();
   } else if (cc === CC.HELLO) setStatus("Conectado al Tank-G (protocolo v" + v + ")", "ok");
@@ -244,7 +299,7 @@ function renderChain() {
     el.style.setProperty("--c", B.color);
     el.draggable = true;
     el.dataset.id = id;
-    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? (namName || "Modelo cargado") : "Sin modelo") : B.sub}</div><div class="cpu"></div>
+    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin modelo") : B.sub}</div><div class="cpu"></div>
       <div class="foot"><button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>
       <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button><button class="rm" title="Quitar de la cadena">×</button></span></div>`;
     el.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { selected = id; render(); } });
@@ -353,16 +408,29 @@ async function sendModel(weights, onProgress) {
 function namLoader() {
   const d = document.createElement("div");
   d.className = "hint";
+  const firstFree = models.findIndex(m => m === "");
+  const opts = models.map((m, k) => `<option value="${k}"${k === (firstFree >= 0 ? firstFree : 0) ? " selected" : ""}>Hueco ${k + 1}: ${m === null ? "…" : m ? esc(m) + " (se sustituye)" : "vacío"}</option>`).join("");
   d.innerHTML = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <label class="file"><input type="file" accept=".nam,application/json" hidden><span class="btn">Cargar modelo .nam…</span></label>
+    <span>y guardarlo en</span><select class="slot-sel">${opts}</select>
     <span class="nam-state"></span></div>
-    <div style="margin-top:8px">Captura NAM A2 (se usa su versión Lite, la de 3 canales). El modelo se pierde al apagar el
-    pedal. El pedal funciona a 44,1 kHz; una captura de 48 kHz corrida tal cual suena con su ecualización un 8 % más
+    <div class="slots" style="margin-top:12px">${models.map((m, k) => `<div class="slot${k === curModel ? " cur" : ""}" data-k="${k}">
+      <span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : "vacío"}</span>
+      ${m ? `<button class="use">Usar</button><button class="del">Borrar</button>` : ""}</div>`).join("")}</div>
+    <div style="margin-top:8px">Captura NAM A2 (se usa su versión Lite, la de 3 canales). Se guarda en el hueco elegido del
+    pedal (16 huecos) con su nombre, su salida y su ajuste de 48 kHz; «Usar» la vuelve a cargar. Un preset recuerda la
+    captura que usa. Mientras carga una captura el bloque NAM se calla un momento. El pedal funciona a 44,1 kHz; una captura de 48 kHz corrida tal cual suena con su ecualización un 8 % más
     grave, así que «Correr a 48 kHz» la remuestrea (un 10 % más de CPU) y suena como en el plugin. Se activa solo al
     cargar una captura de 48 kHz.</div>`;
   const st = d.querySelector(".nam-state");
-  st.textContent = namMsg || (state[4][3] ? "En el pedal: " + (namName || "un modelo") : "Ningún modelo cargado");
-  d.querySelector(".btn").onclick = () => d.querySelector("input").click();
+  const curName = curModel < N_MODELS && models[curModel] ? models[curModel] : namName;
+  st.textContent = namMsg || (state[4][3] ? "En uso: " + (curName || "un modelo") + (curModel < N_MODELS ? " (hueco " + (curModel + 1) + ")" : " (sin guardar)") : "Ningún modelo cargado");
+  d.querySelector(".btn").onclick = () => d.querySelector("input[type=file]").click();
+  for (const el of d.querySelectorAll(".slot")) {
+    const k = Number(el.dataset.k), use = el.querySelector(".use"), del = el.querySelector(".del");
+    if (use) use.onclick = () => { storeCmd(SC.MODEL_USE, k); namMsg = "Cargando " + models[k] + "…"; render(); };
+    if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.MODEL_DELETE, k));
+  }
   d.querySelector("input").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -374,17 +442,24 @@ function namLoader() {
     if (bad) { st.textContent = "No se puede usar: " + bad; return; }
     if (!out) { st.textContent = "Conecta el pedal primero"; return; }
     const name = (nam.metadata && nam.metadata.name) || file.name.replace(/\.nam$/i, "");
+    const slot = Number(d.querySelector(".slot-sel").value);
     namMsg = ""; st.textContent = "Enviando… 0 %";
-    await sendModel(m.weights, (p) => { st.textContent = "Enviando… " + Math.round(p * 100) + " %"; });
-    namName = name; localStorage.setItem("tankg-nam-name", name);
+    // its settings first: the pedal saves them with the model
     const sr = m.sample_rate ?? nam.sample_rate;
-    setParam(4, 4, sr && Math.abs(sr - 44100) < 200 ? 0 : 1);   // 48 kHz (or unknown): resample
+    state[4][4] = sr && Math.abs(sr - 44100) < 200 ? 0 : 1;   // 48 kHz (or unknown): resample
+    sendNow(4, 4, state[4][4]);
     // the output level: the capture's loudness up or down to about -18 dBFS, as NAM's own normalize
     const loud = (m.metadata && m.metadata.loudness) ?? (nam.metadata && nam.metadata.loudness);
     if (typeof loud === "number") {
       const outDb = Math.max(-30, Math.min(12, -18 - loud));
-      setParam(4, 2, Math.round((outDb + 30) / 42 * 1023));
+      state[4][2] = Math.round((outDb + 30) / 42 * 1023);
+      sendNow(4, 2, state[4][2]);
     }
+    sendName(name);
+    storeCmd(SC.MODEL_TARGET, slot);
+    pendingSlot = slot;
+    await sendModel(m.weights, (p) => { st.textContent = "Enviando… " + Math.round(p * 100) + " %"; });
+    namName = name; localStorage.setItem("tankg-nam-name", name);
     st.textContent = "Enviado, esperando al pedal…";
   };
   return d;
@@ -434,7 +509,40 @@ function renderMeters() {
     <table class="blocks">${rows}</table>`;
 }
 
-function render() { renderChain(); renderPanel(); renderGlobal(); renderMeters(); }
+// ---- presets ----
+const esc = (t) => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// a button that asks once more before acting (no browser dialogs)
+function confirmClick(btn, ask, fn) {
+  btn.onclick = () => {
+    if (btn.dataset.armed) { fn(); return; }
+    const was = btn.textContent;
+    btn.dataset.armed = "1"; btn.textContent = ask; btn.classList.add("warn");
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = was; btn.classList.remove("warn"); } }, 3000);
+  };
+}
+let presetName = "";
+function renderPresets() {
+  const el = document.getElementById("presets");
+  if (el.contains(document.activeElement) && document.activeElement.type === "text") return;   // (typing a name)
+  if (!storeSeen) { el.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx v3 o posterior) para ver sus presets.</div>`; return; }
+  el.innerHTML = `<div class="bar-row"><input type="text" maxlength="16" placeholder="Nombre del preset" value="${esc(presetName)}">
+    <span class="hint" style="margin:0;border:0;padding:0">«Guardar» guarda en ese hueco la cadena, los parámetros de cada bloque y la captura NAM en uso. El último preset cargado o guardado vuelve al encender.</span>
+    <span id="store-msg">${esc(storeMsg)}</span></div>
+    <div class="slots">${presets.map((p, i) => `<div class="slot${i === curPreset ? " cur" : ""}" data-i="${i}">
+      <span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : "vacío"}</span>
+      ${p ? `<button class="load">Cargar</button>` : ""}<button class="save">Guardar</button>${p ? `<button class="del">Borrar</button>` : ""}</div>`).join("")}</div>`;
+  const nameIn = el.querySelector("input");
+  nameIn.oninput = () => { presetName = nameIn.value; };
+  for (const row of el.querySelectorAll(".slot")) {
+    const i = Number(row.dataset.i), load = row.querySelector(".load"), save = row.querySelector(".save"), del = row.querySelector(".del");
+    if (load) load.onclick = () => storeCmd(SC.PRESET_LOAD, i);
+    const doSave = () => { sendName(presetName || presets[i] || "Preset " + (i + 1)); storeCmd(SC.PRESET_SAVE, i); };
+    if (presets[i]) confirmClick(save, "¿Sustituir?", doSave); else save.onclick = doSave;
+    if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.PRESET_DELETE, i));
+  }
+}
+
+function render() { renderPresets(); renderChain(); renderPanel(); renderGlobal(); renderMeters(); }
 
 document.getElementById("connect").onclick = connect;
 document.getElementById("reload").onclick = requestDump;

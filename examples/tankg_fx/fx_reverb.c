@@ -68,9 +68,7 @@ int rv_bypassed(void) { return s_bypass >= 1.0f; }
 void rv_clear(void)
 {
     uint32_t i;
-    for (i = 0; i < LINE_TOTAL; i++) line_mem[i] = 0;
-    for (i = 0; i < AP_TOTAL; i++) ap_mem[i] = 0.0f;
-    for (i = 0; i < PREDELAY_MAX; i++) pre_buf[i] = 0;
+    for (i = 0; i < rv_bytes / 4u; i++) ap_mem[i] = 0.0f;   /* (all of it, a word at a time) */
     for (i = 0; i < LINES; i++) line_lp[i] = 0.0f;
 }
 

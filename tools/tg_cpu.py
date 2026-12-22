@@ -5,6 +5,7 @@
   tools/tg_cpu.py presets    every saved preset as it is
   tools/tg_cpu.py blocks     each block alone, then loaded chains (with the capture and the cabinet in use)
   tools/tg_cpu.py all        both
+  tools/tg_cpu.py changes    what changing presets, chains, captures and the rate costs: audio blocks that came late (1 min)
 The output is muted meanwhile and no preset is saved. At the end (or on Ctrl+C) the pedal gets back the preset, the
 capture, the cabinet and every parameter it had, and the script checks it. Numbers are per mille of an audio block:
 mean, the highest peak, and the mean of each block. The noise remover is off while measuring: with its gate shut the
@@ -159,6 +160,37 @@ def blocks(d):
             d.measure("+".join(NAME[b] for b in c) + (" 48k" if r else " 44k"))
 
 
+def changes(d):
+    def go(label, do, times=6):
+        d.read(1.2)                                 # (the meters come twice a second: these are from before)
+        late0, over0, d.stats = d.v.get((6, 4), 0), d.v.get((6, 45), 0), []
+        for i in range(times):
+            do(i)
+            d.read(0.25)
+        d.read(1.2)
+        peak = max([x for p, x in d.stats if p == 1] or [0])
+        trips = d.v.get((6, 45), 0) - over0
+        print(f"{label:34} {times} changes  late {d.v.get((6, 4), 0) - late0}  peak {peak}"
+              + ("  OVERLOAD GUARD TRIPPED" if trips else ""), flush=True)
+        return d.v.get((6, 4), 0) - late0
+
+    def quiet_store(n):
+        d.store(0, n); d.set(0, 1, 1); d.set(0, 12, 0)
+
+    saved = [k for k in range(15) if d.names.get(k) is not None]
+    captures = [k - 64 for k in range(64, 80) if d.names.get(k) is not None]
+    total = 0
+    if saved: total += go("presets", lambda i: quiet_store(saved[i % len(saved)]))
+    full = [5, 1, 4, 10, 2, 3]
+    total += go("eq <-> pitch+od+nam+cab+delay+rev", lambda i: d.chain([19] if i & 1 else full))
+    d.chain(full)
+    total += go("nam off and on", lambda i: d.set(4, 0, i & 1))
+    total += go("nam 44.1 <-> 48 kHz", lambda i: d.set(4, 4, i & 1))
+    total += go("reverb off and on", lambda i: d.set(3, 0, i & 1))
+    if captures: total += go("captures", lambda i: d.store(3, captures[i % len(captures)]))
+    print(f"late in all: {total}")
+
+
 def restore(d, v0, cur0):
     if cur0[30] != 127: d.store(0, cur0[30])
     now, cur = d.dump()
@@ -183,7 +215,7 @@ def restore(d, v0, cur0):
 
 def main():
     what = sys.argv[1] if len(sys.argv) == 2 else ""
-    if what not in ("presets", "blocks", "all"):
+    if what not in ("presets", "blocks", "all", "changes"):
         sys.exit(__doc__)
     d = Pedal()
     v0, cur0 = d.dump()
@@ -194,8 +226,9 @@ def main():
     try:
         d.set(0, 1, 1); d.set(0, 12, 0)
         d.measure("as it was (muted)")
-        if what != "blocks": presets(d)
-        if what != "presets":
+        if what == "changes": changes(d)
+        if what in ("presets", "all"): presets(d)
+        if what in ("blocks", "all"):
             if cur0[30] != 127: d.store(0, cur0[30]); d.set(0, 1, 1); d.set(0, 12, 0)
             blocks(d)
     finally:

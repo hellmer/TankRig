@@ -26,7 +26,7 @@
  *
  * Memory: a slot can be empty, and only the blocks in the chain hold their buffers. They share one pool (arena),
  * laid out in block order at the swap, while the output is faded out: a block that stays where it was keeps its
- * buffers (a new order alone moves nothing), one that arrives or moves starts silent. fx_set refuses a chain whose
+ * buffers (a new order alone moves nothing), one that arrives or moves starts silent (lay_go). fx_set refuses a chain whose
  * blocks do not fit (and the audio keeps the old chain if it ever sees one: a torn read of the slots). */
 #include "fx_chain.h"
 #include "fx_dsp.h"
@@ -141,12 +141,17 @@ uint32_t fx_pool_used(void)
 }
 
 static void par_attach(float *mem);
+static void dly_clear(void)                     /* (two samples at a time) */
+{
+    uint32_t n, *w = (uint32_t *)(void *)dly.buf;
+    for (n = 0; n < DLY_LEN / 2u; n++) w[n] = 0;
+}
 static void attach(uint32_t block, float *mem)
 {
     switch (block) {
     case FX_DLY:
         dly.buf = (int16_t *)mem;
-        { uint32_t n; for (n = 0; n < DLY_LEN; n++) dly.buf[n] = 0; }
+        dly_clear();
         dly.pos = 0;
         dly_lp = 0.0f;
         dly_idle = 0;
@@ -161,20 +166,48 @@ static void attach(uint32_t block, float *mem)
     }
 }
 
-/* the audio, at the swap: the blocks of the new chain, in block order; those that move start clean */
-static void lay_out(uint32_t want)
+/* the swap, while the output is silent: the blocks of the new chain, in block order; those that move start clean.
+ * Clearing their memory takes time (the delay's line alone, a tenth of an audio block), so it goes over as many blocks as it
+ * needs, a quarter of each at most before the last one begun, and the chain rests meanwhile. All of it at once, with
+ * the new chain on top, came late */
+#define LAY_TICKS 17000u                        /* fx_ticks: 24 MHz, 69,600 an audio block */
+static struct { uint32_t want, off; uint8_t on, b, slot[FX_SLOTS], a_, b_; } lay;
+static void lay_begin(uint32_t want)
 {
-    uint32_t b, off = 0, had = in_chain;
+    uint32_t b, off = 0, stay = 0;
     for (b = FX_OD; b < FX_BLOCKS; b++) {
         if (!(want >> b & 1u) || need(b) == 0u)
             continue;
-        if (!(had >> b & 1u) || at[b] != off) {
-            at[b] = off;
-            attach(b, &pool[off]);
-        }
+        if ((in_chain >> b & 1u) && at[b] == off)
+            stay |= 1u << b;
         off += span(b) / 4u;
     }
-    in_chain = want;
+    in_chain = stay;                            /* the others' memory is anyone's from here on */
+    lay.want = want;
+    lay.off = 0;
+    lay.b = FX_OD;
+    lay.on = 1;
+}
+
+static void lay_go(void)
+{
+    const uint32_t t0 = fx_ticks();
+    uint32_t did = 0;
+    for (; lay.b < FX_BLOCKS; lay.b++) {
+        const uint32_t b = lay.b;
+        if (!(lay.want >> b & 1u) || need(b) == 0u)
+            continue;
+        if (!(in_chain >> b & 1u)) {
+            if (did++ && fx_ticks() - t0 > LAY_TICKS)      /* (one at least each time) */
+                return;                         /* the rest, in the next audio block */
+            at[b] = lay.off;
+            attach(b, &pool[lay.off]);
+            in_chain |= 1u << b;
+        }
+        lay.off += span(b) / 4u;
+    }
+    in_chain = lay.want;                        /* (with the blocks that need no memory) */
+    lay.on = 0;
 }
 
 int fx_init(void)
@@ -309,7 +342,7 @@ static void delay(uint32_t frames)
         if (dly_lp < 1e-6f && dly_lp > -1e-6f) {
             dly_quiet += frames;
             if (dly_quiet >= DLY_LEN) {         /* the line holds nothing audible: clear it and stop */
-                for (n = 0; n < DLY_LEN; n++) dly.buf[n] = 0;
+                dly_clear();
                 dly_lp = 0.0f;
                 dly_idle = 1;
                 return;
@@ -667,13 +700,24 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
     bits = chain_bits(want, want_a | want_b);                    /* (a torn read while it changes, a repeated block, a chain past the
                                                  * pool: keep the old one) */
     same = same || !bits || chain_need(bits) > POOL_BYTES;
-    if (!same && (s_order == 0.0f || !started)) {
-        lay_out(bits & ~1u);
+    if (!lay.on && !same && (s_order == 0.0f || !started)) {
+        lay_begin(bits & ~1u);
         for (s = 0; s < FX_SLOTS; s++)
-            order[s] = (uint8_t)want[s];
-        lane_a = (uint8_t)want_a;
-        lane_b = (uint8_t)want_b;
-        same = 1;
+            lay.slot[s] = (uint8_t)want[s];
+        lay.a_ = (uint8_t)want_a;
+        lay.b_ = (uint8_t)want_b;
+    }
+    if (lay.on) {                               /* the swap is on: silence, until its last part is done */
+        lay_go();
+        if (!lay.on) {
+            for (s = 0; s < FX_SLOTS; s++)
+                order[s] = lay.slot[s];
+            lane_a = lay.a_;
+            lane_b = lay.b_;
+        }
+        s_order = 0.0f;
+        for (n = 0; n < 2u * frames; n++) out[n] = 0;
+        return;
     }
     ord_t = same ? 1.0f : 0.0f;
 

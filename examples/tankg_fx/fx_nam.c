@@ -85,6 +85,7 @@ static int32_t kc[LAYERS][KN];
 #endif
 static float w16_scale[LAYERS], h_scale[LAYERS];
 static volatile uint8_t rescaling[LAYERS];
+static uint8_t h_full[LAYERS];                  /* its ring has gone round since reset_history */
 
 /* the scales, per half: a layer's output, and the running input (an eighth: so a layer1x1 weight can be up to 4). The
  * second half's numbers are larger, and its sums' scales smaller */
@@ -135,7 +136,7 @@ void nam_rx_begin(void)
 {
     uint32_t t0 = fx_ticks();
     nam_quiet(1);                               /* the old model fades out first (at most 30 ms: it may not be running) */
-    while (w_state == W_RUN && !quiet_ack && fx_ticks() - t0 < 10800000u)
+    while (w_state == W_RUN && !quiet_ack && fx_ticks() - t0 < 720000u)
         ;
     w_state = W_LOADING;
     __asm__ volatile("" ::: "memory");
@@ -189,7 +190,7 @@ static void reset_history(void)
         h_size[l] = (uint16_t)((kern[l] - 1u) * dil[l] + SUB);
         h_wp[l] = 0;
         h_scale[l] = sl[HALF(l)] < 32768.0f ? sl[HALF(l)] : 32768.0f;
-        rescaling[l] = 0;
+        rescaling[l] = h_full[l] = 0;
         at += h_size[l] + SUB;
     }
     for (i = 0; i < HIST_COLS * CH; i++)
@@ -203,10 +204,12 @@ static void reset_history(void)
     fade = 0.0f;
 }
 
+static uint8_t clean;                           /* the history is as reset_history leaves it: nothing to do again */
 void nam_attach(float *mem)
 {
     hist = (uint32_t *)mem;
     reset_history();
+    clean = 1;
 }
 
 #define NOINLINE __attribute__((noinline))       /* (inlined, its copies only take room in the code cache) */
@@ -294,15 +297,26 @@ static int32_t log2_of(float v)                 /* (of a power of two) */
     return (int32_t)(b.u >> 23) - 127;
 }
 
-/* a sample does not fit: the whole ring at a smaller scale */
+/* a sample does not fit: the whole ring at a smaller scale. Until the ring has gone round once, only what has been
+ * written: the rest is zeros. A model that starts settles its scales in its first block, several halvings a layer, and
+ * whole rings each time made that block late */
+static void shrink_cols(uint32_t *w, const uint32_t *end, uint32_t by)
+{
+    for (; w != end; w++)                       /* two samples a word */
+        *w = ((uint32_t)((int32_t)*w >> by) & 0xFFFF0000u) | ((uint32_t)((int32_t)(*w << 16) >> by) >> 16);
+}
 static NOINLINE void shrink_ring(uint32_t l, uint32_t by)
 {
-    int16_t *h = (int16_t *)h_base[l];
-    uint32_t f;
+    uint32_t *const h = h_base[l];
+    const uint32_t size = h_size[l], to = h_wp[l] + 1u;
     rescaling[l] = 1;
     __asm__ volatile("" ::: "memory");
-    for (f = 0; f < (h_size[l] + SUB) * 6u; f++)
-        h[f] = (int16_t)(h[f] >> by);
+    if (h_full[l] || to >= size - 1u)
+        shrink_cols(h, h + (size + SUB) * 3u, by);
+    else {                                      /* columns 0..wp, and the last one with the copies after it */
+        shrink_cols(h, h + (to > SUB ? to : SUB) * 3u, by);
+        shrink_cols(h + (size - 1u) * 3u, h + (size + SUB) * 3u, by);
+    }
     h_scale[l] *= 1.0f / (float)(1u << by);
     __asm__ volatile("" ::: "memory");
     rescaling[l] = 0;
@@ -422,6 +436,7 @@ static void layers(int32_t *rec, const float *w, uint32_t from, uint32_t to, uin
             if (c >= size) c -= size;
             taps[k] = &h_base[l][c * 3u];
         }
+        if (h_wp[l] + nf >= size) h_full[l] = 1;
         h_wp[l] = (uint16_t)(h_wp[l] + nf >= size ? h_wp[l] + nf - size : h_wp[l] + nf);
         if (K == 6u) nam_pairs6(&j); else nam_pairs15(&j);
         w16_at += K * 5u;
@@ -516,19 +531,22 @@ static void run(float *x, uint32_t frames, float in_gain, float out_gain)
         for (l = 0; l < LAYERS; l++) { w_at[l] = at; at += kern[l] * 9u + 18u; }
         w_at[LAYERS] = at;
     }
-    if (st == W_NEW) {                          /* a new model: start from silence */
-        prepare(wbuf.f);
-        reset_history();
-        w_state = W_RUN;
-    }
-    if (use_cpu1 != two) {                      /* one core <-> two: the pipeline starts empty */
+    /* start from silence: a new model; one core <-> two (the pipeline starts empty); back on. This block is that work
+     * alone, silent (what follows fades in anyway): with the layers on top it came late */
+    if (st == W_NEW || ((use_cpu1 != two || restart_req) && !clean)) {
+        if (st == W_NEW) prepare(wbuf.f);
+        reset_history();                        /* (a new model has other scales too, so also when it is clean) */
+        clean = 1;
         two = use_cpu1;
-        reset_history();
-    }
-    if (restart_req) {
         restart_req = 0;
-        reset_history();
+        w_state = W_RUN;
+        for (n = 0; n < frames; n++)
+            x[n] = 0.0f;
+        return;
     }
+    two = use_cpu1;
+    restart_req = 0;
+    clean = 0;
     /* sub-blocks of about the same size: with two cores a short one saves nothing, as it goes at the same time as the
      * whole one before it (at 48 kHz, 139 frames: 5 of 28, not 4 of 32 and one of 11) */
     n = (frames + SUB - 1u) / SUB;

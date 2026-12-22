@@ -99,6 +99,16 @@ anterior, con la misma entrada.
   tiempo (24 bits) y el audio la transforma al cargarla, una partición por bloque. 68 KiB. Error frente a la
   convolución directa en doble precisión: el último bit de la salida (`tests/ir_test.c`). Medido en el pedal: 10,8 % de CPU con 93 ms (cadena con NAM, 58,1 a 69,1 %
   de media y 64,1 a 75,0 % de pico).
+- **Cambiar de preset o de cadena**: poner a cero la memoria de los bloques nuevos, calcular los filtros del
+  remuestreo y arrancar NAM caía todo en un solo bloque de audio, con la cadena nueva encima, y llegaba tarde (posible chasquido).
+  Ahora la memoria se limpia repartida entre varios bloques, un cuarto de bloque cada vez y en silencio (`lay_go` en
+  `fx_chain.c`); los filtros del remuestreo vienen calculados en la flash (`tools/gen_resample_taps.py`), con lo que
+  además su residuo baja (a 5 kHz, de −66 a −82 dB); y NAM dedica un bloque en silencio a empezar de cero antes de calcular nada. Una captura
+  se lee de la flash en 30 bloques de audio en vez de 118. `tests/switch_test.c`; en el pedal, `tools/tg_cpu.py changes`
+  (seis cambios de cada tipo): de 44 a 33 bloques tarde. Lo que quedaba, dos por cada arranque de NAM: al empezar, cada capa ajusta
+  su escala reduciendo su anillo a la mitad varias veces, y lo hacía con el anillo entero, casi todo ceros. Ahora solo toca lo escrito
+  hasta entonces (misma salida bit a bit; en el peor modelo de prueba, 142.000 muestras pasan a 28.000 en ese bloque).
+  Con eso, en el pedal: ninguno tarde en dos pasadas (picos de 925 ‰; antes 2809), ni en el arranque.
 - **Reserva**: 383 KiB (12 KiB van a la vista del editor, 8 al Bluetooth y 1 al quitazumbidos), lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
   alineados a 8 bytes.
 - **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y

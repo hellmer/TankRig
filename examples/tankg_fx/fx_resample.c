@@ -4,11 +4,11 @@
  * between two input samples, and a 44.1 kHz one on one of 147: each has its own taps, nothing is interpolated between
  * phases. Down runs a block and a 12-sample margin behind what the block made, so its window always has its samples.
  * In integers (the pi32v2 multiplies and adds 64 bits in the time of one float add): samples in 32 bits, 2^24 = 1.0,
- * taps in 16, 2^15 = 1.0. The taps are built on the first call (in the audio interrupt, where float is allowed):
- * Blackman-windowed sinc, each phase's sum exactly 1. Phase PH - p is phase p reversed (tap T - 1 - t sits at minus
+ * taps in 16, 2^15 = 1.0: a Blackman-windowed sinc, each phase's sum exactly 1 (tools/gen_resample_taps.py; working
+ * them out in the pedal took most of an audio block), read from RAM. Phase PH - p is phase p reversed (tap T - 1 - t sits at minus
  * the time of tap t), so only phases 0..PH/2 are stored. */
 #include "fx_resample.h"
-#include "fx_dsp.h"
+#include "fx_resample_taps.h"
 
 #define PU 160u                                 /* up: phases, */
 #define PD 147u                                 /* and down */
@@ -25,47 +25,21 @@ static int16_t *ku, *kd;
 static int32_t *bu, *bd;
 static uint32_t nu, nd;                          /* samples in them */
 static uint32_t pu, pd, pu_i, pd_i;              /* read points: phase, whole part (index) */
-static uint8_t built, primed;
+static uint8_t primed;
 #define KU_N ((PU / 2u + 1u) * TU)
 #define KD_N ((PD / 2u + 1u) * TD)
 const uint32_t rs_bytes = (KU_N + KD_N) * sizeof(int16_t) + (NU + ND) * sizeof(int32_t);
 
 void rs_attach(float *mem)
 {
+    uint32_t n;
     bu = (int32_t *)mem;
     bd = bu + NU;
     ku = (int16_t *)(bd + ND);
     kd = ku + KU_N;
-    built = 0;
+    for (n = 0; n < KU_N; n++) ku[n] = rs_ku[n];
+    for (n = 0; n < KD_N; n++) kd[n] = rs_kd[n];
     primed = 0;
-}
-
-static float sinpi(float x) { return mfx_sin_turns(0.5f * x); }
-static float cospi(float x) { return mfx_sin_turns(0.5f * x + 0.25f); }
-
-static void build(int16_t *k, uint32_t phases, uint32_t taps, float cut)
-{
-    uint32_t p, t;
-    for (p = 0; p <= phases / 2u; p++, k += taps) {
-        float frac = (float)p / (float)phases, sum = 0.0f, row[TD];
-        int32_t left = 32768;
-        for (t = 0; t < taps; t++) {
-            float x = (float)t - (float)(taps / 2u - 1u) - frac;      /* time from the read point, in samples */
-            float u = x / (0.5f * (float)taps), w, s;
-            row[t] = 0.0f;
-            if (u <= -1.0f || u >= 1.0f) continue;
-            w = 0.42f + 0.5f * cospi(u) + 0.08f * cospi(2.0f * u);
-            s = x == 0.0f ? cut : sinpi(cut * x) / (MFX_PI * x);
-            row[t] = s * w;
-            sum += row[t];
-        }
-        for (t = 0; t < taps; t++) {
-            float v = row[t] / sum * 32768.0f;
-            k[t] = (int16_t)(v < 0.0f ? v - 0.5f : v + 0.5f);
-            left -= k[t];
-        }
-        k[taps / 2u - 1u] = (int16_t)(k[taps / 2u - 1u] + left);      /* (the largest, about 0.9) */
-    }
 }
 
 void rs_reset(void) { primed = 0; }
@@ -113,11 +87,6 @@ void rs_process(float *x, uint32_t frames, void (*fn)(float *y, uint32_t n, void
 {
     static float y48[160] __attribute__((section(".bss.ram3")));
     uint32_t n, m = 0;
-    if (!built) {
-        build(ku, PU, TU, 0.9f);                 /* 19.8 kHz of the input's 22.05 */
-        build(kd, PD, TD, 0.826f);               /* 19.8 kHz of 24 */
-        built = 1;
-    }
     if (!primed) {                               /* start clean: silence behind, reads in place */
         for (n = 0; n < NU; n++) bu[n] = 0;
         for (n = 0; n < ND; n++) bd[n] = 0;

@@ -36,6 +36,7 @@
 #define P_BYTES (P_V6 + EQ_N * 2u)
 #define LOG_ENTRY 8u
 #define CHUNK 64u
+#define M_CHUNK PAGE                            /* a capture's load: 30 reads, one after each audio block (90 ms) */
 #define QLEN 4u
 #define MAX_STEPS 4000u                         /* one erase or program: far more than any part takes */
 
@@ -732,8 +733,8 @@ static void job_save_model(const struct job *j)
 
 static void job_load_model(const struct job *j)
 {
-    uint8_t b[CHUNK];
-    uint32_t k = j->arg, s = run.idx * CHUNK, i, n = M_STREAM - s < CHUNK ? M_STREAM - s : CHUNK;
+    uint8_t b[M_CHUNK];
+    uint32_t k = j->arg, s = run.idx * M_CHUNK, i, n = M_STREAM - s < M_CHUNK ? M_STREAM - s : M_CHUNK;
     st_hw_sync();
     if (st_hw_read(stream_off(k, s), b, n)) {
         if (run.idx) nam_rx_end(0);

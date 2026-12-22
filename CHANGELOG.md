@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Presets to a file and back in `tankg_fx`** (not yet tried on a pedal): the editor saves one preset, or all, in a file with
+  the NAM captures and cabinets they use, and imports it into free slots without storing twice what the pedal has. The
+  pedal now hands over and takes whole objects of its flash (CC 40 to 42, `docs/EDITOR.md`).
 - **Cabinet responses in `tankg_fx`** (not yet tried on a pedal): a block that convolves with an impulse response of up to
   93 ms, with no added latency; eight, loaded from `.wav` files in the editor. They are kept at the end of the app area
   (0x5C000), which `runtime/app.ld` now keeps apps out of; `gx_flash.py install` leaves them alone when it finds them.

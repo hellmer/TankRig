@@ -145,12 +145,16 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
        CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23,
        CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
        CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33, CC_PACKET = 34,
-       CC_CUR_IR = 35, CC_IR_BEGIN = 36, CC_IR_DATA = 37, CC_IR_PAGE = 39 };
+       CC_CUR_IR = 35, CC_IR_BEGIN = 36, CC_IR_DATA = 37, CC_IR_PAGE = 39,
+       CC_PUT = 40, CC_GET = 41, CC_GET_PAGE = 42 };
 /* CC 32 (editor): watch block v (0 none), asked again every second while it looks; CC 33 (pedal): a view frame,
  * VIEW_LEN values one after another, after a CC 32 with the block (fx_view.h).
  * CC 35 (pedal): the IR in use. An IR upload: CC 36 (editor) the place; then, each time the pedal says CC 39 = 1, a page of
  * 256 bytes in CC 37s, 7 bits each, the low ones first, and CC 39 with their sum mod 128; the header page goes first
  * (fx_store.c). The pedal ends with CC 39 = 4 (saved), 2 (refused) or 3 (busy)
+ * Whole objects, to export and import: CC 40 (pedal, after the hello) = 1, it can. CC 40 (editor) a directory id: as CC 36,
+ * for a preset, a model or an IR as the flash holds it, and nothing that plays changes. CC 41 (editor) the id to read and
+ * CC 42 a page of it: the pedal sends its 256 bytes in CC 37s and their sum mod 128 in CC 42, or CC 41 if it is not there
  * CC 34 (pedal, over Bluetooth, after the hello): half the largest BLE-MIDI packet the link takes */
 /* block 7: the store's commands (NRPN writes, value = preset or model number) */
 #define FX_STORE 7u
@@ -164,6 +168,7 @@ static uint8_t ed_hello, ed_dump_end;
 enum { L_USB, L_BLE, LINKS };
 static struct { uint8_t block, param, msb; } ed_rx[LINKS];
 static uint8_t ed_link;
+static struct { uint8_t id, pg, on, bits; uint16_t at; uint32_t acc, sum; } ed_get;   /* the page being read */
 static uint32_t ed_room(void) { return ed_link == L_BLE ? gx_ble_room() : midi_out_room(); }
 static uint32_t ed_now_ms;
 /* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
@@ -287,6 +292,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         return;
     if (ed_hello) {
         ed_cc(CC_HELLO, ED_VERSION);
+        ed_cc(CC_PUT, 1);
         if (ed_link == L_BLE)
             ed_cc(CC_PACKET, gx_ble_packet_max() / 2u);
         ed_hello = 0;
@@ -357,6 +363,32 @@ static void ed_send(void)                   /* a few messages a call, while the 
     if (st_result) {
         ed_cc(CC_STORE_RESULT, st_result);
         st_result = 0;
+        return;
+    }
+    if (ed_get.on && !st_busy()) {              /* a page of an object: 7 bytes in 8 messages, and at its end the sum */
+        uint8_t d[49];
+        uint32_t i, n = 256u - ed_get.at < sizeof d ? 256u - ed_get.at : sizeof d;
+        if (ed_room() < 58u)
+            return;
+        if (!st_get(ed_get.id, ed_get.pg, ed_get.at, d, n)) {
+            ed_cc(CC_GET, ed_get.id);
+            ed_get.on = 0;
+            return;
+        }
+        ed_get.at += (uint16_t)n;
+        for (i = 0; i < n || (ed_get.at == 256u && ed_get.bits); i++) {
+            if (i < n) { ed_get.acc |= (uint32_t)d[i] << ed_get.bits; ed_get.bits += 8u; }
+            do {
+                ed_cc(CC_IR_DATA, ed_get.acc & 0x7Fu);
+                ed_get.sum += ed_get.acc & 0x7Fu;
+                ed_get.acc >>= 7;
+                ed_get.bits = ed_get.bits > 7u ? ed_get.bits - 7u : 0u;
+            } while (ed_get.bits >= 7u);
+        }
+        if (ed_get.at == 256u) {
+            ed_cc(CC_GET_PAGE, ed_get.sum & 0x7Fu);
+            ed_get.on = 0;
+        }
         return;
     }
     for (b = 0; b < FX_BLOCKS; b++)
@@ -447,6 +479,7 @@ static void ed_message(uint32_t link, uint32_t pkt)
     if (link != ed_link) {
         if (cc == CC_VIEW)                      /* (asked again every second by an open page: not a use of it) */
             return;
+        ed_get.on = 0;
         ed_link = (uint8_t)link;                /* the other editor from now on: with the state as it is */
         ed_dump();
     }
@@ -455,6 +488,14 @@ static void ed_message(uint32_t link, uint32_t pkt)
     case CC_IR_BEGIN: st_ir_begin(v); break;
     case CC_IR_DATA: st_ir_data(v); break;
     case CC_IR_PAGE: st_ir_page(v); break;
+    case CC_PUT: st_put(v, 0); break;
+    case CC_GET: ed_get.id = (uint8_t)v; break;
+    case CC_GET_PAGE:
+        ed_get.pg = (uint8_t)v;
+        ed_get.bits = 0; ed_get.at = 0;
+        ed_get.acc = ed_get.sum = 0;
+        ed_get.on = 1;
+        break;
     case CC_BLOCK: ed_rx[link].block = (uint8_t)v; break;
     case CC_PARAM: ed_rx[link].param = (uint8_t)v; break;
     case CC_DATA_MSB: ed_rx[link].msb = (uint8_t)v; break;

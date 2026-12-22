@@ -129,7 +129,7 @@ try {
     await at(5, file(name, b)); await said(why);
   }
   await page.evaluate(() => { pedal.spoil = 3; });
-  await at(5, file("Mala.wav", wav(cab(0.006), 8000, 44100, "16"))); await said(/la rechazó/);
+  await at(5, file("Mala.wav", wav(cab(0.006), 8000, 44100, "16"))); await said(/rechazado por el pedal/);
   await page.evaluate(() => { pedal.spoil = -1; });
   console.log("ok   says why a file cannot be used, or the pedal refused it");
   await page.click('#irs .slot[data-k="2"] .use');

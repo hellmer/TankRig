@@ -26,6 +26,26 @@ aplicación de escritorio cambia también su menú. Para añadir otro idioma: su
 Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
 encender vuelve el último preset cargado o guardado.
 
+## Presets en archivos
+
+En **Presets**, **Exportar** guarda un preset en un archivo y **Exportar todos**, todos en uno. El archivo lleva los presets
+como están guardados en el pedal (los cambios sin guardar no) y, dentro, las capturas NAM y las pantallas que usan: sirve
+de copia de seguridad y para pasarlos a otro pedal. Exportar e importar no cambia lo que está sonando.
+
+**Importar…** abre un archivo y enseña qué hará antes de escribir nada: a qué hueco va cada preset (el suyo de origen si está
+vacío, o el siguiente libre; se puede cambiar o dejar fuera), y sus capturas y pantallas. Las que el pedal ya tiene no se
+repiten, aunque estén en otro hueco o con otro nombre; las demás van a huecos libres, nunca encima de otra. Si no quedan, lo
+avisa, y el preset se importa sin ella. Un preset guardado solo se sustituye tras confirmarlo. Con varios presets, «Cada uno
+a su hueco de origen» los devuelve todos a su sitio, para restaurar una copia.
+
+Una captura o una pantalla solo va en el archivo si su bloque está en la cadena del preset. Los pedales que cambian de
+preset son los del pedal, como al cargar cualquier preset. En iPhone, el archivo se guarda con el botón
+**Guardar archivo**, que abre el menú de compartir.
+
+El archivo (`.tankg.json`) es JSON: `format` (`tankg-fx-presets`), `version` (1), y las listas `presets` (`name`, `slot` de
+origen desde 1, `data`, y `capture` y `cabinet`: su lugar en las otras dos listas o `null`), `captures` y `cabinets` (`name` y
+`data`). `data` son los bytes de la flash (docs/TANKG.md) en base64, cada uno con su CRC-32, que comprueban el editor y el pedal.
+
 ## Dos caminos en paralelo
 
 La cadena puede ir en serie o partirse en dos caminos, A y B, que se mezclan después; por ejemplo, la octava con fuzz por
@@ -194,6 +214,9 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 36 | (al pedal) empieza la subida de una IR al hueco `v` (0..7) |
 | 37 | (al pedal) 7 bits de la página de 256 bytes en curso, los bajos primero |
 | 39 | (al pedal) fin de la página; el valor es la suma de sus trozos módulo 128. (Del pedal) `1` manda la página siguiente, `2` rechazada, `3` ocupado, `4` guardada |
+| 40 | (del pedal, tras el 118) `1`: sabe entregar y recibir objetos enteros; sin él, el editor no ofrece exportar. (Al pedal) empieza a guardar el objeto `v` (número del directorio, como en el 24): como el 36, con las mismas páginas (37 y 39), pero sin cambiar lo que suena |
+| 41 | (al pedal) el objeto que se quiere leer. (Del pedal) no está |
+| 42 | (al pedal) manda la página `v` de ese objeto: el pedal contesta con sus 256 bytes en mensajes 37. (Del pedal) fin de la página; el valor es la suma de sus trozos módulo 128 |
 | 34 | (del pedal, solo por Bluetooth, tras el 118) la mitad del paquete BLE-MIDI más grande que admite la conexión, para que el editor llene los suyos |
 
 Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
@@ -202,7 +225,7 @@ escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor
 segundo núcleo no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
 guardará la próxima captura que se suba (`127`: ninguno); 6 usar pantalla; 7 borrar pantalla. Para subir una captura el editor envía su salida y 48 kHz,
 el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). Una IR va por páginas, cada una cuando el pedal la pide (CC 36, 37 y 39): primero la cabecera, luego las muestras
-(docs/TANKG.md); si pasan 5 s sin una página, el pedal lo deja. El pedal manda el directorio entero al pedir
+(docs/TANKG.md); si pasan 5 s sin una página, el pedal lo deja. Un preset son 2 páginas, una captura 30 y una pantalla la cabecera y sus muestras: tal como están en la flash. El pedal escribe la primera página la última y solo si el CRC-32 coincide; hasta entonces el hueco queda vacío. El pedal manda el directorio entero al pedir
 el estado, y cada entrada que cambia.
 
 Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto

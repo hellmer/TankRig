@@ -30,7 +30,7 @@
   button:hover:not(:disabled) { border-color: var(--dim); }
   button:disabled { opacity: .45; cursor: default; }
   button.primary { background: #2d6a4f; border-color: #2d6a4f; }
-  button.warn { border-color: var(--bad); color: var(--bad); }
+  button.warn { background: var(--panel2); border-color: var(--bad); color: var(--bad); }
   button.toggle { min-width: 60px; }
   button.toggle.on { background: var(--c, #2d6a4f); border-color: var(--c, #2d6a4f); color: #111; font-weight: 600; }
   select { padding: 6px 8px; }
@@ -132,6 +132,13 @@
   .slot .use-tag { color: var(--ok); font-size: 12px; }
   .slot .acts { display: flex; gap: 6px; } .slot .acts button { padding: 3px 10px; font-size: 13px; }
 
+  #presets .slots { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+  .files { margin: 0 0 16px; } .files .bar-row { margin-bottom: 6px; }
+  .plan { margin: 14px 0 18px; } .plan ul { list-style: none; margin: 0 0 14px; padding: 0; }
+  .plan li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .plan li b { flex: 1 1 150px; font-weight: 600; overflow-wrap: anywhere; } .plan li select { flex: 0 1 250px; min-width: 0; } .plan li div { flex: 1 1 100%; color: var(--dim); font-size: 13px; }
+  .plan li .lack { color: var(--bad); } .plan .bar-row { margin: 0; }
+
   .switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
   .sw { background: var(--panel); border-radius: 10px; padding: 14px; }
   .sw .letter { font-weight: 700; font-size: 22px; line-height: 1; margin-bottom: 10px; }
@@ -218,6 +225,7 @@
   <section id="s-presets" hidden>
     <h2>Presets</h2>
     <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
+    <div class="files" id="preset-files"></div>
     <div class="bar-row"><label for="preset-name">Nombre al guardar</label><input type="text" id="preset-name" maxlength="16" placeholder="El que ya tiene"><span id="store-msg" class="dim" role="status"></span></div>
     <div id="presets"></div>
   </section>
@@ -520,8 +528,41 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "está vacío o en silencio": "it is empty or silent",
     "el pedal no contesta": "the pedal doesn't answer",
     "el pedal está ocupado: prueba en un momento": "the pedal is busy: try again in a moment",
-    "el pedal la rechazó (llegó mal o no se pudo guardar)": "the pedal rejected it (it arrived damaged or could not be saved)",
+    "rechazado por el pedal (llegó mal o no se pudo guardar)": "the pedal rejected it (it arrived damaged or could not be saved)",
     "Sin pedal": "No footswitch",
+    "Exportar": "Export",
+    "Exportar todos": "Export all",
+    "Importar…": "Import…",
+    "Importar": "Import",
+    "Guardar archivo": "Save file",
+    "El archivo lleva los presets como están guardados en el pedal, con las capturas y las pantallas que usan.": "The file has the presets as they are saved in the pedal, with the captures and cabinets they use.",
+    "Para exportar e importar presets, instala el último tankg_fx en el pedal.": "To export and import presets, install the latest tankg_fx in the pedal.",
+    "Leyendo {0}… {1} %": "Reading {0}… {1} %",
+    "Archivo listo: {0}": "File ready: {0}",
+    "Exportado: {0}": "Exported: {0}",
+    "No se ha podido exportar: {0}": "Could not export: {0}",
+    "No se ha podido importar: {0}": "Could not import: {0}",
+    "No se ha podido guardar el archivo: {0}": "The file could not be saved: {0}",
+    "no es un archivo de presets del Tank-G": "it is not a Tank-G preset file",
+    "el archivo está dañado": "the file is damaged",
+    "el archivo es de una versión más nueva: actualiza el editor": "the file is from a newer version: update the editor",
+    "lo que ha llegado del pedal está dañado: prueba otra vez": "what came from the pedal is damaged: try again",
+    "{0} ya no está en el pedal": "{0} is no longer in the pedal",
+    "Mirando qué hay ya en el pedal…": "Checking what the pedal already has…",
+    "Importar {0}": "Import {0}",
+    "No importar": "Don't import",
+    "Hueco {0}, vacío": "Slot {0}, empty",
+    "Hueco {0}, sustituye a {1}": "Slot {0}, replaces {1}",
+    "Captura {0}: ya está en el pedal": "Capture {0}: already in the pedal",
+    "Captura {0}: irá al hueco {1}": "Capture {0}: goes to slot {1}",
+    "Captura {0}: no quedan huecos. El preset sonará con la captura que esté en uso; borra alguna para hacerle sitio.": "Capture {0}: no free slots. The preset will play with whichever capture is in use; delete one to make room.",
+    "Pantalla {0}: ya está en el pedal": "Cabinet {0}: already in the pedal",
+    "Pantalla {0}: irá al hueco {1}": "Cabinet {0}: goes to slot {1}",
+    "Pantalla {0}: no quedan huecos. El preset sonará con la pantalla que esté en uso; borra alguna para hacerle sitio.": "Cabinet {0}: no free slots. The preset will play with whichever cabinet is in use; delete one to make room.",
+    "Cada uno a su hueco de origen": "Each to its original slot",
+    "¿Sustituir los que hay?": "Replace the existing ones?",
+    "{0} importado en el hueco {1}": "{0} imported to slot {1}",
+    "{0} presets importados": "{0} presets imported",
   } } };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 let lang = store("tankg-lang");
@@ -550,7 +591,8 @@ function setLang(l) {
 const CH = 15;                                        // MIDI channel 16
 const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
              ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31,
-             VIEW: 32, VIEW_DATA: 33, PACKET: 34, CUR_IR: 35, IR_BEGIN: 36, IR_DATA: 37, IR_PAGE: 39 };
+             VIEW: 32, VIEW_DATA: 33, PACKET: 34, CUR_IR: 35, IR_BEGIN: 36, IR_DATA: 37, IR_PAGE: 39,
+             PUT: 40, GET: 41, GET_PAGE: 42 };
 // block 7: the pedal's store (presets, NAM models and cabinet responses in its flash)
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5, IR_USE: 6, IR_DELETE: 7 };
 const N_PRESETS = 15, N_MODELS = 16, N_IRS = 8, NONE = 127;
@@ -652,6 +694,8 @@ const namText = () => namMsg ? tr(...namMsg) : "", namIs = (t) => !!namMsg && na
 let selected = 0, sliding = null;
 // what the pedal keeps: names ("" empty, null not read yet), and what is in use
 const presets = new Array(N_PRESETS).fill(null), models = new Array(N_MODELS).fill(null), irs = new Array(N_IRS).fill(null);
+let hasFiles = false;                                   // the pedal can hand over and take whole presets, captures and cabinets
+const heads = new Map();                                // directory id -> the first page of what is there, to tell if it is the same
 let curIr = null;                                       // (null: the pedal has not said; a firmware without the cabinet never does)
 let curPreset = NONE, curModel = NONE, storeMsg = null, entry = null, storeSeen = false;
 
@@ -716,6 +760,7 @@ function onMidi(e) {
       if (entry.id < N_PRESETS) presets[entry.id] = name;
       else if (entry.id >= 64 && entry.id < 64 + N_MODELS) models[entry.id - 64] = name;
       else if (entry.id >= 96 && entry.id < 96 + N_IRS) irs[entry.id - 96] = name;
+      heads.delete(entry.id);
       storeSeen = true;
       scheduleRender();
     }
@@ -728,6 +773,10 @@ function onMidi(e) {
   else if (cc === CC.CUR_MODEL) { curModel = v; if (namIs(NAM_LOADING)) namMsg = null; scheduleRender(); }
   else if (cc === CC.CUR_IR) { curIr = v; scheduleRender(); }
   else if (cc === CC.IR_PAGE) { if (irAnswer) irAnswer(v); }
+  else if (cc === CC.PUT) { hasFiles = v === 1; scheduleRender(); }
+  else if (cc === CC.IR_DATA) { if (getRx) getRx.data(v); }
+  else if (cc === CC.GET_PAGE) { if (getRx) getRx.end(v); }
+  else if (cc === CC.GET) { if (getRx) getRx.done("gone"); }
   else if (cc === CC.STORE_RESULT) {
     if (namIs(NAM_SAVING)) namMsg = [v === 1 ? "Modelo guardado en el pedal" : "No se pudo guardar el modelo"];
     storeMsg = [v === 1 ? "Hecho" : v === 3 ? "El pedal está ocupado guardando: prueba en un momento" : "No se pudo (¿hueco vacío?)"];
@@ -843,6 +892,7 @@ document.addEventListener("visibilitychange", () => {
 // Web MIDI: the desktop app (desktop/, window.tankgDesktop) connects by itself, and again when the pedal comes back,
 // until «Desconectar»; the web page only connects on a click
 const DESKTOP = !!window.tankgDesktop;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 const HAS_MIDI = !!navigator.requestMIDIAccess, HAS_BLE = !!navigator.bluetooth && !DESKTOP;
 let access = null, wanted = DESKTOP, helloTimer = null;
 
@@ -859,7 +909,8 @@ function dropPorts() {
   out = inp = null;
   clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
   if (irAnswer) irAnswer(0);
-  curIr = null; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
+  if (getRx) getRx.done("off");
+  hasFiles = false; heads.clear(); curIr = null; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
   showLink(); render();
 }
 function onPorts() {
@@ -900,7 +951,7 @@ async function connect() {
   if (!HAS_MIDI && HAS_BLE) { connectBle(); return; }
   wanted = true;
   if (!HAS_MIDI) {
-    setStatus("bad", /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
+    setStatus("bad", IOS
       ? "Safari y Chrome no pueden usar Bluetooth en iOS: abre esta página en la app Bluefy (gratis en la App Store)."
       : "Este navegador no tiene Web MIDI ni Bluetooth: abre la página en Chrome o Edge, en localhost o https.");
     return;
@@ -1434,11 +1485,11 @@ function renderModels() {
   const el = document.getElementById("models");
   if (!storeSeen || !out) { setHtml(el, `<p class="dim">${tr("Conecta el pedal para ver sus capturas y cargar otras.")}</p>`); return; }
   const now = namText() || (state[4][3] ? tr("En uso: {0}", (curModel < N_MODELS && models[curModel]) || namName || tr("un modelo")) + (curModel < N_MODELS ? "" : tr(" (sin guardar)")) : tr("Ninguna captura en uso"));
-  const free = models.findIndex(m => m === "");
-  if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${free < 0 ? " disabled" : ""}>${tr("Cargar archivo .nam…")}</button><span class="nam-state" role="status">${esc(now)}</span></div>
+  const free = models.findIndex(m => m === ""), off = pedalBusy ? " disabled" : "";
+  if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${free < 0 ? " disabled" : off}>${tr("Cargar archivo .nam…")}</button><span class="nam-state" role="status">${esc(now)}</span></div>
     <div class="slots">${models.map((m, k) => `<div class="slot${k === curModel ? " cur" : ""}" data-k="${k}">
       <div class="top"><span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : tr("Vacío")}</span>${k === curModel ? `<span class="use-tag">${tr("En uso")}</span>` : ""}</div>
-      <div class="acts">${m ? `<button class="use">${tr("Usar")}</button><button class="put">${tr("Sustituir")}</button><button class="del">${tr("Borrar")}</button>` : `<button class="put">${tr("Cargar aquí")}</button>`}</div></div>`).join("")}</div>`)) return;
+      <div class="acts">${m ? `<button class="use"${off}>${tr("Usar")}</button><button class="put"${off}>${tr("Sustituir")}</button><button class="del"${off}>${tr("Borrar")}</button>` : `<button class="put"${off}>${tr("Cargar aquí")}</button>`}</div></div>`).join("")}</div>`)) return;
   const pick = (k) => { namSlot = k; namFile.value = ""; namFile.click(); };
   el.querySelector(".load-free").onclick = () => pick(models.findIndex(m => m === ""));
   for (const row of el.querySelectorAll(".slot")) {
@@ -1574,18 +1625,23 @@ function irPages(ir, name) {
 }
 // each page once the pedal asks for it
 let irAnswer = null;
-async function sendIr(slot, pages, onProgress) {
+async function sendPages(cc, id, pages, onProgress, tries = 20) {
   const answer = () => new Promise((ok) => {
     const late = setTimeout(() => irAnswer(-1), 15000);
     irAnswer = (v) => { clearTimeout(late); irAnswer = null; ok(v); };
   });
   let next = answer();
-  out.send([0xB0 | CH, CC.IR_BEGIN, slot]);
+  if (!out) throw new Error(tr("el pedal se ha desconectado"));
+  out.send([0xB0 | CH, cc, id]);
   for (let k = 0; ; k++) {
     const v = await next;
     if (v === 4 && k === pages.length) return;
+    if (v === 3 && k === 0 && tries > 0) {                  // (it is reading or writing something else: in a moment)
+      await new Promise((ok) => setTimeout(ok, 300));
+      return sendPages(cc, id, pages, onProgress, tries - 1);
+    }
     if (v !== 1 || k >= pages.length)
-      throw new Error(tr(v === 0 ? "el pedal se ha desconectado" : v === 3 ? "el pedal está ocupado: prueba en un momento" : v < 0 ? "el pedal no contesta" : "el pedal la rechazó (llegó mal o no se pudo guardar)"));
+      throw new Error(tr(v === 0 ? "el pedal se ha desconectado" : v === 3 ? "el pedal está ocupado: prueba en un momento" : v < 0 ? "el pedal no contesta" : "rechazado por el pedal (llegó mal o no se pudo guardar)"));
     const msgs = [];
     let sum = 0, acc = 0, bits = 0;
     const put = (x) => { sum += x; msgs.push([0xB0 | CH, CC.IR_DATA, x]); };
@@ -1598,7 +1654,7 @@ async function sendIr(slot, pages, onProgress) {
   }
 }
 
-let irMsg = null, irBusy = false, irSlot = -1;
+let irMsg = null, pedalBusy = false, irSlot = -1;
 const irText = () => irMsg ? tr(...irMsg) : "";
 function irSay(...text) { irMsg = text; for (const el of document.querySelectorAll(".ir-state")) el.textContent = irText(); }
 function useIr(k) { storeCmd(SC.IR_USE, k); irMsg = null; }
@@ -1617,7 +1673,7 @@ function renderIrs() {
   const el = document.getElementById("irs");
   if (!storeSeen || !out) { setHtml(el, `<p class="dim">${tr("Conecta el pedal para ver sus pantallas y cargar otras.")}</p>`); return; }
   if (curIr === null) { setHtml(el, `<p class="dim">${tr("El firmware del pedal no tiene el bloque Pantalla: instala el último tankg_fx.")}</p>`); return; }
-  const now = irText() || (irs[curIr] ? tr("En uso: {0}", irs[curIr]) : tr("Ninguna pantalla en uso")), off = irBusy ? " disabled" : "";
+  const now = irText() || (irs[curIr] ? tr("En uso: {0}", irs[curIr]) : tr("Ninguna pantalla en uso")), off = pedalBusy ? " disabled" : "";
   if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${irs.includes("") ? off : " disabled"}>${tr("Cargar archivos .wav…")}</button><span class="ir-state" role="status">${esc(now)}</span></div>
     <div class="slots">${irs.map((m, k) => `<div class="slot${k === curIr ? " cur" : ""}" data-k="${k}">
       <div class="top"><span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : tr("Vacío")}</span>${k === curIr ? `<span class="use-tag">${tr("En uso")}</span>` : ""}</div>
@@ -1635,9 +1691,9 @@ const irFile = Object.assign(document.createElement("input"), { type: "file", ac
 document.body.append(irFile);
 irFile.onchange = async () => {                             // one file to the place chosen, or several to the free ones
   const files = [...irFile.files];
-  if (!files.length || irBusy) return;
+  if (!files.length || pedalBusy) return;
   if (!out) { irSay("Conecta el pedal primero"); return; }
-  irBusy = true; render();
+  pedalBusy = true; render();
   const bad = [];
   let done = null;
   for (const [i, file] of files.entries()) {
@@ -1646,7 +1702,7 @@ irFile.onchange = async () => {                             // one file to the p
     try {
       const ir = makeIr(readWav(await file.arrayBuffer()));
       irSay("Enviando {0}… {1} %", name, 0);
-      await sendIr(slot, irPages(ir, name), (p) => irSay("Enviando {0}… {1} %", name, Math.round(p * 100)));
+      await sendPages(CC.IR_BEGIN, slot, irPages(ir, name), (p) => irSay("Enviando {0}… {1} %", name, Math.round(p * 100)));
       irs[slot] = name;                                     // (the pedal says so too, a moment later)
       done = ir.cut ? ["{0} guardada, cortada a {1} ms (duraba {2} ms)", name, ir.ms.toFixed(0), ir.was.toFixed(0)] : ["{0} guardada en el pedal ({1} ms)", name, ir.ms.toFixed(0)];
     } catch (err) {
@@ -1655,7 +1711,7 @@ irFile.onchange = async () => {                             // one file to the p
       if (!out) break;
     }
   }
-  irBusy = false;
+  pedalBusy = false;
   if (bad.length) irSay("{0}", bad.join(" · ")); else irSay(...done);
   render();
 };
@@ -1794,18 +1850,238 @@ function confirmClick(btn, ask, fn) {
 function renderPresets() {
   const el = document.getElementById("presets");
   document.getElementById("store-msg").textContent = storeMsg ? tr(...storeMsg) : "";
+  renderFiles();
+  const off = pedalBusy ? " disabled" : "";
   if (!storeSeen) { setHtml(el, `<p class="dim">${tr("Conecta el pedal para ver sus presets.")}</p>`); return; }
   if (!setHtml(el, `<div class="slots">${presets.map((p, i) => `<div class="slot${i === curPreset ? " cur" : ""}" data-i="${i}">
       <div class="top"><span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : tr("Vacío")}</span>${i === curPreset ? `<span class="use-tag">${tr("En uso")}</span>` : ""}</div>
-      <div class="acts">${p ? `<button class="get">${tr("Cargar")}</button>` : ""}<button class="save">${tr(p ? "Guardar" : "Guardar aquí")}</button>${p ? `<button class="del">${tr("Borrar")}</button>` : ""}</div></div>`).join("")}</div>`)) return;
+      <div class="acts">${p ? `<button class="get"${off}>${tr("Cargar")}</button>` : ""}<button class="save"${off}>${tr(p ? "Guardar" : "Guardar aquí")}</button>${p ? `${hasFiles ? `<button class="exp"${off}>${tr("Exportar")}</button>` : ""}<button class="del"${off}>${tr("Borrar")}</button>` : ""}</div></div>`).join("")}</div>`)) return;
   const nameIn = document.getElementById("preset-name");
   for (const row of el.querySelectorAll(".slot")) {
     const i = Number(row.dataset.i), load = row.querySelector(".get"), save = row.querySelector(".save"), del = row.querySelector(".del");
     if (load) load.onclick = () => storeCmd(SC.PRESET_LOAD, i);
+    if (row.querySelector(".exp")) row.querySelector(".exp").onclick = () => exportPresets([i]);
     const doSave = () => { sendName(nameIn.value || presets[i] || "Preset " + (i + 1)); storeCmd(SC.PRESET_SAVE, i); nameIn.value = ""; };
     if (presets[i]) confirmClick(save, tr("¿Sustituir?"), doSave); else save.onclick = doSave;
     if (del) confirmClick(del, tr("¿Borrar?"), () => storeCmd(SC.PRESET_DELETE, i));
   }
+}
+
+// ---- presets to a file and back ----
+// The file is JSON: { format, version, presets: [{ name, slot, data, capture, cabinet }], captures: [{ name, data }],
+// cabinets: [{ name, data }] }. data: the bytes as the pedal's flash holds them (docs/TANKG.md), in base64; capture and
+// cabinet: places in the file's own lists, or null. Each piece carries its CRC-32, checked on both ways.
+const FILE_FORMAT = "tankg-fx-presets", FILE_VERSION = 1;
+const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
+const ID_MODEL = 64, ID_IR = 96;                          // (the directory's numbers; a preset's is its slot)
+const magic = (b) => String.fromCharCode(...b.subarray(0, 4)), u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
+const nameAt = (b, at) => String.fromCharCode(...b.subarray(at, at + 16)).split("\0")[0];
+// a piece's length by its header (0: it is not one), and whether it is whole
+const PIECES = {
+  preset: { size: (b) => magic(b).startsWith("TGP") && PRESET_BYTES[magic(b)[3]] || 0, name: (b) => nameAt(b, 8), crc: (b) => crc32(b.subarray(8)) },
+  model: { size: (b) => magic(b) === "TGN1" ? MODEL_BYTES : 0, name: (b) => nameAt(b, 16), crc: (b) => crc32(b.subarray(32)) },
+  ir: { size: (b) => magic(b) === "TGI1" && u32(b, 8) >= 1 && u32(b, 8) <= IR_MAX ? 256 + 3 * u32(b, 8) : 0, name: (b) => nameAt(b, 20),
+        crc: (b) => crc32([...b.subarray(8, 36), ...b.subarray(256)]) },
+};
+const kindOf = (id) => PIECES[id < ID_MODEL ? "preset" : id < ID_IR ? "model" : "ir"];
+const whole = (kind, b) => b.length >= 36 && kind.size(b) === b.length && kind.crc(b) === u32(b, 4);
+const toBase64 = (b) => btoa(Array.from(b, (x) => String.fromCharCode(x)).join(""));
+const fromBase64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+
+// one page of what the pedal keeps, asked for again if it comes wrong or not at all
+let getRx = null;
+async function getPage(id, page) {
+  for (let tries = 0; tries < 4; tries++) {
+    if (!out) throw new Error(tr("el pedal se ha desconectado"));
+    const got = await new Promise((ok) => {
+      const b = [], late = setTimeout(() => getRx.done("late"), 5000);
+      let acc = 0, bits = 0, sum = 0;
+      getRx = {
+        data(v) { sum += v; acc |= v << bits; bits += 7; if (bits >= 8) { b.push(acc & 0xFF); acc >>= 8; bits -= 8; } },
+        end(v) { this.done(b.length === 256 && (sum & 0x7F) === v ? Uint8Array.from(b) : "bad"); },
+        done(r) { clearTimeout(late); getRx = null; ok(r); },
+      };
+      out.send([0xB0 | CH, CC.GET, id]); out.send([0xB0 | CH, CC.GET_PAGE, page]);
+    });
+    if (got instanceof Uint8Array) return got;
+    if (got === "gone") return null;
+  }
+  throw new Error(tr(out ? "el pedal no contesta" : "el pedal se ha desconectado"));
+}
+async function readPiece(id, name, onProgress) {
+  const kind = kindOf(id), first = await getPage(id, 0), size = first ? kind.size(first) : 0;
+  if (!first) throw new Error(tr("{0} ya no está en el pedal", name));
+  if (!size) throw new Error(tr("lo que ha llegado del pedal está dañado: prueba otra vez"));
+  const b = new Uint8Array(Math.ceil(size / 256) * 256);
+  b.set(first);
+  for (let at = 256; at < size; at += 256) {
+    onProgress(at / size);
+    const page = await getPage(id, at / 256);
+    if (!page) throw new Error(tr("{0} ya no está en el pedal", name));
+    b.set(page, at);
+  }
+  const piece = b.slice(0, size);
+  if (!whole(kind, piece)) throw new Error(tr("lo que ha llegado del pedal está dañado: prueba otra vez"));
+  return piece;
+}
+
+let fileMsg = null, fileReady = null;                      // what the presets' section says; a file waiting to be shared (iOS)
+function fileSay(...text) { fileMsg = text; const el = document.querySelector(".file-state"); if (el) el.textContent = tr(...text); }
+function saveFile(file) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function exportPresets(slots) {
+  if (pedalBusy || !out) return;
+  pedalBusy = true; fileReady = null; render();
+  try {
+    const file = { format: FILE_FORMAT, version: FILE_VERSION, presets: [], captures: [], cabinets: [] }, places = new Map();
+    // what a preset names, once in the file however many use it; only if its block is in the chain
+    const add = async (list, id, name) => {
+      if (!name) return null;
+      if (!places.has(id)) {
+        const b = await readPiece(id, name, (p) => fileSay("Leyendo {0}… {1} %", name, Math.round(p * 100)));
+        places.set(id, list.push({ name: kindOf(id).name(b), data: toBase64(b) }) - 1);
+      }
+      return places.get(id);
+    };
+    for (const slot of slots) {
+      fileSay("Leyendo {0}… {1} %", presets[slot], 0);
+      const b = await readPiece(slot, presets[slot], () => {}), chain = [...b.subarray(P_SLOTS, P_SLOTS + SLOTS)];
+      file.presets.push({ name: PIECES.preset.name(b), slot: slot + 1, data: toBase64(b),
+        capture: chain.includes(4) ? await add(file.captures, ID_MODEL + b[P_MODEL], models[b[P_MODEL]]) : null,
+        cabinet: chain.includes(CAB) ? await add(file.cabinets, ID_IR + b[P_IR] - 1, irs[b[P_IR] - 1]) : null });
+    }
+    const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-");
+    const title = (slots.length === 1 ? file.presets[0].name.replace(/[\\/:*?"<>|]/g, "-").replace(/^\.+/, "").trim() : "") || "Tank-G " + day;
+    const made = new File([JSON.stringify(file, null, 1)], title + ".tankg.json", { type: "application/json" });
+    // on iOS the way to keep a file is the share sheet, which only opens on a tap
+    if (IOS && navigator.canShare && navigator.canShare({ files: [made] })) { fileReady = made; fileSay("Archivo listo: {0}", made.name); }
+    else { saveFile(made); fileSay("Exportado: {0}", made.name); }
+  } catch (err) { console.error(err); fileSay("No se ha podido exportar: {0}", err.message); }
+  pedalBusy = false; render();
+}
+
+// a file's text -> { presets: [{ name, slot, data, capture, cabinet }], captures: [{ name, data }], cabinets }, all checked
+function readPresetFile(text) {
+  let f;
+  try { f = JSON.parse(text); } catch { f = null; }
+  if (!f || f.format !== FILE_FORMAT || !Array.isArray(f.presets) || !f.presets.length) throw new Error(tr("no es un archivo de presets del Tank-G"));
+  if (!(f.version <= FILE_VERSION)) throw new Error(tr("el archivo es de una versión más nueva: actualiza el editor"));
+  const pieces = (list, kind) => (Array.isArray(list) ? list : []).map((x) => {
+    let b;
+    try { b = fromBase64(x.data); } catch { b = new Uint8Array(0); }
+    if (kind === PIECES.preset && b.length > 4 && /^TGP[7-9]/.test(magic(b))) throw new Error(tr("el archivo es de una versión más nueva: actualiza el editor"));
+    if (!whole(kind, b)) throw new Error(tr("el archivo está dañado"));
+    return { name: kind.name(b), data: b, slot: x.slot, capture: x.capture ?? null, cabinet: x.cabinet ?? null };
+  });
+  const all = { presets: pieces(f.presets, PIECES.preset), captures: pieces(f.captures, PIECES.model), cabinets: pieces(f.cabinets, PIECES.ir) };
+  for (const p of all.presets)
+    if ((p.capture !== null && !all.captures[p.capture]) || (p.cabinet !== null && !all.cabinets[p.cabinet])) throw new Error(tr("el archivo está dañado"));
+  return all;
+}
+// the file being imported: { name, what readPresetFile gives, to: the slot for each of its presets (-1: none) }
+let importing = null;
+// the first page of the captures and cabinets the pedal has, as far as they are not known, to compare with the file's
+async function readHeads() {
+  const ids = [...(importing.captures.length ? models.map((m, k) => m && ID_MODEL + k) : []), ...(importing.cabinets.length ? irs.map((m, k) => m && ID_IR + k) : [])];
+  for (const id of ids) if (id && !heads.has(id)) { const b = await getPage(id, 0); if (b) heads.set(id, b); }
+}
+// the same sound: a capture by the CRC of its weights; a cabinet by its length, its sum and its gain (its CRC has the name in it)
+const same = (id, a, b) => (id < ID_IR ? [4, 5, 6, 7] : [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]).every((i) => a[i] === b[i]);
+// where each capture (or cabinet) that the chosen presets use goes: [{ at: its place, or -1; had: it is there already }]
+function placesFor(list, key, base, names) {
+  const free = names.flatMap((m, k) => m === "" ? [k] : []), plan = [];
+  importing.presets.forEach((p, i) => {
+    const n = p[key];
+    if (importing.to[i] < 0 || n === null || plan[n]) return;
+    const at = names.findIndex((m, k) => m && heads.has(base + k) && same(base, heads.get(base + k), list[n].data));
+    plan[n] = at >= 0 ? { at, had: true } : { at: free.length ? free.shift() : -1, had: false };
+  });
+  return plan;
+}
+const importPlan = () => ({ captures: placesFor(importing.captures, "capture", ID_MODEL, models), cabinets: placesFor(importing.cabinets, "cabinet", ID_IR, irs) });
+async function putPiece(id, b, name) {
+  const pages = Array.from({ length: Math.ceil(b.length / 256) }, (_, k) => { const p = new Uint8Array(256).fill(0xFF); p.set(b.subarray(256 * k, 256 * k + 256)); return p; });
+  await sendPages(CC.PUT, id, pages, (p) => fileSay("Enviando {0}… {1} %", name, Math.round(p * 100)));
+}
+// the captures and cabinets first: a preset is only written once what it names is there
+async function importPresets() {
+  if (pedalBusy || !importing || !out) return;
+  pedalBusy = true; render();
+  try {
+    await readHeads();
+    const plan = importPlan(), done = [];
+    for (const [list, places, base, names] of [[importing.captures, plan.captures, ID_MODEL, models], [importing.cabinets, plan.cabinets, ID_IR, irs]])
+      for (const [n, place] of places.entries())
+        if (place && place.at >= 0 && !place.had) { await putPiece(base + place.at, list[n].data, list[n].name); names[place.at] = list[n].name; }
+    for (const [i, p] of importing.presets.entries()) {
+      const to = importing.to[i], at = (places, n) => n === null || places[n].at < 0 ? -1 : places[n].at;
+      if (to < 0) continue;
+      const b = p.data.slice(), model = at(plan.captures, p.capture), ir = at(plan.cabinets, p.cabinet);
+      b[P_MODEL] = model < 0 ? NONE : model; b[P_IR] = ir + 1;
+      new DataView(b.buffer).setUint32(4, PIECES.preset.crc(b), true);
+      await putPiece(to, b, p.name);
+      presets[to] = p.name; done.push([p.name, to + 1]);
+    }
+    importing = null;
+    if (done.length === 1) fileSay("{0} importado en el hueco {1}", ...done[0]); else fileSay("{0} presets importados", done.length);
+  } catch (err) { console.error(err); fileSay("No se ha podido importar: {0}", err.message); }
+  pedalBusy = false; render();
+}
+const presetFile = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json", hidden: true });
+document.body.append(presetFile);
+presetFile.onchange = async () => {
+  const file = presetFile.files[0];
+  if (!file || pedalBusy) return;
+  importing = null; fileReady = null;
+  pedalBusy = true;
+  try {
+    if (file.size > 4e6) throw new Error(tr("no es un archivo de presets del Tank-G"));
+    const all = readPresetFile(await file.text());
+    importing = { name: file.name, ...all, to: [] };
+    // each to its own slot if it is empty, or to the next empty one
+    const free = new Set(presets.flatMap((p, k) => p === "" ? [k] : [])), take = (k) => free.delete(k) ? k : -1;
+    importing.to = all.presets.map((p) => take(p.slot - 1));
+    importing.to = importing.to.map((k) => k >= 0 ? k : free.size ? take([...free][0]) : -1);
+    fileSay("Mirando qué hay ya en el pedal…"); render();
+    await readHeads();
+    fileMsg = null;
+  } catch (err) { console.error(err); importing = null; fileSay("No se ha podido importar: {0}", err.message); }
+  pedalBusy = false; render();
+};
+function renderFiles() {
+  const el = document.getElementById("preset-files"), off = pedalBusy ? " disabled" : "";
+  if (el.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // (a list open)
+  if (!storeSeen || !out) { setHtml(el, ""); return; }
+  if (!hasFiles) { setHtml(el, protoVersion ? `<p class="dim">${tr("Para exportar e importar presets, instala el último tankg_fx en el pedal.")}</p>` : ""); return; }
+  let plan = "";
+  if (importing) {
+    const { captures, cabinets } = importPlan(), n = importing.presets.length;
+    const use = (place, name, [had, goes, lacks]) => !place ? "" : place.at < 0 ? `<div class="lack">${esc(tr(lacks, name))}</div>` : `<div>${esc(tr(place.had ? had : goes, name, place.at + 1))}</div>`;
+    plan = `<div class="panel plan"><h3>${esc(tr("Importar {0}", importing.name))}</h3><ul>${importing.presets.map((p, i) => `<li><b id="imp${i}">${esc(p.name)}</b>
+      <select data-i="${i}" aria-labelledby="imp${i}"${off}><option value="-1">${tr("No importar")}</option>${presets.map((q, k) => `<option value="${k}"${importing.to[i] === k ? " selected" : ""}>${esc(q ? tr("Hueco {0}, sustituye a {1}", k + 1, q) : tr("Hueco {0}, vacío", k + 1))}</option>`).join("")}</select>
+      ${importing.to[i] < 0 ? "" : (p.capture === null ? "" : use(captures[p.capture], importing.captures[p.capture].name, ["Captura {0}: ya está en el pedal", "Captura {0}: irá al hueco {1}", "Captura {0}: no quedan huecos. El preset sonará con la captura que esté en uso; borra alguna para hacerle sitio."]))
+        + (p.cabinet === null ? "" : use(cabinets[p.cabinet], importing.cabinets[p.cabinet].name, ["Pantalla {0}: ya está en el pedal", "Pantalla {0}: irá al hueco {1}", "Pantalla {0}: no quedan huecos. El preset sonará con la pantalla que esté en uso; borra alguna para hacerle sitio."]))}</li>`).join("")}</ul>
+      <div class="bar-row"><button class="primary go"${importing.to.some((k) => k >= 0) ? off : " disabled"}>${tr("Importar")}</button><button class="no"${off}>${tr("Cancelar")}</button>${n > 1 ? `<button class="home"${off}>${tr("Cada uno a su hueco de origen")}</button>` : ""}</div></div>`;
+  }
+  if (!setHtml(el, `<div class="bar-row"><button class="all"${presets.some((p) => p) ? off : " disabled"}>${tr("Exportar todos")}</button><button class="open"${off}>${tr("Importar…")}</button>${fileReady ? `<button class="primary share">${tr("Guardar archivo")}</button>` : ""}<span class="file-state" role="status"></span></div>
+    <p class="dim">${tr("El archivo lleva los presets como están guardados en el pedal, con las capturas y las pantallas que usan.")}</p>${plan}`)) { if (fileMsg) fileSay(...fileMsg); else el.querySelector(".file-state").textContent = ""; return; }
+  if (fileMsg) fileSay(...fileMsg);
+  el.querySelector(".all").onclick = () => exportPresets(presets.flatMap((p, k) => p ? [k] : []));
+  el.querySelector(".open").onclick = () => { presetFile.value = ""; presetFile.click(); };
+  if (fileReady) el.querySelector(".share").onclick = async () => {
+    try { await navigator.share({ files: [fileReady] }); }
+    catch (err) { if (err.name !== "AbortError") fileSay("No se ha podido guardar el archivo: {0}", err.message); }
+  };
+  if (!importing) return;
+  const put = (i, k) => { importing.to = importing.to.map((x, j) => j === i ? k : x === k ? -1 : x); };   // (one preset to a slot)
+  for (const sel of el.querySelectorAll("select")) sel.onchange = () => { sel.blur(); put(Number(sel.dataset.i), Number(sel.value)); render(); };
+  const go = el.querySelector(".go"), home = el.querySelector(".home");
+  if (importing.to.some((k) => k >= 0 && presets[k])) confirmClick(go, tr("¿Sustituir los que hay?"), importPresets); else go.onclick = importPresets;
+  el.querySelector(".no").onclick = () => { importing = null; fileMsg = null; render(); };
+  if (home) home.onclick = () => { importing.presets.forEach((p, i) => { if (Number.isInteger(p.slot) && p.slot >= 1 && p.slot <= N_PRESETS) put(i, p.slot - 1); }); render(); };
 }
 
 // ---- the footswitches ----

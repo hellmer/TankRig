@@ -106,12 +106,12 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Medidores de CPU y memoria | Hecho | por bloque, reserva de memoria, segundo núcleo | Sin probar la v4 |
 | Idiomas: español e inglés | Hecho | selector abajo a la derecha; también en el menú de la aplicación; preparado para añadir más | Probado con un pedal simulado |
 | Editor en el móvil por Bluetooth | Hecho | la misma página, adaptada a pantallas pequeñas; en iPhone, con la app gratuita Bluefy y la página en una dirección `https://` (docs/EDITOR.md) | Funciona (22 dic) |
-| Exportar / importar presets y bancos a archivos | Falta | el editor podría guardar un `.json` con la cadena, los parámetros y la captura | — |
+| Exportar / importar presets y bancos a archivos | Hecho | uno o todos en un `.tankg.json`, con las capturas NAM y las pantallas que usan dentro; al importar se elige el hueco, no se repite lo que el pedal ya tiene y no cambia lo que suena | Probado en el ordenador entre dos pedales simulados con el código del firmware; sin instalar |
 | Cargar varios `.nam` / `.wav` arrastrando | Parcial | un `.nam` cada vez; varios `.wav` a la vez, eligiéndolos | — |
 
 ## Lo siguiente que propondría
 
 1. Probar en el pedal lo de hoy: CPU de cada bloque nuevo, el segundo núcleo y que los presets sobreviven a un reinicio.
-2. Program Change por MIDI y exportar/importar presets: poco trabajo y muy útiles.
+2. Program Change por MIDI: poco trabajo y muy útil.
 3. Escenas por preset.
 4. Más pedales de distorsión con sobremuestreo (TS9, Klon, RAT).

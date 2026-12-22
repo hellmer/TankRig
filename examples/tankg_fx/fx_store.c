@@ -54,7 +54,7 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
 static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : P_PER; }
 
 enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG,
-       J_SAVE_IR, J_DEL_IR, J_LOAD_IR };
+       J_PUT, J_DEL_IR, J_LOAD_IR };
 #define CFG_REC 64u
 struct job {
     uint8_t kind, arg, use_params;
@@ -136,12 +136,17 @@ static void dir_ir(uint32_t k, int used, const char *name)
     st_ir_dirty |= (uint8_t)(1u << k);
 }
 
+static uint32_t preset_len(const uint8_t *b)
+{
+    const uint32_t v = preset_version(b);
+    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : P_BYTES;
+}
 static int preset_valid(const uint8_t *b)
 {
-    uint32_t c = 0xFFFFFFFFu, i, v = preset_version(b);
-    if (!v)
+    uint32_t c = 0xFFFFFFFFu, i;
+    if (!preset_version(b))
         return 0;
-    for (i = 8; i < (v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : P_BYTES); i++)
+    for (i = 8; i < preset_len(b); i++)
         c = crc32_byte(c, b[i]);
     return ~c == rd32(b + 4);
 }
@@ -278,15 +283,6 @@ int st_ir_use(uint32_t k)
     return 1;
 }
 int st_ir_delete(uint32_t k) { return k < ST_IRS && dir_i[k].used && queue(J_DEL_IR, k, 0); }
-int st_ir_begin(uint32_t k)
-{
-    if (k >= ST_IRS || q_n) {                   /* (nothing else waiting: a page would have no place to go) */
-        st_ir_ask = k >= ST_IRS ? 2u : 3u;
-        return 0;
-    }
-    return queue(J_SAVE_IR, k, 0);
-}
-
 static void ir_ask(void)                        /* the next page */
 {
     ir_bits = ir_nbits = ir_got = ir_sum7 = 0;
@@ -294,7 +290,7 @@ static void ir_ask(void)                        /* the next page */
     ir_last = fx_ticks();
     st_ir_ask = 1;
 }
-static int ir_coming(void) { return q_n && q[0].kind == J_SAVE_IR && run.in_op && !ir_full; }
+static int ir_coming(void) { return q_n && q[0].kind == J_PUT && run.in_op && !ir_full; }
 void st_ir_data(uint32_t v)
 {
     if (!ir_coming())
@@ -316,12 +312,71 @@ void st_ir_page(uint32_t sum)
         ir_full = ir_got == PAGE && (ir_sum7 & 0x7Fu) == sum ? 1u : 2u;
 }
 
-/* run.idx: 0 the header is to come, then an erase per sector it takes, then a page of samples each, then the header */
-static void job_save_ir(const struct job *j)
+/* ---- whole objects, between the editor and the flash ----
+ * An object is a preset, a model or an IR as the flash holds it, in pages of 256 bytes, by its number in the directory
+ * (0..14, 64..79, 96..103). */
+static uint32_t obj_k(uint32_t id) { return id < 64u ? id : id < 96u ? id - 64u : id - 96u; }
+static int obj_is(uint32_t id) { return id < ST_PRESETS || (id >= 64u && id < 64u + ST_MODELS) || (id >= 96u && id < 96u + ST_IRS); }
+static uint32_t obj_off(uint32_t id, uint32_t pg)
+{
+    const uint32_t k = obj_k(id);
+    return id < 64u ? PRESET_AT(k) + pg * PAGE : id < 96u ? stream_off(k, pg * PAGE) : ir_off(k, pg);
+}
+/* how many bytes it has, from its first page */
+static uint32_t obj_bytes(uint32_t id, const uint8_t *h)
+{
+    return id < 64u ? preset_len(h) : id < 96u ? M_STREAM : PAGE + ir_samples(h) * 3u;
+}
+static int obj_hdr_ok(uint32_t id, const uint8_t *h)
+{
+    return id < 64u ? preset_version(h) != 0u : id < 96u ? is_magic(h, 'N') && h[8] <= 1u : ir_hdr_ok(h);
+}
+static void obj_dir(uint32_t id, int used, const uint8_t *h)
+{
+    if (id >= 96u) dir_ir(obj_k(id), used, (const char *)h + 20);
+    else dir_set(id >= 64u, obj_k(id), used, (const char *)h + (id < 64u ? 8 : 16));
+}
+
+int st_get(uint32_t id, uint32_t pg, uint32_t at, uint8_t *dst, uint32_t n)
+{
+    char name[ST_NAME];
+    if (!obj_is(id) || !st_entry(id, name) || at + n > PAGE ||
+        pg >= (id < 64u ? 2u : id < 96u ? M_PAGES : 1u + (IR_MAX * 3u + PAGE - 1u) / PAGE))
+        return 0;
+    st_hw_sync();
+    return st_hw_read(obj_off(id, pg) + at, dst, n) == 0;
+}
+
+int st_put(uint32_t id, uint32_t use)
+{
+    if (!obj_is(id) || q_n) {                   /* (nothing else waiting: a page would have no place to go) */
+        st_ir_ask = !obj_is(id) ? 2u : 3u;
+        return 0;
+    }
+    return queue(J_PUT, id, use);
+}
+int st_ir_begin(uint32_t k) { return st_put(k < ST_IRS ? 96u + k : ST_NONE, 1); }
+
+/* a page's bytes into the CRC */
+static void obj_count(uint32_t id, const uint8_t *h, const uint8_t *b, uint32_t pg)
+{
+    const uint32_t at = pg * PAGE, end = obj_bytes(id, h);
+    uint32_t i = pg ? 0u : id >= 64u && id < 96u ? M_HDR : 8u, n = end - at < PAGE ? end - at : PAGE;
+    if (id >= 96u && pg) {
+        run.crc = ir_count(run.crc, b, at - PAGE, n);
+        return;
+    }
+    if (id >= 96u) n = I_HDR;
+    for (; i < n; i++) run.crc = crc32_byte(run.crc, b[i]);
+}
+
+/* run.idx: 0 the header is to come, then an erase per sector it takes, then each page after the first, then the header:
+ * until it is there, the place is empty */
+static void job_put(const struct job *j)
 {
     const uint8_t *hdr = page + PAGE;
-    const uint32_t k = j->arg;
-    uint32_t bytes, pages, sectors, pg;
+    const uint32_t id = j->arg, k = obj_k(id);
+    uint32_t pages, sectors, pg;
     int ok = 0;
     if (!run.in_op && run.idx == 0u) {
         ir_ask();
@@ -334,54 +389,55 @@ static void job_save_ir(const struct job *j)
                 return;
             ir_full = 2;
         }
-        if (ir_full == 2u || (run.idx == 0u && !ir_hdr_ok(page)))
+        if (ir_full == 2u || (run.idx == 0u && !obj_hdr_ok(id, page)))
             goto bad;
         run.in_op = 0;
         if (run.idx == 0u) {
-            uint32_t i;
             bytes_cpy(page + PAGE, page, PAGE);
             run.crc = 0xFFFFFFFFu;
-            for (i = 8; i < I_HDR; i++) run.crc = crc32_byte(run.crc, page[i]);
             run.word = ir_abs = 0;
+            obj_count(id, hdr, hdr, 0);
             run.idx = 1;
             return;
         }
     }
-    bytes = ir_samples(hdr) * 3u;
-    pages = (bytes + PAGE - 1u) / PAGE;
+    pages = (obj_bytes(id, hdr) - 1u) / PAGE;   /* after the first */
     sectors = (pages + 1u + USABLE / PAGE - 1u) / (USABLE / PAGE);
     if (run.idx <= sectors) {
-        if (!op(0, IR_AT(k) + (run.idx - 1u) * SECTOR, 0, 0, &ok)) return;
+        if (!op(0, obj_off(id, 0) + (run.idx - 1u) * SECTOR, 0, 0, &ok)) return;
         if (!ok) goto bad;
-        if (run.idx == 1u) dir_ir(k, 0, 0);     /* (if it is the one playing, it goes on: the block has its own copy) */
-        if (++run.idx > sectors) { ir_ask(); run.in_op = 1; }
+        if (run.idx == 1u) {                    /* (what is playing goes on: the chain and the blocks have their own copy) */
+            obj_dir(id, 0, hdr);
+            if (id < 64u && st_cur_preset == k) { st_cur_preset = ST_NONE; st_cur_dirty = 1; }
+            if (id >= 64u && id < 96u && st_cur_model == k) { st_cur_model = ST_NONE; st_cur_dirty = 1; }
+        }
+        if (++run.idx > sectors && pages) { ir_ask(); run.in_op = 1; }
         return;
     }
-    pg = run.idx - sectors;                     /* 1..pages the samples, then the header */
+    pg = run.idx - sectors;                     /* 1..pages, then the header */
     if (pg <= pages) {
-        if (!op(1, ir_off(k, pg), page, PAGE, &ok)) return;
+        if (!op(1, obj_off(id, pg), page, PAGE, &ok)) return;
         if (!ok) goto bad;
-        {
-            const uint32_t at = (pg - 1u) * PAGE;
-            run.crc = ir_count(run.crc, page, at, bytes - at < PAGE ? bytes - at : PAGE);
-        }
+        obj_count(id, hdr, page, pg);
         run.idx++;
         if (pg < pages) { ir_ask(); run.in_op = 1; }
-        else if (~run.crc != rd32(hdr + 4) || ir_abs + ((run.word + 0xFFFu) >> 12) != rd32(hdr + 12))
-            goto bad;
         return;
     }
-    if (!op(1, IR_AT(k), hdr, PAGE, &ok)) return;
+    if (!run.started && (~run.crc != rd32(hdr + 4) || (id >= 96u && ir_abs + ((run.word + 0xFFFu) >> 12) != rd32(hdr + 12))))
+        goto bad;
+    if (!op(1, obj_off(id, 0), hdr, PAGE, &ok)) return;
     if (!ok) goto bad;
-    dir_ir(k, 1, (const char *)hdr + 20);
-    if (ir_have == k) ir_have = IR_NONE;        /* (the one it replaces: load this) */
-    st_ir_use(k);
+    obj_dir(id, 1, hdr);
+    if (id >= 96u) {
+        if (ir_have == k) ir_have = IR_NONE;    /* (the one it replaces: load this) */
+        if (j->use_params) st_ir_use(k);
+    }
     st_ir_ask = 4;
     job_done(1);
     st_result = 0;                              /* (st_ir_ask says it) */
     return;
 bad:
-    if (!dir_i[k].used && st_cur_ir == k) { st_cur_ir = ST_NONE; st_cur_dirty = 1; }
+    if (id >= 96u && !dir_i[k].used && st_cur_ir == k) { st_cur_ir = ST_NONE; st_cur_dirty = 1; }
     st_ir_ask = 2;
     job_done(0);
     st_result = 0;
@@ -814,7 +870,7 @@ void st_poll(void)
         break;
     }
     case J_CFG: job_cfg(); break;
-    case J_SAVE_IR: job_save_ir(j); break;
+    case J_PUT: job_put(j); break;
     case J_LOAD_IR: job_load_ir(j); break;
     case J_DEL_IR:
         if (op(0, IR_AT(j->arg), 0, 0, &ok)) {

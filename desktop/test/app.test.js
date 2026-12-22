@@ -189,6 +189,12 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "
       assert.equal(await page.locator("section:visible").count(), 1);
     }
     assert.match(await page.textContent("#presets"), /Octava/);
+    // a file the page makes is saved (the system asks where: here, answered beforehand)
+    const kept = path.join(require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "tankg-")), "a.json");
+    await app.evaluate(({ session }, f) => new Promise((ok) => { session.defaultSession.once("will-download", (e, item) => item.setSavePath(f)); ok(); }), kept);
+    await page.evaluate(() => saveFile(new File(["{}"], "Octava.tankg.json", { type: "application/json" })));
+    for (let i = 0; !require("node:fs").existsSync(kept); i++) { assert.ok(i < 100, "no file"); await page.waitForTimeout(50); }
+    console.log("saves a file");
     await page.click('nav [data-tab="chain"]');
 
     await page.click('.block[data-id="17"] .name');         // (its panel asks for a view every second)

@@ -66,7 +66,10 @@ void st_model_uploaded(int ok);                 /* an upload ended (ok: in the e
 
 int st_ir_use(uint32_t k);                      /* the cabinet plays IR k (loaded whenever its block is in the chain) */
 int st_ir_delete(uint32_t k);
-int st_ir_begin(uint32_t k);                    /* an upload to place k: then st_ir_ask says when to send each page */
+int st_ir_begin(uint32_t k);                    /* an upload to place k, to play once saved: then st_ir_ask says when to send each page */
+int st_put(uint32_t id, uint32_t use);          /* the same for directory entry id, a preset, a model or an IR as the flash
+                                                 * holds it (an IR with use: the cabinet plays it) */
+int st_get(uint32_t id, uint32_t pg, uint32_t at, uint8_t *dst, uint32_t n);    /* n bytes of its page pg, from at; 0: not there */
 void st_ir_data(uint32_t v);                    /* the page's bytes, 7 bits at a time, the low ones first */
 void st_ir_page(uint32_t sum);                  /* the page is whole: the sum of its 7-bit values mod 128 */
 extern uint8_t st_ir_ask;                       /* for the editor: 0 nothing new, 1 send the next page (the header first),

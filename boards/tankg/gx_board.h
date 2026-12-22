@@ -14,13 +14,14 @@
  *   panel      the 7-segment display and the 15 knob LEDs: one 29-bit shift register, bit-banged (stock firmware
  *              099, read from its code, 2026-12-21): PA0 select (low while sending), PA2 clock (rises with the data
  *              set), PA3 data, active low (a 1 in the word is sent as a low), bit 28 first; PA1 low. Bits 0..14 the
- *              knob LEDs, 27 and 28 their colour (red, green: the stock LED test goes through each LED with one,
- *              then the other; which is which deduced, not yet checked on a unit), 16..22 segments a..g, 23 the
- *              dot, 24..26 unknown. gx_panel(word) sends one word, 1 = lit (about 0.1 ms, main loop)
+ *              knob LEDs (each of a fixed colour: white, red, 2 purple, 2 blue, 2 green, 6 red, white), 16..22
+ *              segments a..g, 23 the dot, 27 and 28 the indicator over the display (green, red: seen on a unit,
+ *              2026-12-22), 24..26 unknown. gx_panel(word) sends one word, 1 = lit (about 0.1 ms, main loop)
  *   LEDs       the footswitch RGB LEDs: 12, three a switch (switch * 3 + 0..2), WS2812-type on PC10 through SPI1 with
- *              DMA, as the stock firmware 099 drives them (read from its code, not yet checked on a unit): IOMAP_CON1
+ *              DMA, as the stock firmware 099 drives them (read from its code): IOMAP_CON1
  *              |= 0x10, SPI1 CON 0x4021, BAUD 9, one SPI byte a bit (0x60 a 0, 0x7E a 1), 36 zero bytes (the reset)
- *              and 24 bytes a LED, sent as green, red, blue (WS2812's order: assumed, not checked). tg_leds(rgb)
+ *              and 24 bytes a LED, sent as green, red, blue (the stock code lights A purple, B
+ *              blue, C green and D red, the colours of their knobs). tg_leds(rgb)
  *              starts a frame if the last one is out; gx_led() does nothing
  *
  *   gx_board_init(), gx_scan_tick() (10 kHz), gx_audio_init(...): as on the Galaxia */
@@ -124,8 +125,8 @@ static int tg_leds(const uint8_t *rgb)
 
 #define TG_PANEL_BITS 29u
 #define TG_PANEL_BOOT 0u                           /* what gx_board_init leaves in it (29 highs: all dark) */
-#define TG_PANEL_RED (1u << 27)                    /* the colour of the knob LEDs that are lit */
-#define TG_PANEL_GREEN (1u << 28)
+#define TG_PANEL_GREEN (1u << 27)                  /* the indicator over the display */
+#define TG_PANEL_RED (1u << 28)
 static void gx_panel(uint32_t word)
 {
     uint32_t i;

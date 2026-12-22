@@ -251,6 +251,15 @@ static int ed_cc(uint32_t cc, uint32_t v)
     return midi_out_try(0x0Bu | (0xB0u | ED_CH) << 8 | (cc & 0x7Fu) << 16 | (v & 0x7Fu) << 24);
 }
 
+static void ed_stat(uint32_t p)             /* (room for 4) */
+{
+    stats_dirty &= ~(1ull << p);
+    ed_cc(CC_BLOCK, FX_STATS);
+    ed_cc(CC_PARAM, p);
+    ed_cc(CC_DATA_MSB, stats[p] >> 7);
+    ed_cc(CC_DATA_LSB, stats[p] & 0x7Fu);
+}
+
 static void ed_send(void)                   /* a few messages a call, while the out ring has room */
 {
     uint32_t b, p;
@@ -259,6 +268,12 @@ static void ed_send(void)                   /* a few messages a call, while the 
     if (ed_hello) {
         ed_cc(CC_HELLO, ED_VERSION);
         ed_hello = 0;
+        return;
+    }
+    if (stats_dirty & TUNER_BITS) {   /* a tuner reading, whole and before all the rest */
+        if (midi_out_room() < 12u)
+            return;
+        for (p = ST_TUNER; p < ST_TUNER + 3u; p++) ed_stat(p);
         return;
     }
     if (nam_result) {
@@ -341,16 +356,8 @@ static void ed_send(void)                   /* a few messages a call, while the 
         ed_dump_end = 0;
         return;
     }
-    for (p = 0; p < STATS_N; p++)
-        if (stats_dirty >> p & 1u) {
-            uint32_t v = stats[p];
-            stats_dirty &= ~(1ull << p);
-            ed_cc(CC_BLOCK, FX_STATS);
-            ed_cc(CC_PARAM, p);
-            ed_cc(CC_DATA_MSB, v >> 7);
-            ed_cc(CC_DATA_LSB, v & 0x7Fu);
-            return;
-        }
+    for (p = 0; p < STATS_N && midi_out_room() >= 24u; p++)   /* the meters, leaving room for what matters more */
+        if (stats_dirty >> p & 1u) ed_stat(p);
 }
 
 extern uint32_t _bss_end[];
@@ -507,23 +514,24 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
 
 void fs_mark(uint32_t block, uint32_t param) { ed_mark(block, param); }
 
-/* ---- the tuner on the pedal: the note on the display (a dot for a sharp); the knob LEDs all lit, red out of tune and
- * green in tune, but for the needle, which is dark (29 steps over +-50 cents: an even step one LED, an odd one the two
- * beside it; in tune: the middle one). In tune within 3 cents, and until it is more than 5 off. With no note, a dash
- * and the knob LEDs dark. Integers only. ---- */
+/* ---- the tuner on the pedal: the note on the display (a dot for a sharp); out of tune, the knob
+ * LEDs, whose colours are fixed, all lit but for the needle, which is dark (29 steps over +-50 cents: an even step one
+ * LED, an odd one the two beside it); in tune, all dark. The footswitch LEDs and the indicator over the display are red out
+ * of tune and green in tune: within 3 cents, and until it is more than 5 off. With no note, a dash and all the LEDs
+ * dark. Integers only. ---- */
 #define TUNE_IN 3
 #define TUNE_OUT 5
 #define KNOB_LEDS 0x7FFFu
+static enum { TUNE_NONE, TUNE_RED, TUNE_GREEN } tune_state;   /* (panel_poll's, for leds_poll) */
 static const uint8_t tg_note_seg[12] = {0x77, 0xF7, 0x7C, 0x39, 0xB9, 0x5E, 0xDE, 0x79, 0x71, 0xF1, 0x3D, 0xBD};  /* A..G# */
 static const uint32_t tg_note_chz[12] = {44000, 46616, 49388, 52325, 55437, 58733, 62225, 65926, 69846, 73999,
                                          78399, 83061};   /* A4..G#5, hundredths of a hertz */
 static uint32_t tuner_panel_word(uint32_t f)
 {
-    static uint32_t in_tune;
-    uint32_t k, best = 0;
+    uint32_t k, best = 0, in_tune;
     int32_t c, bc = 1000, p;
     if (!f) {
-        in_tune = 0;
+        tune_state = TUNE_NONE;
         return 0x40u << 16;
     }
     while (f < 42747u) f *= 2u;                 /* into the octave A4 - 50 cents .. A5 - 50 cents */
@@ -536,10 +544,11 @@ static uint32_t tuner_panel_word(uint32_t f)
     if (p < 0) p = 0;
     if (p > 28) p = 28;
     c = bc < 0 ? -bc : bc;
-    in_tune = c <= (in_tune ? TUNE_OUT : TUNE_IN);
-    if (in_tune) p = 14;
-    return (in_tune ? TG_PANEL_GREEN : TG_PANEL_RED) | (uint32_t)tg_note_seg[best] << 16 |
-           (KNOB_LEDS & ~((p & 1) ? 3u << ((p - 1) / 2) : 1u << (p / 2)));
+    in_tune = c <= (tune_state == TUNE_GREEN ? TUNE_OUT : TUNE_IN);
+    tune_state = in_tune ? TUNE_GREEN : TUNE_RED;
+    return (uint32_t)tg_note_seg[best] << 16 |
+           (in_tune ? TG_PANEL_GREEN :
+                      TG_PANEL_RED | (KNOB_LEDS & ~((p & 1) ? 3u << ((p - 1) / 2) : 1u << (p / 2))));
 }
 
 /* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none; the
@@ -564,7 +573,7 @@ static void panel_poll(void)
 
 /* ---- the footswitch LEDs: each switch shows what its tap does. A block: its colour in the editor, bright while on,
  * faint while off; the mute: red while muted; a preset change: white, bright on the preset it calls; tap tempo:
- * yellow; the tuner: cyan; nothing: dark. All dark while tuning (as the stock firmware). ---- */
+ * yellow; the tuner: cyan; nothing: dark. While tuning, all red or green (dark with no note). ---- */
 static const uint8_t block_rgb[FX_BLOCKS][3] = {
     [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
     [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
@@ -572,6 +581,7 @@ static const uint8_t block_rgb[FX_BLOCKS][3] = {
 };
 #define LED_BRIGHT 3u                           /* the colour >> this: a WS2812 at full is blinding */
 #define LED_FAINT 6u
+#define LED_TUNE 0x60u                          /* brighter: the knob LEDs' light leaks into the rings */
 
 static void leds_poll(void)
 {
@@ -597,7 +607,9 @@ static void leds_poll(void)
             c[1] = 0xC0; c[2] = 0xFF;
         }
         for (i = 0; i < 9u; i++)
-            want[sw * 9u + i] = fx_p[FX_GLOBAL][G_TUNER] ? 0u : (uint8_t)(c[i % 3u] >> sh);
+            want[sw * 9u + i] = !fx_p[FX_GLOBAL][G_TUNER] ? (uint8_t)(c[i % 3u] >> sh) :
+                                (tune_state == TUNE_RED && i % 3u == 0u) || (tune_state == TUNE_GREEN && i % 3u == 1u) ?
+                                LED_TUNE : 0u;
     }
     for (i = 0; i < sizeof want && want[i] == shown[i]; i++)
         ;

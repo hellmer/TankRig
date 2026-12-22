@@ -9,6 +9,8 @@
 #define LAG_MIN 15u                             /* 1.47 kHz */
 #define LAG_MAX 740u                            /* 29.8 Hz */
 #define AVG 4u
+#define SPLIT 64u                               /* lags under this (345 Hz up): searched one by one; over it, by fours */
+#define DEC_N ((W + LAG_MAX + 2u) / 4u)
 
 static int16_t ring[TLEN] __attribute__((section(".bss.ram2")));
 static volatile uint32_t ring_w;
@@ -43,9 +45,23 @@ static uint32_t d_of(const int16_t *s, uint32_t t)   /* sum over the window of (
     return a;
 }
 
+static uint32_t dc_of(const int16_t *c, uint32_t u)   /* the same on the signal at a quarter of the rate */
+{
+    uint32_t i, a = 0;
+    for (i = 0; i < W / 4u; i++) {
+        int32_t e = c[i] - c[i + u];
+        a += (uint32_t)(e * e);
+    }
+    return a;
+}
+
+/* The search costs a pass of the main loop: every lag at the full rate took 40 ms with the effects running, which
+ * held up the knobs, the footswitches and the editor. So the long lags are searched at a quarter of the rate (a
+ * sixteenth of the work), with a looser threshold, and only the dips found there are measured at the full rate. */
 void tuner_detect(uint32_t now)
 {
     static int16_t s[W + LAG_MAX + 2u] __attribute__((section(".bss.ram2")));
+    int16_t c[DEC_N];                           /* (the stack has 24 KiB; RAM is full) */
     static uint32_t last, hist[AVG], nh, silent;
     uint32_t end = ring_w, i, t, best = 0, peak = 0, shift = 0, dm, d0, dp, q7;
     uint64_t cum = 0;
@@ -67,10 +83,10 @@ void tuner_detect(uint32_t now)
     if (shift)
         for (i = 0; i < W + LAG_MAX + 2u; i++) s[i] = (int16_t)(s[i] >> shift);
 
-    for (t = 1; t <= LAG_MAX; t++) {
+    /* YIN: the first dip of the cumulative mean normalized difference below 0.12, d * t < 0.12 * cum */
+    for (t = 1; t < SPLIT; t++) {
         uint32_t d = d_of(s, t);
         cum += d;
-        /* YIN: the cumulative mean normalized difference below 0.12, d * t < 0.12 * cum */
         if (t >= LAG_MIN && (uint64_t)d * t * 25u < cum * 3u) {
             while (t < LAG_MAX) {               /* on to the bottom of the dip */
                 uint32_t d2 = d_of(s, t + 1u);
@@ -80,6 +96,25 @@ void tuner_detect(uint32_t now)
             }
             best = t;
             break;
+        }
+    }
+    if (!best) {
+        uint32_t u, d, d1;
+        for (i = 0; i < DEC_N; i++)
+            c[i] = (int16_t)((s[4u * i] + s[4u * i + 1u] + s[4u * i + 2u] + s[4u * i + 3u]) >> 2);
+        d = dc_of(c, SPLIT / 4u);
+        for (u = SPLIT / 4u; u < LAG_MAX / 4u; u++, d = d1) {
+            d1 = dc_of(c, u + 1u);
+            cum += (uint64_t)d * 16u;           /* (a quarter of the samples, and four lags) */
+            /* a dip below 0.3 (d * 4 is the full rate's d): its bottom at the full rate, and the real threshold */
+            if (d1 >= d && (uint64_t)d * 4u * (4u * u) * 10u < cum * 3u) {
+                uint32_t k, at = 0, m = 0xFFFFFFFFu;
+                for (k = 4u * u - 4u; k <= 4u * u + 4u; k++) {
+                    uint32_t v = d_of(s, k);
+                    if (v < m) { m = v; at = k; }
+                }
+                if ((uint64_t)m * at * 25u < cum * 3u) { best = at; break; }
+            }
         }
     }
     if (!best || best >= LAG_MAX)

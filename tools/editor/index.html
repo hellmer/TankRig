@@ -136,6 +136,8 @@
   .sw { background: var(--panel); border-radius: 10px; padding: 14px; }
   .sw .letter { font-weight: 700; font-size: 22px; line-height: 1; margin-bottom: 10px; }
   .sw label { display: block; color: var(--dim); font-size: 12.5px; margin: 9px 0 3px; }
+  .sw .held { margin: 14px -14px -14px; padding: 5px 14px 14px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+  .sw .held b { color: var(--text); display: block; font-size: 14px; } .sw .held.on { box-shadow: inset 3px 0 var(--ok); }
   .sw select { width: 100%; } .sw select:disabled { opacity: .4; }
   .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 28px; align-items: end; }
   .param label { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); margin-bottom: 5px; } .param label b { color: var(--text); font-weight: 500; }
@@ -177,7 +179,7 @@
     .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hole { min-height: 44px; }
     #library { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lib small { display: none; }
     section, .work { padding: 12px 12px 24px; } .panel { padding: 14px 12px; } .knobs { justify-content: space-around; }
-    footer { padding: 4px 10px; gap: 10px; } .load .bar { display: none; }
+    footer { padding: 6px 10px; gap: 6px 10px; flex-wrap: wrap; } #status { flex-basis: 100%; } #lang { margin-left: auto; } .load .bar { display: none; }
     .tuner .note { font-size: 96px; }
   }
   @media (pointer: coarse) { select, input[type=text] { font-size: 16px; } .block .rm { width: 34px; height: 34px; } }   /* (iOS zooms into smaller ones) */
@@ -245,9 +247,276 @@
   <button id="reload" hidden>Leer del pedal</button>
   <span class="load" id="load-cpu" hidden>CPU <span class="bar"><span class="fill"></span></span><b></b></span>
   <span class="load ram" id="load-ram" hidden>Memoria de bloques <span class="bar"><span class="fill"></span></span><b></b></span>
+  <select id="lang" aria-label="Idioma" title="Idioma"></select>
 </footer>
 <script>
 "use strict";
+// ---- the language: the texts are written in Spanish in the code, and tr() looks them up here. {0}, {1}… are what goes in
+// them. For another language, add its table (desktop/test/app.test.js checks that nothing is missing) and it appears in the list.
+const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
+    "Volumen": "Volume",
+    "Conectar": "Connect",
+    "Desconectar": "Disconnect",
+    "Cancelar": "Cancel",
+    "Secciones": "Sections",
+    "Cadena": "Chain",
+    "Capturas": "Captures",
+    "Pedales": "Footswitches",
+    "Afinador": "Tuner",
+    "Sistema": "System",
+    "Idioma": "Language",
+    "Entrada": "Input",
+    "Salida": "Output",
+    "Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block, the NAM capture in use and the footswitches. At power-on, the last one you loaded or saved comes back.",
+    "Nombre al guardar": "Name to save as",
+    "El que ya tiene": "The one it has",
+    "Capturas NAM": "NAM captures",
+    "Amplificadores capturados que usa el bloque NAM. Valen los archivos .nam de tipo A2; se guardan en el pedal con su nombre, su salida y su ajuste de 48 kHz.": "Captured amps for the NAM block. It takes .nam files of type A2; the pedal keeps each one with its name, its output level and its 48 kHz setting.",
+    "Qué hace cada pedal del Tank-G al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.": "What each footswitch of the Tank-G does. It is saved with each preset, except the actions that change preset: those are the same in all of them, so your feet can always get you out of one.",
+    "Mientras está encendido, la salida queda en silencio. Cualquier pedal lo apaga.": "While it is on, the output is silent. Any footswitch turns it off.",
+    "Ajustes generales y lo que está gastando el pedal.": "General settings, and what the pedal is using.",
+    "Sin conectar": "Not connected",
+    "Leer del pedal": "Read from the pedal",
+    "Memoria de bloques": "Block memory",
+    "Saturación suave": "Soft saturation",
+    "Tono": "Tone",
+    "Nivel": "Level",
+    "Repeticiones con tono": "Repeats with a tone control",
+    "Tiempo": "Time",
+    "Seco · efecto": "Dry · wet",
+    "Repeticiones": "Repeats",
+    "Mezcla": "Mix",
+    "Tono de las repeticiones": "Tone of the repeats",
+    "Sala, de corta a enorme": "A room, from small to huge",
+    "Tamaño": "Size",
+    "Tu ampli capturado": "Your captured amp",
+    "Correr a 48 kHz": "Run at 48 kHz",
+    "Octavas e intervalos": "Octaves and intervals",
+    "Semitonos": "Semitones",
+    "Sonido roto y digital": "Broken, digital sound",
+    "Crush (frecuencia)": "Crush (rate)",
+    "Puerta de ruido": "Noise gate",
+    "Silencio entre notas": "Silence between notes",
+    "Umbral": "Threshold",
+    "Cierre (release)": "Release",
+    "Cuánto cierra": "Depth",
+    "Big Muff o Fuzz Face": "Big Muff or Fuzz Face",
+    "Tipo": "Type",
+    "Ecualizador": "Equalizer",
+    "Paramétrico, 4 bandas": "Parametric, 4 bands",
+    "Graves": "Lows",
+    "Campana 1": "Bell 1",
+    "Campana 2": "Bell 2",
+    "Agudos": "Highs",
+    "Graves: frecuencia": "Lows: frequency",
+    "Graves: ganancia": "Lows: gain",
+    "Campana 1: frecuencia": "Bell 1: frequency",
+    "Campana 1: ganancia": "Bell 1: gain",
+    "Campana 1: ancho (Q)": "Bell 1: width (Q)",
+    "Campana 2: frecuencia": "Bell 2: frequency",
+    "Campana 2: ganancia": "Bell 2: gain",
+    "Campana 2: ancho (Q)": "Bell 2: width (Q)",
+    "Agudos: frecuencia": "Highs: frequency",
+    "Agudos: ganancia": "Highs: gain",
+    "Nivel de salida": "Output level",
+    "Antirresonancias": "Anti-resonance",
+    "Quita picos y fizz": "Tames peaks and fizz",
+    "Sensibilidad": "Sensitivity",
+    "Profundidad": "Depth",
+    "Desde": "From",
+    "Recuperación": "Recovery",
+    "Nada": "Nothing",
+    " dB sobre lo de alrededor": " dB above its surroundings",
+    "hasta -{0} dB": "up to -{0} dB",
+    "Cargando {0}…": "Loading {0}…",
+    "Modelo cargado; guardándolo en el hueco {0}…": "Model loaded; saving it in slot {0}…",
+    "Enviando… {0} %": "Sending… {0} %",
+    "Modelo guardado en el pedal": "Model saved in the pedal",
+    "No se pudo guardar el modelo": "The model could not be saved",
+    "Hecho": "Done",
+    "El pedal está ocupado guardando: prueba en un momento": "The pedal is busy saving: try again in a moment",
+    "No se pudo (¿hueco vacío?)": "It didn't work (an empty slot?)",
+    "Modelo cargado en el pedal": "Model loaded in the pedal",
+    "El pedal está ocupado con la flash: vuelve a enviarlo en un momento": "The pedal is busy with its flash: send it again in a moment",
+    "El pedal rechazó el modelo (llegó incompleto o no es A2 Lite)": "The pedal rejected the model (it arrived incomplete or is not A2 Lite)",
+    "El firmware del pedal es antiguo (protocolo v{0}): instala el último tankg_fx": "The pedal's firmware is old (protocol v{0}): install the latest tankg_fx",
+    "Conectado al Tank-G (protocolo v{0})": "Connected to the Tank-G (protocol v{0})",
+    "Conectado al Tank-G: estado leído": "Connected to the Tank-G: state read",
+    "Bluetooth: reintentando…": "Bluetooth: trying again…",
+    "Conectando por Bluetooth…": "Connecting over Bluetooth…",
+    "No he podido conectar por Bluetooth: acércate al pedal, comprueba que está encendido y pulsa «Conectar».": "Could not connect over Bluetooth: get closer to the pedal, check that it is on and press “Connect”.",
+    "No has elegido ningún pedal": "You didn't choose a pedal",
+    "Bluetooth no disponible: {0}": "Bluetooth not available: {0}",
+    "Se ha cortado el Bluetooth": "The Bluetooth connection was lost",
+    "Pedal desconectado: en cuanto vuelva me conecto solo": "Pedal disconnected: it will reconnect by itself when it is back",
+    "Pedal desconectado": "Pedal disconnected",
+    "El pedal no contesta: ¿tiene el firmware tankg_fx?": "The pedal doesn't answer: does it have the tankg_fx firmware?",
+    "No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.": "Tank-G not found: connect it over USB, with the tankg_fx firmware.",
+    "Conectado a {0}, leyendo…": "Connected to {0}, reading…",
+    "Desconectado: el pedal está libre": "Disconnected: the pedal is free",
+    "Safari y Chrome no pueden usar Bluetooth en iOS: abre esta página en la app Bluefy (gratis en la App Store).": "Safari and Chrome can't use Bluetooth on iOS: open this page in the Bluefy app (free in the App Store).",
+    "Este navegador no tiene Web MIDI ni Bluetooth: abre la página en Chrome o Edge, en localhost o https.": "This browser has neither Web MIDI nor Bluetooth: open the page in Chrome or Edge, on localhost or https.",
+    "El sistema no da acceso a MIDI: {0}": "The system gives no access to MIDI: {0}",
+    "Sin permiso para MIDI: {0}": "No permission for MIDI: {0}",
+    "Antes de dividir": "Before the split",
+    "Camino A": "Path A",
+    "Camino B": "Path B",
+    "Después de mezclar": "After the mix",
+    "Cadena llena": "Chain full",
+    "No cabe: {0} KiB": "Doesn't fit: {0} KiB",
+    "Dinámica": "Dynamics",
+    "Distorsión y ampli": "Distortion and amp",
+    "Tono y afinación": "Tone and pitch",
+    "Eco y espacio": "Echo and space",
+    "En la cadena: ver sus controles": "In the chain: see its controls",
+    "Añadir: {0}": "Add: {0}",
+    "Añadir al final de la cadena": "Add at the end of the chain",
+    "Memoria libre: {0} de {1} KiB": "Free memory: {0} of {1} KiB",
+    "{0} de {1} bloques": "{0} of {1} blocks",
+    "Cadena vacía: la señal pasa limpia": "Empty chain: the signal goes through clean",
+    "Volver a serie": "Back to series",
+    "Dividir en paralelo": "Split in parallel",
+    "Todos los bloques, uno detrás de otro": "All the blocks, one after another",
+    "El bloque elegido va por el camino A y la señal limpia por el B; luego se mezclan": "The chosen block goes in path A and the clean signal in path B; then they are mixed",
+    "Modelo cargado": "Model loaded",
+    "Sin captura": "No capture",
+    "Quitar de la cadena": "Remove from the chain",
+    "Quitar": "Remove",
+    "Prueba las dos posiciones y quédate con la que tenga más cuerpo": "Try both positions and keep the one with more body",
+    "Invertir fase": "Invert phase",
+    "Arrastra aquí<br>un bloque": "Drag a block<br>here",
+    "Señal limpia": "Clean signal",
+    "Añade o arrastra<br>un bloque": "Add or drag<br>a block",
+    "El pitch llega unos 16 ms después que el otro camino. El retardo de NAM y del fuzz sí se iguala solo.": "The pitch block arrives about 16 ms after the other path. The delay of NAM and the fuzz is evened out by itself.",
+    "Arrastra arriba o abajo (con Mayús, más fino). Doble clic: valor de fábrica": "Drag up or down (with Shift, finer). Double click: default value",
+    "Elige un bloque de la lista para empezar la cadena.": "Choose a block from the list to start the chain.",
+    "Antes en la cadena": "Earlier in the chain",
+    "Después en la cadena": "Later in the chain",
+    "Camino": "Path",
+    "Antes": "Before",
+    "Después": "After",
+    "En serie": "In series",
+    "Toda la señal pasa por el bloque": "The whole signal goes through the block",
+    "Captura": "Capture",
+    "Sin guardar": "Not saved",
+    "Ninguna": "None",
+    "Cargar o borrar capturas…": "Load or delete captures…",
+    "Toca: aquí se ve lo que entra (línea) y lo que sale (relleno)": "Play: here you see what comes in (line) and what goes out (filled)",
+    "Sin datos del pedal": "No data from the pedal",
+    "Entrada {0} dB (pico) · salida {1} dB": "Input {0} dB (peak) · output {1} dB",
+    " · abierta": " · open",
+    " · cerrada (−{0} dB)": " · closed (−{0} dB)",
+    " · quita {0} dB de pico": " · takes off {0} dB at the peak",
+    " · umbral {0} dB": " · threshold {0} dB",
+    "no tiene la forma A2 (núcleos o dilataciones distintos)": "it doesn't have the A2 shape (different kernels or dilations)",
+    "la cabeza no es la de A2": "its head is not A2's",
+    "usa gating, que A2 Lite no tiene": "it uses gating, which A2 Lite doesn't have",
+    "tiene una cabeza extra, que A2 Lite no tiene": "it has an extra head, which A2 Lite doesn't have",
+    "tiene {0} pesos, no {1}": "it has {0} weights, not {1}",
+    "el pedal se ha desconectado": "the pedal was disconnected",
+    "No es un .nam válido (JSON)": "Not a valid .nam file (JSON)",
+    "Este .nam no lleva un modelo A2 Lite (WaveNet de 3 canales)": "This .nam has no A2 Lite model (3-channel WaveNet)",
+    "No se puede usar: {0}": "It can't be used: {0}",
+    "Conecta el pedal primero": "Connect the pedal first",
+    "Enviado, esperando al pedal…": "Sent, waiting for the pedal…",
+    "Error al leer o enviar el modelo: {0}": "Error reading or sending the model: {0}",
+    "Conecta el pedal para ver sus capturas y cargar otras.": "Connect the pedal to see its captures and load more.",
+    "En uso: {0}": "In use: {0}",
+    "un modelo": "a model",
+    " (sin guardar)": " (not saved)",
+    "Ninguna captura en uso": "No capture in use",
+    "Cargar archivo .nam…": "Load a .nam file…",
+    "Vacío": "Empty",
+    "En uso": "In use",
+    "Usar": "Use",
+    "Sustituir": "Replace",
+    "Borrar": "Delete",
+    "Cargar aquí": "Load here",
+    "¿Borrar?": "Delete?",
+    "Preset anterior": "Previous preset",
+    "Sin preset": "No preset",
+    "Preset siguiente": "Next preset",
+    "Guardar los cambios en este preset": "Save the changes in this preset",
+    "Guardar": "Save",
+    "Guardar aquí": "Save here",
+    "¿Sustituir?": "Replace?",
+    "Volumen general (knob 1)": "Master volume (knob 1)",
+    "Segundo núcleo para NAM": "Second core for NAM",
+    "apagado": "off",
+    "funcionando": "running",
+    "no disponible: va con un núcleo": "not available: running on one core",
+    "Quitar el zumbido en silencio": "Remove the hum in silence",
+    "automático, en todos los presets": "automatic, in all presets",
+    "Do": "C",
+    "Do#": "C#",
+    "Re": "D",
+    "Re#": "D#",
+    "Mi": "E",
+    "Fa": "F",
+    "Fa#": "F#",
+    "Sol": "G",
+    "Sol#": "G#",
+    "La": "A",
+    "La#": "A#",
+    "Si": "B",
+    "Toca una cuerda": "Play a string",
+    "Apagado": "Off",
+    "Apagar el afinador": "Turn the tuner off",
+    "Encender el afinador": "Turn the tuner on",
+    "El pedal se quedaba sin CPU y apagó NAM o todos los bloques (veces: {0}). Quita bloques o apaga «Correr a 48 kHz».": "The pedal was running out of CPU and turned off NAM or all the blocks (times: {0}). Remove blocks or turn off “Run at 48 kHz”.",
+    "El pedal se había colgado y se reinició: ha arrancado con NAM apagado.": "The pedal had hung and restarted: it started with NAM off.",
+    "Conecta el pedal para ver la carga.": "Connect the pedal to see its load.",
+    "CPU de la cadena (media · pico)": "CPU of the chain (average · peak)",
+    "Memoria para los bloques": "Memory for the blocks",
+    "{0} de {1} KiB": "{0} of {1} KiB",
+    "Memoria total (RAM)": "Total memory (RAM)",
+    "Cortes de audio desde el arranque: {0}.": "Audio dropouts since power-on: {0}.",
+    "El pico de CPU tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU; fuera de la cadena no gasta ni CPU ni memoria.": "The CPU peak has to stay below 100 %. A block that is off uses hardly any CPU; out of the chain it uses no CPU and no memory.",
+    "Bloque": "Block",
+    "Memoria": "Memory",
+    "Dividir y mezclar los caminos": "Splitting and mixing the paths",
+    "Conecta el pedal para ver sus presets.": "Connect the pedal to see its presets.",
+    "Cargar": "Load",
+    "Encender y apagar": "Turn on and off",
+    "Tap tempo del delay": "Tap tempo for the delay",
+    "Cambiar de preset": "Change preset",
+    "Pedal": "Footswitch",
+    "Toque": "Tap",
+    "Doble toque": "Double tap",
+    "Pulsación larga": "Long press",
+    "Momentáneo": "Momentary",
+    "solo mientras lo pisas": "only while you hold it down",
+    "El toque actúa al pisar. Si ese pedal tiene también pulsación larga, actúa al soltar; si tiene doble toque, espera por si llega la segunda pisada.": "A tap acts when you press. If that footswitch also has a long press, it acts when you let go; if it has a double tap, it waits in case the second press comes.",
+    "«Momentáneo» cambia el efecto mientras pisas y lo deja como estaba al soltar. Un pedal momentáneo no puede tener toque, doble toque ni pulsación larga: al elegirlo se quitan.": "“Momentary” changes the effect while you hold the footswitch down and puts it back when you let go. A momentary footswitch can't have a tap, a double tap or a long press: choosing it removes them.",
+    "Ventana de doble toque": "Double tap window",
+    " doble": " double",
+    " largo": " long",
+    " momentáneo": " momentary",
+    "Sin pedal": "No footswitch",
+  } } };
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+let lang = store("tankg-lang");
+if (!Object.hasOwn(LANGS, lang)) lang = (navigator.languages || []).map(l => l.slice(0, 2)).find(l => Object.hasOwn(LANGS, l)) || "en";
+function tr(text, ...args) {
+  const t = (LANGS[lang].texts || {})[text] ?? text;
+  return args.length ? t.replace(/\{(\d)\}/g, (_, k) => args[k]) : t;
+}
+// o's texts at these keys, from now on in the language in use
+function trNames(o, ...keys) { for (const k of keys) { const t = o[k]; Object.defineProperty(o, k, { get: () => tr(t), enumerable: true }); } }
+// the page's own texts, as they are before anything is drawn
+const fixedTexts = [];
+{
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const n = walk.currentNode, t = n.data.trim(); if (t && !n.parentElement.closest("script")) { const all = n.data; fixedTexts.push(() => { n.data = all.replace(t, () => tr(t)); }); } }
+  for (const a of ["title", "aria-label", "placeholder"])
+    for (const el of document.querySelectorAll("[" + a + "]")) { const t = el.getAttribute(a); fixedTexts.push(() => el.setAttribute(a, tr(t))); }
+}
+function setLang(l) {
+  lang = l; document.documentElement.lang = l;
+  for (const f of fixedTexts) f();
+  if (window.tankgDesktop && window.tankgDesktop.setLang) window.tankgDesktop.setLang(l);   // (the app's menu)
+}
+
 // ---- the model: the same numbers as the firmware (examples/tankg_fx/fx_chain.h) ----
 const CH = 15;                                        // MIDI channel 16
 const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
@@ -258,13 +527,13 @@ const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_
 const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
 // block 8: the footswitches (examples/tankg_fx/fx_switch.h): action = type << 7 | argument, per switch tap / double / long
 const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8, TUNER: 9 };
-const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_DOUBLE = 13;
+const SW_LONG = 12, SW_DOUBLE = 13;
 // block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
 const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4, G_HUM = 12;
 // block 9, the parallel paths: 0 and 1 the slots in path A and in B (bit s: slot s; null: a firmware without them), 2 and 3
 // their levels (0 silent, then half dB up to +12), 4 B's polarity inverted
 const PAR = 9, PAR_A = 0, PAR_B = 1, PAR_LEVEL = 2, PAR_INVERT = 4;
-const parDb = (v) => v ? db((v - 96) / 2) : "Nada";
+const parDb = (v) => v ? db((v - 96) / 2) : tr("Nada");
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
 const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 55 };
 const BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, 5, 16];
@@ -327,8 +596,8 @@ const BLOCKS = {
         { p: 10, name: "Agudos: ganancia", fmt: v => db(30 * v / 1023 - 15) },
         { p: 11, name: "Nivel de salida", fmt: v => db(30 * v / 1023 - 15) } ] },
   20: { key: "res", name: "Antirresonancias", about: "Quita picos y fizz", color: "var(--res)", params: [
-        { p: 1, name: "Sensibilidad", fmt: v => (12 - 9 * v / 1023).toFixed(1) + " dB sobre lo de alrededor" },
-        { p: 2, name: "Profundidad", fmt: v => "hasta -" + (18 * v / 1023).toFixed(1) + " dB" },
+        { p: 1, name: "Sensibilidad", fmt: v => (12 - 9 * v / 1023).toFixed(1) + tr(" dB sobre lo de alrededor") },
+        { p: 2, name: "Profundidad", fmt: v => tr("hasta -{0} dB", (18 * v / 1023).toFixed(1)) },
         { p: 3, name: "Desde", fmt: v => hz(expo(v / 1023, 300, 4000)) },
         { p: 4, name: "Recuperación", fmt: v => { const t = 0.0116 / expo(v / 1023, 0.0116, 0.21); return t >= 1 ? t.toFixed(1) + " s" : Math.round(t * 1000) + " ms"; } }, MIX ] },
 };
@@ -341,21 +610,26 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 60
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023] };
+// the names above are read in the language in use
+for (const B of Object.values(BLOCKS)) { trNames(B, "name", "about"); B.params.forEach(P => { if (P !== MIX) trNames(P, "name"); }); (B.groups || []).forEach(g => trNames(g, 0)); }
+trNames(MIX, "name");
 const DEFAULTS = JSON.parse(JSON.stringify(state));      // (a knob's double click)
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
-let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
+let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = null;   // [text, ...what goes in it], for tr
+const namText = () => namMsg ? tr(...namMsg) : "", namIs = (t) => !!namMsg && namMsg[0] === t;
 let selected = 0, sliding = null;
 // what the pedal keeps: names ("" empty, null not read yet), and what is in use
 const presets = new Array(N_PRESETS).fill(null), models = new Array(N_MODELS).fill(null);
-let curPreset = NONE, curModel = NONE, storeMsg = "", entry = null, storeSeen = false;
+let curPreset = NONE, curModel = NONE, storeMsg = null, entry = null, storeSeen = false;
 
 // ---- MIDI ----
 let out = null, inp = null, rx = { block: 0, param: 0, msb: 0 };
 const pending = new Map();                            // "b.p" -> value, sent at most every 25 ms
 let flushTimer = null;
 
-function setStatus(text, cls) { const s = document.getElementById("status"); s.textContent = text; s.className = cls || ""; }
+let statusNow = ["", "Sin conectar"];
+function setStatus(cls, ...text) { statusNow = [cls, ...text]; const s = document.getElementById("status"); s.textContent = tr(...text); s.className = cls; }
 
 function sendNow(b, p, v) {
   if (!out) return;
@@ -381,6 +655,7 @@ function storeCmd(cmd, v) { sendNow(STORE, cmd, v); }
 let pendingSlot = null;
 function requestDump() { if (out) out.send([0xB0 | CH, CC.DUMP, 1]); }
 
+const NAM_LOADING = "Cargando {0}…", NAM_SAVING = "Modelo cargado; guardándolo en el hueco {0}…", NAM_SENDING = "Enviando… {0} %";
 function onMidi(e) {
   const [st, cc, v] = e.data;
   if (st !== (0xB0 | CH)) return;
@@ -417,21 +692,21 @@ function onMidi(e) {
   else if (cc === CC.VIEW_DATA) {
     if (viewRx && viewRx.d.push(v) === VIEW_LEN) { gotView(viewRx); viewRx = null; }
   } else if (cc === CC.CUR_PRESET) { curPreset = v; storeSeen = true; scheduleRender(); }
-  else if (cc === CC.CUR_MODEL) { curModel = v; if (/^Cargando/.test(namMsg)) namMsg = ""; scheduleRender(); }
+  else if (cc === CC.CUR_MODEL) { curModel = v; if (namIs(NAM_LOADING)) namMsg = null; scheduleRender(); }
   else if (cc === CC.STORE_RESULT) {
-    if (/guardándolo/.test(namMsg)) namMsg = v === 1 ? "Modelo guardado en el pedal" : "No se pudo guardar el modelo";
-    storeMsg = v === 1 ? "Hecho" : v === 3 ? "El pedal está ocupado guardando: prueba en un momento" : "No se pudo (¿hueco vacío?)";
+    if (namIs(NAM_SAVING)) namMsg = [v === 1 ? "Modelo guardado en el pedal" : "No se pudo guardar el modelo"];
+    storeMsg = [v === 1 ? "Hecho" : v === 3 ? "El pedal está ocupado guardando: prueba en un momento" : "No se pudo (¿hueco vacío?)"];
     scheduleRender();
-    setTimeout(() => { storeMsg = ""; scheduleRender(); }, 4000);
+    setTimeout(() => { storeMsg = null; scheduleRender(); }, 4000);
   } else if (cc === CC.NAM_RESULT) {
-    namMsg = v === 1 ? (pendingSlot !== null ? "Modelo cargado; guardándolo en el hueco " + (pendingSlot + 1) + "…" : "Modelo cargado en el pedal")
-           : v === 3 ? "El pedal está ocupado con la flash: vuelve a enviarlo en un momento"
-           : "El pedal rechazó el modelo (llegó incompleto o no es A2 Lite)";
+    namMsg = v === 1 ? (pendingSlot !== null ? [NAM_SAVING, pendingSlot + 1] : ["Modelo cargado en el pedal"])
+           : v === 3 ? ["El pedal está ocupado con la flash: vuelve a enviarlo en un momento"]
+           : ["El pedal rechazó el modelo (llegó incompleto o no es A2 Lite)"];
     pendingSlot = null;
     if (v !== 1) { namName = ""; localStorage.removeItem("tankg-nam-name"); }
     scheduleRender();
-  } else if (cc === CC.HELLO) { protoVersion = v; setStatus(v < 4 ? "El firmware del pedal es antiguo (protocolo v" + v + "): instala el último tankg_fx" : "Conectado al Tank-G (protocolo v" + v + ")", v < 4 ? "bad" : "ok"); }
-  else if (cc === CC.DUMP && v === 2) setStatus("Conectado al Tank-G: estado leído", "ok");
+  } else if (cc === CC.HELLO) { protoVersion = v; setStatus(v < 4 ? "bad" : "ok", v < 4 ? "El firmware del pedal es antiguo (protocolo v{0}): instala el último tankg_fx" : "Conectado al Tank-G (protocolo v{0})", v); }
+  else if (cc === CC.DUMP && v === 2) setStatus("ok", "Conectado al Tank-G: estado leído");
 }
 
 // ---- Bluetooth LE: the pedal's BLE-MIDI service, as a pair of ports like Web MIDI's ----
@@ -503,7 +778,7 @@ async function openBle(tries) {                             // -> true once conn
     for (let k = 0; k < tries && wanted && !out; k++) {
       if (k) await new Promise(r => setTimeout(r, 1500));
       if (!wanted || out) break;
-      setStatus(k ? "Bluetooth: reintentando…" : "Conectando por Bluetooth…");
+      setStatus("", k ? "Bluetooth: reintentando…" : "Conectando por Bluetooth…");
       try {
         const io = await (await (await bleDevice.gatt.connect()).getPrimaryService(BLE_SERVICE)).getCharacteristic(BLE_IO);
         const port = new BlePort(bleDevice, io);
@@ -515,14 +790,14 @@ async function openBle(tries) {                             // -> true once conn
       } catch (err) { console.error(err); if (bleDevice.gatt.connected) bleDevice.gatt.disconnect(); }
     }
   } finally { bleBusy = false; showLink(); }
-  if (wanted) setStatus("No he podido conectar por Bluetooth: acércate al pedal, comprueba que está encendido y pulsa «Conectar».", "bad");
+  if (wanted) setStatus("bad", "No he podido conectar por Bluetooth: acércate al pedal, comprueba que está encendido y pulsa «Conectar».");
   return false;
 }
 async function connectBle() {
   if (out || bleBusy) { disconnect(); return; }
   wanted = true;
   try { bleDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SERVICE] }] }); }
-  catch (err) { setStatus(err.name === "NotFoundError" ? "No has elegido ningún pedal" : "Bluetooth no disponible: " + err.message, "bad"); return; }
+  catch (err) { setStatus("bad", err.name === "NotFoundError" ? "No has elegido ningún pedal" : "Bluetooth no disponible: {0}", err.message); return; }
   await openBle(3);
 }
 // a phone that was locked or in another app comes back to a dead link
@@ -539,7 +814,7 @@ let access = null, wanted = DESKTOP, helloTimer = null;
 function showLink() {
   document.getElementById("reload").hidden = !out;
   const b = document.getElementById("connect");
-  b.textContent = bleBusy && !out ? "Cancelar" : out ? "Desconectar" : "Conectar";
+  b.textContent = bleBusy && !out ? tr("Cancelar") : tr(out ? "Desconectar" : "Conectar");
   b.className = out ? "" : "primary";
   document.getElementById("connect-ble").hidden = !HAS_BLE || !HAS_MIDI || !!out || bleBusy;   // (with no Web MIDI, «Conectar» is Bluetooth)
 }
@@ -555,8 +830,8 @@ function onPorts() {
   if (out && (out.state === "disconnected" || inp.state === "disconnected")) {
     const ble = out.ble;
     dropPorts();
-    if (ble && wanted) { setStatus("Se ha cortado el Bluetooth", "bad"); if (!document.hidden && !bleBusy) openBle(5); return; }
-    setStatus("Pedal desconectado" + (wanted && DESKTOP ? ": en cuanto vuelva me conecto solo" : ""), "bad");
+    if (ble && wanted) { setStatus("bad", "Se ha cortado el Bluetooth"); if (!document.hidden && !bleBusy) openBle(5); return; }
+    setStatus("bad", wanted && DESKTOP ? "Pedal desconectado: en cuanto vuelva me conecto solo" : "Pedal desconectado");
   } else if (!out && wanted && DESKTOP) openPedal(true);
 }
 // asks for the state until the pedal answers: one that has just started may miss the first request
@@ -565,39 +840,39 @@ function hello(tries) {
   helloTimer = setTimeout(() => {
     if (!out || protoVersion) return;
     if (tries > 1) hello(tries - 1);
-    else setStatus("El pedal no contesta: ¿tiene el firmware tankg_fx?", "bad");
+    else setStatus("bad", "El pedal no contesta: ¿tiene el firmware tankg_fx?");
   }, 1500);
 }
 function openPedal(quiet) {
   const pick = (ports) => [...ports.values()].find(p => p.state === "connected" && /tank-g/i.test(p.name));
   const o = pick(access.outputs), i = pick(access.inputs);
-  if (!o || !i) { if (!quiet) setStatus("No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.", "bad"); return; }
+  if (!o || !i) { if (!quiet) setStatus("bad", "No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx."); return; }
   use(o, i);
 }
 function use(o, i) {
   out = o; inp = i;
   inp.onmidimessage = onMidi;
-  setStatus("Conectado a " + out.name + ", leyendo…");
+  setStatus("", "Conectado a {0}, leyendo…", out.name);
   showLink(); render();
   hello(4);
 }
 function disconnect() {
-  wanted = false; dropPorts(); setStatus("Desconectado: el pedal está libre");
+  wanted = false; dropPorts(); setStatus("", "Desconectado: el pedal está libre");
 }
 async function connect() {
   if (out || bleBusy) { disconnect(); return; }
   if (!HAS_MIDI && HAS_BLE) { connectBle(); return; }
   wanted = true;
   if (!HAS_MIDI) {
-    setStatus(/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
+    setStatus("bad", /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
       ? "Safari y Chrome no pueden usar Bluetooth en iOS: abre esta página en la app Bluefy (gratis en la App Store)."
-      : "Este navegador no tiene Web MIDI ni Bluetooth: abre la página en Chrome o Edge, en localhost o https.", "bad");
+      : "Este navegador no tiene Web MIDI ni Bluetooth: abre la página en Chrome o Edge, en localhost o https.");
     return;
   }
   bleDevice = null;
   if (!access) {
     try { access = await navigator.requestMIDIAccess(); }
-    catch (err) { setStatus((DESKTOP ? "El sistema no da acceso a MIDI: " : "Sin permiso para MIDI: ") + err.message, "bad"); return; }
+    catch (err) { setStatus("bad", DESKTOP ? "El sistema no da acceso a MIDI: {0}" : "Sin permiso para MIDI: {0}", err.message); return; }
     access.onstatechange = onPorts;
   }
   if (!out && wanted) openPedal();
@@ -624,6 +899,7 @@ function setParam(b, p, v) { state[b][p] = v; send(b, p, v); }
 const chainList = () => state[0].slice(G_SLOT1, G_SLOT1 + SLOTS).filter(id => BLOCKS[id]);
 // the same in four groups: before the split, path A, path B and after the mix (in series: all in the first)
 const GROUPS = ["Antes de dividir", "Camino A", "Camino B", "Después de mezclar"];
+trNames(GROUPS, 0, 1, 2, 3);
 function groups() {
   const g = [[], [], [], []], at = [];
   for (let s = 0; s < SLOTS; s++) {
@@ -686,8 +962,8 @@ function removeBlock(id) {
 }
 // why a block cannot be added now ("" if it can)
 function whyNot(id) {
-  if (chainList().length >= SLOTS) return "Cadena llena";
-  if (statsSeen && blockKiB[id] && S6free() + 1 < blockKiB[id]) return "No cabe: " + blockKiB[id] + " KiB";
+  if (chainList().length >= SLOTS) return tr("Cadena llena");
+  if (statsSeen && blockKiB[id] && S6free() + 1 < blockKiB[id]) return tr("No cabe: {0} KiB", blockKiB[id]);
   return "";
 }
 // at the end of the chain; with paths, at the end of the group the chosen block is in
@@ -713,6 +989,7 @@ function dropOn(el, group, place) {
 
 // every block there is, by what it does, in the chain or not
 const LIBRARY = [["Dinámica", [17]], ["Distorsión y ampli", [1, 18, 16, 4]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
+LIBRARY.forEach(l => trNames(l, 0));
 function renderLibrary() {
   const list = chainList(), g = groups(), el = document.getElementById("library"), end = isSplit(g) ? GROUPS[addTo(g)] : "";
   const tag = (id) => { const k = groupOf(g, id); return k === 1 ? "A" : k === 2 ? "B" : list.indexOf(id) + 1; };
@@ -720,7 +997,7 @@ function renderLibrary() {
   if (setHtml(el, LIBRARY.map(([name, ids]) => `<h3>${name}</h3>` + ids.map(id => {
     const B = BLOCKS[id], at = list.indexOf(id), no = at < 0 ? whyNot(id) : "";
     return `<button class="lib${at >= 0 ? " in" : ""}" data-lib="${id}" style="--c:${B.color}"${no ? ` aria-disabled="true"` : ""}
-      title="${at >= 0 ? "En la cadena: ver sus controles" : no ? no : end ? "Añadir: " + end.toLowerCase().replace(/ [ab]$/, x => x.toUpperCase()) : "Añadir al final de la cadena"}"><i></i><span class="t">${B.name}<small>${no || B.about}</small></span>
+      title="${at >= 0 ? tr("En la cadena: ver sus controles") : no ? no : end ? tr("Añadir: {0}", end.toLowerCase().replace(/ [ab]$/, x => x.toUpperCase())) : tr("Añadir al final de la cadena")}"><i></i><span class="t">${B.name}<small>${no || B.about}</small></span>
       ${at >= 0 ? `<span class="at">${tag(id)}</span>` : `<span class="add">+</span>`}</button>`; }).join("")).join("")))
     for (const b of el.querySelectorAll(".lib")) {
       const id = Number(b.dataset.lib);
@@ -728,34 +1005,34 @@ function renderLibrary() {
       if (!b.hasAttribute("aria-disabled")) dragFrom(b, id);
     }
   const all = state[6][ST.POOL_ALL], used = state[6][ST.POOL];
-  setHtml(document.getElementById("pool"), statsSeen && all ? `Memoria libre: ${all - used} de ${all} KiB<div class="bar"><div class="fill" style="width:${100 * used / all}%"></div></div>` : "");
+  setHtml(document.getElementById("pool"), statsSeen && all ? `${tr("Memoria libre: {0} de {1} KiB", all - used, all)}<div class="bar"><div class="fill" style="width:${100 * used / all}%"></div></div>` : "");
 }
 
 function renderChain() {
   if (dragged) return;
   const chain = document.getElementById("chain"), list = chainList(), g = groups(), split = isSplit(g), button = document.getElementById("split");
-  document.getElementById("chain-count").textContent = list.length ? list.length + " de " + SLOTS + " bloques" : "Cadena vacía: la señal pasa limpia";
+  document.getElementById("chain-count").textContent = list.length ? tr("{0} de {1} bloques", list.length, SLOTS) : tr("Cadena vacía: la señal pasa limpia");
   button.hidden = state[PAR][PAR_A] === null || !list.length;
-  button.textContent = split ? "Volver a serie" : "Dividir en paralelo";
-  button.title = split ? "Todos los bloques, uno detrás de otro" : "El bloque elegido va por el camino A y la señal limpia por el B; luego se mezclan";
+  button.textContent = split ? tr("Volver a serie") : tr("Dividir en paralelo");
+  button.title = split ? tr("Todos los bloques, uno detrás de otro") : tr("El bloque elegido va por el camino A y la señal limpia por el B; luego se mezclan");
   button.disabled = !split && statsSeen && S6free() < 4;
   button.onclick = () => { if (split) setGroups([g.flat(), [], [], []]); else toGroup(selected || list[0], 1); };
   const card = (id) => {
     const B = BLOCKS[id], on = !!state[id][0];
-    const sub = B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin captura") : switchFor(id);
+    const sub = B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || tr("Modelo cargado")) : tr("Sin captura")) : switchFor(id);
     return `<div class="block ${on ? "on" : "off"}${selected === id ? " sel" : ""}" data-id="${id}" tabindex="0" style="--c:${B.color}">
-      <div class="name">${B.name}</div><div class="sub">${esc(sub)}</div><button class="rm" title="Quitar de la cadena" aria-label="Quitar ${B.name}">×</button>
+      <div class="name">${B.name}</div><div class="sub">${esc(sub)}</div><button class="rm" title="${tr("Quitar de la cadena")}" aria-label="${tr("Quitar")} ${B.name}">×</button>
       <div class="foot"><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button><span class="cpu"></span></div></div>`;
   };
   const row = (k, holes, text) => `<div class="chain" data-g="${k}">${g[k].map(card).join("")}${Array.from({ length: holes }, (_, n) => `<div class="hole">${n ? "" : text}</div>`).join("")}</div>`;
   const more = list.length < SLOTS ? 1 : 0;
   const path = (k) => `<div class="path"><div class="path-head"><b>${GROUPS[k]}</b>
-      ${k === 2 ? `<button class="toggle inv${state[PAR][PAR_INVERT] ? " on" : ""}" aria-pressed="${!!state[PAR][PAR_INVERT]}" title="Prueba las dos posiciones y quédate con la que tenga más cuerpo">Invertir fase</button>` : ""}
-      <label>Nivel <input type="range" min="0" max="120" data-level="${k}" aria-label="Nivel del ${GROUPS[k].toLowerCase()}"><output></output></label></div>
-      ${row(k, g[k].length ? more : 1, g[k].length ? "Arrastra aquí<br>un bloque" : "Señal limpia")}</div>`;
+      ${k === 2 ? `<button class="toggle inv${state[PAR][PAR_INVERT] ? " on" : ""}" aria-pressed="${!!state[PAR][PAR_INVERT]}" title="${tr("Prueba las dos posiciones y quédate con la que tenga más cuerpo")}">${tr("Invertir fase")}</button>` : ""}
+      <label>${tr("Nivel")} <input type="range" min="0" max="120" data-level="${k}" aria-label="${tr("Nivel")}: ${GROUPS[k]}"><output></output></label></div>
+      ${row(k, g[k].length ? more : 1, g[k].length ? tr("Arrastra aquí<br>un bloque") : tr("Señal limpia"))}</div>`;
   const late = split && [1, 2].some(k => g[k].includes(5));
-  const html = !split ? row(0, SLOTS - list.length, "Añade o arrastra<br>un bloque")
-    : row(0, more, GROUPS[0]) + `<div class="split">${path(1)}${path(2)}${late ? `<p class="note">El pitch llega unos 16 ms después que el otro camino. El retardo de NAM y del fuzz sí se iguala solo.</p>` : ""}</div>` + row(3, more, GROUPS[3]);
+  const html = !split ? row(0, SLOTS - list.length, tr("Añade o arrastra<br>un bloque"))
+    : row(0, more, GROUPS[0]) + `<div class="split">${path(1)}${path(2)}${late ? `<p class="note">${tr("El pitch llega unos 16 ms después que el otro camino. El retardo de NAM y del fuzz sí se iguala solo.")}</p>` : ""}</div>` + row(3, more, GROUPS[3]);
   const fresh = setHtml(chain, html);
   for (const r of chain.querySelectorAll("[data-level]")) {
     const p = PAR_LEVEL + Number(r.dataset.level) - 1, show = () => { r.nextElementSibling.textContent = parDb(Number(r.value)); r.setAttribute("aria-valuetext", parDb(Number(r.value))); };
@@ -797,7 +1074,7 @@ function slider(label, value, fmt, color, oninput, max, min) {
 function knob(label, value, fmt, color, oninput, max, def) {
   const d = document.createElement("div"), R = 26, arc = 2 * Math.PI * R;
   d.className = "knob";
-  d.innerHTML = `<div class="dial" title="Arrastra arriba o abajo (con Mayús, más fino). Doble clic: valor de fábrica">
+  d.innerHTML = `<div class="dial" title="${tr("Arrastra arriba o abajo (con Mayús, más fino). Doble clic: valor de fábrica")}">
     <svg viewBox="0 0 62 62"><g transform="rotate(135 31 31)" fill="none" stroke-width="5" stroke-linecap="round">
       <circle cx="31" cy="31" r="${R}" stroke="var(--line)" stroke-dasharray="${arc * .75} ${arc}"/><circle class="a" cx="31" cy="31" r="${R}" stroke="${color}"/></g>
       <circle cx="31" cy="31" r="18" fill="var(--panel2)" stroke="var(--line)"/><path class="n" d="M31 16v8" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/></svg>
@@ -843,12 +1120,12 @@ function renderPanel() {
   if (!list.includes(selected)) selected = list[0] || 0;
   if (!selected) {
     panel.lastKey = "";
-    panel.innerHTML = `<p class="dim">Elige un bloque de la lista para empezar la cadena.</p>`;
+    panel.innerHTML = `<p class="dim">${tr("Elige un bloque de la lista para empezar la cadena.")}</p>`;
     return;
   }
   if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
   const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], g = groups(), split = isSplit(g), at = groupOf(g, id), k = g[at].indexOf(id);
-  const key = JSON.stringify([id, on, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]]]);
+  const key = JSON.stringify([lang, id, on, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]]]);
   if (panel.lastKey === key) {
     for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
     for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
@@ -859,9 +1136,9 @@ function renderPanel() {
   const head = document.createElement("div");
   head.className = "panel-head"; head.style.setProperty("--c", B.color);
   head.innerHTML = `<div class="title"><b>${B.name}</b><span class="dim">${B.about}</span></div>
-    <button title="Antes en la cadena" aria-label="Mover antes"${k === 0 ? " disabled" : ""}>◀</button><button title="Después en la cadena" aria-label="Mover después"${k === g[at].length - 1 ? " disabled" : ""}>▶</button>
-    ${state[PAR][PAR_A] === null ? "" : `<div class="seg where" role="group" aria-label="Camino">${(split ? ["Antes", "A", "B", "Después"] : ["En serie", "A", "B"]).map((t, n) => `<button class="toggle${n === at ? " on" : ""}" aria-pressed="${n === at}" title="${split || n ? GROUPS[n] : "Toda la señal pasa por el bloque"}">${t}</button>`).join("")}</div>`}
-    <button>Quitar</button><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button>`;
+    <button title="${tr("Antes en la cadena")}" aria-label="${tr("Antes en la cadena")}"${k === 0 ? " disabled" : ""}>◀</button><button title="${tr("Después en la cadena")}" aria-label="${tr("Después en la cadena")}"${k === g[at].length - 1 ? " disabled" : ""}>▶</button>
+    ${state[PAR][PAR_A] === null ? "" : `<div class="seg where" role="group" aria-label="${tr("Camino")}">${(split ? [tr("Antes"), "A", "B", tr("Después")] : [tr("En serie"), "A", "B"]).map((t, n) => `<button class="toggle${n === at ? " on" : ""}" aria-pressed="${n === at}" title="${split || n ? GROUPS[n] : tr("Toda la señal pasa por el bloque")}">${t}</button>`).join("")}</div>`}
+    <button>${tr("Quitar")}</button><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button>`;
   const [before, after, rm, tog] = head.querySelectorAll(":scope > button");
   head.querySelectorAll(".where button").forEach((b, n) => { b.onclick = () => { if (n !== at) toGroup(id, n); }; });
   before.onclick = () => moveBlock(id, -1); after.onclick = () => moveBlock(id, 1); rm.onclick = () => removeBlock(id);
@@ -892,15 +1169,15 @@ function namPicker() {
   const d = document.createElement("div");
   d.className = "nam-row";
   const known = curModel < N_MODELS && models[curModel];
-  d.innerHTML = `<label for="nam-pick" class="dim">Captura</label><select id="nam-pick">
-    ${known ? "" : `<option value="-1" selected>${state[4][3] ? esc(namName || "Sin guardar") : "Ninguna"}</option>`}
+  d.innerHTML = `<label for="nam-pick" class="dim">${tr("Captura")}</label><select id="nam-pick">
+    ${known ? "" : `<option value="-1" selected>${state[4][3] ? esc(namName || tr("Sin guardar")) : tr("Ninguna")}</option>`}
     ${models.map((m, k) => m ? `<option value="${k}"${k === curModel ? " selected" : ""}>${k + 1} · ${esc(m)}</option>` : "").join("")}</select>
-    <button>Cargar o borrar capturas…</button><span class="nam-state dim">${esc(namMsg)}</span>`;
+    <button>${tr("Cargar o borrar capturas…")}</button><span class="nam-state dim">${esc(namText())}</span>`;
   d.querySelector("select").onchange = (e) => { const k = Number(e.target.value); e.target.blur(); if (k >= 0) useModel(k); };
   d.querySelector("button").onclick = () => showTab("models");
   return d;
 }
-function useModel(k) { storeCmd(SC.MODEL_USE, k); namMsg = "Cargando " + models[k] + "…"; render(); }
+function useModel(k) { storeCmd(SC.MODEL_USE, k); namMsg = [NAM_LOADING, models[k]]; render(); }
 
 // ---- the equaliser's curve: four points to drag (frequency and gain), the wheel on a bell changes its width ----
 // the points: [frequency param, gain param, Q param or 0, filter kind (0 bell, 1 low shelf, 2 high shelf), lo, hi Hz]
@@ -1033,7 +1310,7 @@ function specGraph() {   // the resonance remover: what it took out shows betwee
     g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
     g.strokeStyle = "#ffffff18"; g.fillStyle = "#ffffff60"; g.font = "10px sans-serif";
     for (const f of [100, 200, 500, 1000, 2000, 5000, 10000]) { g.beginPath(); g.moveTo(X(f), 0); g.lineTo(X(f), H); g.stroke(); g.fillText(hz(f), X(f) + 3, H - 4); }
-    if (!viewFresh(20)) { g.fillText("Toca: aquí se ve lo que entra (línea) y lo que sale (relleno)", 10, 16); return; }
+    if (!viewFresh(20)) { g.fillText(tr("Toca: aquí se ve lo que entra (línea) y lo que sale (relleno)"), 10, 16); return; }
     drawSpectrum(g, W, H, X, col);
   };
   cv.dataset.view = 1; cv.redraw = draw;
@@ -1053,20 +1330,20 @@ function levelMeter() {   // the level going in (peak, and RMS darker), coming o
     g.fillStyle = "#ffffff10"; g.fillRect(0, 14, W, 12); g.fillRect(0, 30, W, 6);
     g.fillStyle = "#ffffff60"; g.font = "10px sans-serif";
     for (const d of [-80, -60, -40, -20, -6, 0]) g.fillText(String(d), Math.min(X(d) + 2, W - 14), 48);
-    let txt = "Sin datos del pedal";
+    let txt = tr("Sin datos del pedal");
     if (ok) {
       const red = Math.max(0, view.pkIn - view.pkOut);
       g.fillStyle = col; g.globalAlpha = 0.45; g.fillRect(0, 14, X(view.pkIn), 12);
       g.globalAlpha = 1; g.fillRect(0, 14, X(view.rmsIn), 12);
       g.fillStyle = "#ffffffa0"; g.fillRect(0, 30, X(view.pkOut), 6);
-      txt = "Entrada " + view.pkIn.toFixed(0) + " dB (pico) · salida " + view.pkOut.toFixed(0) + " dB";
-      if (b === 17) txt += view.pkIn <= -95 ? "" : red < 3 ? " · abierta" : " · cerrada (−" + red.toFixed(0) + " dB)";
-      else if (b === 20) txt += " · quita " + red.toFixed(1) + " dB de pico";
+      txt = tr("Entrada {0} dB (pico) · salida {1} dB", view.pkIn.toFixed(0), view.pkOut.toFixed(0));
+      if (b === 17) txt += view.pkIn <= -95 ? "" : red < 3 ? tr(" · abierta") : tr(" · cerrada (−{0} dB)", red.toFixed(0));
+      else if (b === 20) txt += tr(" · quita {0} dB de pico", red.toFixed(1));
     }
     if (b === 17) {   // the threshold (fx_m_gate.c: -80..-30 dBFS)
       const t = -80 + 50 * state[17][1] / 1023;
       g.fillStyle = "#fff"; g.fillRect(X(t) - 1, 10, 2, 28);
-      txt += " · umbral " + t.toFixed(0) + " dB";
+      txt += tr(" · umbral {0} dB", t.toFixed(0));
     }
     g.fillStyle = "#ffffffc0"; g.fillText(txt, 0, 10);
   };
@@ -1092,11 +1369,11 @@ function findA2Lite(nam) {
 function checkA2(m) {
   const L = m.config.layers[0];
   const same = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
-  if (!same(L.kernel_sizes, A2_K) || !same(L.dilations, A2_D)) return "no tiene la forma A2 (núcleos o dilataciones distintos)";
-  if (!L.head || L.head.kernel_size !== 16 || (L.head1x1 && L.head1x1.active)) return "la cabeza no es la de A2";
-  if ((L.gating_mode || []).some(g => g !== "none")) return "usa gating, que A2 Lite no tiene";
-  if (m.config.head) return "tiene una cabeza extra, que A2 Lite no tiene";
-  if (!Array.isArray(m.weights) || m.weights.length !== A2_WEIGHTS) return "tiene " + (m.weights || []).length + " pesos, no " + A2_WEIGHTS;
+  if (!same(L.kernel_sizes, A2_K) || !same(L.dilations, A2_D)) return tr("no tiene la forma A2 (núcleos o dilataciones distintos)");
+  if (!L.head || L.head.kernel_size !== 16 || (L.head1x1 && L.head1x1.active)) return tr("la cabeza no es la de A2");
+  if ((L.gating_mode || []).some(g => g !== "none")) return tr("usa gating, que A2 Lite no tiene");
+  if (m.config.head) return tr("tiene una cabeza extra, que A2 Lite no tiene");
+  if (!Array.isArray(m.weights) || m.weights.length !== A2_WEIGHTS) return tr("tiene {0} pesos, no {1}", (m.weights || []).length, A2_WEIGHTS);
   return null;
 }
 
@@ -1108,7 +1385,7 @@ async function sendModel(weights, onProgress) {
     for (let c = 0; c < 5; c++) { const v = (w >>> (7 * c)) & 0x7F; sum += v; msgs.push([0xB0 | CH, CC.NAM_DATA, v]); }
   msgs.push([0xB0 | CH, CC.NAM_END, sum & 0x7F]);
   for (let i = 0; i < msgs.length; i += 200) {
-    if (!out) throw new Error("el pedal se ha desconectado");
+    if (!out) throw new Error(tr("el pedal se ha desconectado"));
     for (const m of msgs.slice(i, i + 200)) out.send(m);
     if (out.drain) await out.drain(); else await new Promise(r => setTimeout(r, 15));
     onProgress(Math.min(1, (i + 200) / msgs.length));
@@ -1118,20 +1395,20 @@ async function sendModel(weights, onProgress) {
 // the captures' section: the 16 places in the pedal, each to use, to load a file into or to empty
 function renderModels() {
   const el = document.getElementById("models");
-  if (!storeSeen || !out) { setHtml(el, `<p class="dim">Conecta el pedal para ver sus capturas y cargar otras.</p>`); return; }
-  const now = namMsg || (state[4][3] ? "En uso: " + ((curModel < N_MODELS && models[curModel]) || namName || "un modelo") + (curModel < N_MODELS ? "" : " (sin guardar)") : "Ninguna captura en uso");
+  if (!storeSeen || !out) { setHtml(el, `<p class="dim">${tr("Conecta el pedal para ver sus capturas y cargar otras.")}</p>`); return; }
+  const now = namText() || (state[4][3] ? tr("En uso: {0}", (curModel < N_MODELS && models[curModel]) || namName || tr("un modelo")) + (curModel < N_MODELS ? "" : tr(" (sin guardar)")) : tr("Ninguna captura en uso"));
   const free = models.findIndex(m => m === "");
-  if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${free < 0 ? " disabled" : ""}>Cargar archivo .nam…</button><span class="nam-state" role="status">${esc(now)}</span></div>
+  if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${free < 0 ? " disabled" : ""}>${tr("Cargar archivo .nam…")}</button><span class="nam-state" role="status">${esc(now)}</span></div>
     <div class="slots">${models.map((m, k) => `<div class="slot${k === curModel ? " cur" : ""}" data-k="${k}">
-      <div class="top"><span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : "Vacío"}</span>${k === curModel ? `<span class="use-tag">En uso</span>` : ""}</div>
-      <div class="acts">${m ? `<button class="use">Usar</button><button class="put">Sustituir</button><button class="del">Borrar</button>` : `<button class="put">Cargar aquí</button>`}</div></div>`).join("")}</div>`)) return;
+      <div class="top"><span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : tr("Vacío")}</span>${k === curModel ? `<span class="use-tag">${tr("En uso")}</span>` : ""}</div>
+      <div class="acts">${m ? `<button class="use">${tr("Usar")}</button><button class="put">${tr("Sustituir")}</button><button class="del">${tr("Borrar")}</button>` : `<button class="put">${tr("Cargar aquí")}</button>`}</div></div>`).join("")}</div>`)) return;
   const pick = (k) => { namSlot = k; namFile.value = ""; namFile.click(); };
   el.querySelector(".load-free").onclick = () => pick(models.findIndex(m => m === ""));
   for (const row of el.querySelectorAll(".slot")) {
     const k = Number(row.dataset.k), use = row.querySelector(".use"), del = row.querySelector(".del");
     row.querySelector(".put").onclick = () => pick(k);
     if (use) use.onclick = () => useModel(k);
-    if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.MODEL_DELETE, k));
+    if (del) confirmClick(del, tr("¿Borrar?"), () => storeCmd(SC.MODEL_DELETE, k));
   }
 }
 
@@ -1140,7 +1417,7 @@ function renderModels() {
 const namFile = Object.assign(document.createElement("input"), { type: "file", accept: ".nam,application/json", hidden: true });
 document.body.append(namFile);
 let namSlot = 0;
-function namSay(t) { namMsg = t; for (const el of document.querySelectorAll(".nam-state")) el.textContent = t; }
+function namSay(...text) { namMsg = text; for (const el of document.querySelectorAll(".nam-state")) el.textContent = namText(); }
 namFile.onchange = async (e) => {
   try {
     const file = e.target.files[0];
@@ -1150,11 +1427,11 @@ namFile.onchange = async (e) => {
     const m = findA2Lite(nam);
     if (!m) { namSay("Este .nam no lleva un modelo A2 Lite (WaveNet de 3 canales)"); return; }
     const bad = checkA2(m);
-    if (bad) { namSay("No se puede usar: " + bad); return; }
+    if (bad) { namSay("No se puede usar: {0}", bad); return; }
     if (!out) { namSay("Conecta el pedal primero"); return; }
     const name = (nam.metadata && nam.metadata.name) || file.name.replace(/\.nam$/i, "");
     const slot = namSlot;
-    namSay("Enviando… 0 %");
+    namSay(NAM_SENDING, 0);
     // its settings first: the pedal saves them with the model
     const sr = m.sample_rate ?? nam.sample_rate;
     state[4][4] = sr && Math.abs(sr - 44100) < 200 ? 0 : 1;   // 48 kHz (or unknown): resample
@@ -1169,10 +1446,10 @@ namFile.onchange = async (e) => {
     sendName(name);
     storeCmd(SC.MODEL_TARGET, slot);
     pendingSlot = slot;
-    await sendModel(m.weights, (p) => { namSay("Enviando… " + Math.round(p * 100) + " %"); });
+    await sendModel(m.weights, (p) => { namSay(NAM_SENDING, Math.round(p * 100)); });
     namName = name; localStorage.setItem("tankg-nam-name", name);
-    if (/^Enviando/.test(namMsg)) namSay("Enviado, esperando al pedal…");   // (unless the pedal has answered already)
-    } catch (err) { namSay("Error al leer o enviar el modelo: " + err.message); console.error(err); }
+    if (namIs(NAM_SENDING)) namSay("Enviado, esperando al pedal…");   // (unless the pedal has answered already)
+    } catch (err) { namSay("Error al leer o enviar el modelo: {0}", err.message); console.error(err); }
 };
 
 // the bar above: the preset in use, the volume and the mute
@@ -1183,11 +1460,11 @@ function renderBar() {
   document.querySelector('nav [data-tab="tuner"]').classList.toggle("live", !!state[0][G_TUNER]);
   if (listOpen(el)) return;
   const have = presets.map((p, i) => p ? i : -1).filter(i => i >= 0), cur = have.includes(curPreset);
-  if (!setHtml(el, `<button title="Preset anterior" aria-label="Preset anterior"${have.length ? "" : " disabled"}>‹</button>
-    <select aria-label="Preset"${have.length ? "" : " disabled"}>${cur ? "" : `<option value="-1" selected>${storeSeen ? "Sin preset" : "—"}</option>`}
+  if (!setHtml(el, `<button title="${tr("Preset anterior")}" aria-label="${tr("Preset anterior")}"${have.length ? "" : " disabled"}>‹</button>
+    <select aria-label="Preset"${have.length ? "" : " disabled"}>${cur ? "" : `<option value="-1" selected>${storeSeen ? tr("Sin preset") : "—"}</option>`}
     ${have.map(i => `<option value="${i}"${i === curPreset ? " selected" : ""}>${i + 1} · ${esc(presets[i])}</option>`).join("")}</select>
-    <button title="Preset siguiente" aria-label="Preset siguiente"${have.length ? "" : " disabled"}>›</button>
-    <button${cur ? ` title="Guardar los cambios en este preset"` : " disabled"}>Guardar</button>`)) return;
+    <button title="${tr("Preset siguiente")}" aria-label="${tr("Preset siguiente")}"${have.length ? "" : " disabled"}>›</button>
+    <button${cur ? ` title="${tr("Guardar los cambios en este preset")}"` : " disabled"}>${tr("Guardar")}</button>`)) return;
   const [prev, next, save] = el.querySelectorAll("button"), sel = el.querySelector("select");
   const step = (d) => {
     const list = presets.map((p, i) => p ? i : -1).filter(i => i >= 0), k = list.indexOf(curPreset);
@@ -1195,7 +1472,7 @@ function renderBar() {
   };
   prev.onclick = () => step(-1); next.onclick = () => step(1);
   sel.onchange = () => { const i = Number(sel.value); sel.blur(); el.lastHtml = ""; if (i >= 0) storeCmd(SC.PRESET_LOAD, i); };
-  confirmClick(save, "¿Sustituir?", () => { sendName(presets[curPreset]); storeCmd(SC.PRESET_SAVE, curPreset); });
+  confirmClick(save, tr("¿Sustituir?"), () => { sendName(presets[curPreset]); storeCmd(SC.PRESET_SAVE, curPreset); });
 }
 document.getElementById("volume").oninput = (e) => setParam(0, 0, Number(e.target.value));
 document.getElementById("mute").onclick = () => { setParam(0, G_MUTE, state[0][G_MUTE] ? 0 : 1); render(); };
@@ -1204,11 +1481,11 @@ function renderGlobal() {
   const g = document.getElementById("global");
   if (sliding && g.contains(sliding)) return;
   g.innerHTML = "";
-  g.append(slider("Volumen general (knob 1)", state[0][0], v => v >= 1015 ? "100 %" : pct(v), "#ccc", (v) => setParam(0, 0, v)));
+  g.append(slider(tr("Volumen general (knob 1)"), state[0][0], v => v >= 1015 ? "100 %" : pct(v), "#ccc", (v) => setParam(0, 0, v)));
   const c1 = !!state[0][G_CPU1], st1 = state[6][ST.CPU1];
   const c = document.createElement("div");
   c.className = "param";
-  c.innerHTML = `<label><span>Segundo núcleo para NAM</span><b>${!c1 ? "apagado" : !statsSeen ? "" : st1 === 1 ? "funcionando" : "no disponible: va con un núcleo"}</b></label>`;
+  c.innerHTML = `<label><span>${tr("Segundo núcleo para NAM")}</span><b>${!c1 ? tr("apagado") : !statsSeen ? "" : st1 === 1 ? tr("funcionando") : tr("no disponible: va con un núcleo")}</b></label>`;
   const t = document.createElement("button");
   t.className = "toggle" + (c1 ? " on" : ""); t.style.setProperty("--c", "var(--nam)"); t.textContent = c1 ? "ON" : "OFF";
   t.onclick = () => { setParam(0, G_CPU1, c1 ? 0 : 1); render(); };
@@ -1217,7 +1494,7 @@ function renderGlobal() {
   if (state[0][G_HUM] == null) return;    // (a firmware without it never sends it)
   const h = !!state[0][G_HUM], d = document.createElement("div"), u = document.createElement("button");
   d.className = "param";
-  d.innerHTML = `<label><span>Quitar el zumbido en silencio</span><b>${h ? "automático, en todos los presets" : "apagado"}</b></label>`;
+  d.innerHTML = `<label><span>${tr("Quitar el zumbido en silencio")}</span><b>${h ? tr("automático, en todos los presets") : tr("apagado")}</b></label>`;
   u.className = "toggle" + (h ? " on" : ""); u.style.setProperty("--c", "var(--ok)"); u.textContent = h ? "ON" : "OFF";
   u.onclick = () => { setParam(0, G_HUM, h ? 0 : 1); render(); };
   d.append(u);
@@ -1226,6 +1503,7 @@ function renderGlobal() {
 
 // ---- the tuner: the pedal sends the frequency; the note and the cents are worked out here (A4 = 440 Hz) ----
 const NOTES = ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
+trNames(NOTES, ...NOTES.keys());
 let tunerQueued = false;
 function scheduleTuner() { if (!tunerQueued) { tunerQueued = true; requestAnimationFrame(() => { tunerQueued = false; renderTuner(); }); } }
 function noteOf(f) {
@@ -1235,17 +1513,17 @@ function noteOf(f) {
 function renderTuner() {
   const el = document.getElementById("tuner"), on = !!state[0][G_TUNER];
   const f = tuner.chz / 100, fresh = tuner.seen && performance.now() - tuner.at < 1500;
-  let big = "—", sub = on ? "Toca una cuerda" : "Apagado", cents = 0, ok = false;
+  let big = "—", sub = on ? tr("Toca una cuerda") : tr("Apagado"), cents = 0, ok = false;
   if (on && fresh && f > 0) {
     const n = noteOf(f);
     big = n.name + "<small>" + n.octave + "</small>"; cents = n.cents; ok = Math.abs(cents) < 3;
     sub = f.toFixed(2) + " Hz · " + (cents >= 0 ? "+" : "") + cents.toFixed(1) + " cents";
   }
-  if (el.dataset.on !== String(on)) {           // (built once per state: the readings only update it, so a click lands)
-    el.dataset.on = String(on);
+  if (el.dataset.on !== on + lang) {           // (built once per state: the readings only update it, so a click lands)
+    el.dataset.on = on + lang;
     el.innerHTML = `<div class="tuner"><div class="note"></div><div class="scale"><i></i><b></b></div><div class="hz"></div></div>`;
     const b = document.createElement("button");
-    b.className = "toggle" + (on ? " on" : ""); b.style.setProperty("--c", "var(--ok)"); b.textContent = on ? "Apagar el afinador" : "Encender el afinador";
+    b.className = "toggle" + (on ? " on" : ""); b.style.setProperty("--c", "var(--ok)"); b.textContent = on ? tr("Apagar el afinador") : tr("Encender el afinador");
     b.onclick = () => { setParam(0, G_TUNER, on ? 0 : 1); if (on) tuner.seen = false; render(); };
     el.querySelector(".tuner").append(b);
   }
@@ -1272,26 +1550,26 @@ function renderMeters() {   // the footer's two bars and the chain's CPU always;
   small("load-cpu", S[0] / 10, level(S[1]), pm(S[0])); small("load-ram", pool, "", Math.round(pool) + " %");
   for (const el of document.querySelectorAll(".block")) el.querySelector(".cpu").textContent = statsSeen ? pm(S[cpuAt(Number(el.dataset.id))]) : "";
   const alert = document.getElementById("alert");
-  const bad = !statsSeen ? "" : S[ST.OVERLOAD] ? `El pedal se quedaba sin CPU y apagó ${S[ST.OVERLOAD] > 1 ? S[ST.OVERLOAD] + " veces " : ""}NAM o todos los bloques. Quita bloques o apaga «Correr a 48 kHz».`
-            : S[ST.WDT_BOOT] ? "El pedal se había colgado y se reinició: ha arrancado con NAM apagado." : "";
+  const bad = !statsSeen ? "" : S[ST.OVERLOAD] ? tr("El pedal se quedaba sin CPU y apagó NAM o todos los bloques (veces: {0}). Quita bloques o apaga «Correr a 48 kHz».", S[ST.OVERLOAD])
+            : S[ST.WDT_BOOT] ? tr("El pedal se había colgado y se reinició: ha arrancado con NAM apagado.") : "";
   alert.hidden = !bad; if (alert.textContent !== bad) alert.textContent = bad;
   if (tab !== "system") return;
   const m = document.getElementById("meters");
-  if (!statsSeen) { setHtml(m, `<p class="dim">Conecta el pedal para ver la carga.</p>`); return; }
+  if (!statsSeen) { setHtml(m, `<p class="dim">${tr("Conecta el pedal para ver la carga.")}</p>`); return; }
   const ram = S[3] ? 1000 * S[2] / S[3] : 0;
   setHtml(m, `
-    <div class="meter"><label><span>CPU de la cadena (media · pico)</span><b>${pm(S[0])} · ${pm(S[1])}</b></label>
+    <div class="meter"><label><span>${tr("CPU de la cadena (media · pico)")}</span><b>${pm(S[0])} · ${pm(S[1])}</b></label>
       <div class="bar${level(S[1])}"><div class="fill" style="width:${Math.min(100, S[0] / 10)}%"></div>
       <div class="peak" style="left:${Math.min(99.6, S[1] / 10)}%"></div></div></div>
-    <div class="meter"><label><span>Memoria para los bloques</span><b>${S[ST.POOL]} de ${S[ST.POOL_ALL]} KiB</b></label>
+    <div class="meter"><label><span>${tr("Memoria para los bloques")}</span><b>${tr("{0} de {1} KiB", S[ST.POOL], S[ST.POOL_ALL])}</b></label>
       <div class="bar"><div class="fill" style="width:${pool}%"></div></div></div>
-    <div class="meter"><label><span>Memoria total (RAM)</span><b>${S[2]} de ${S[3]} KiB</b></label>
+    <div class="meter"><label><span>${tr("Memoria total (RAM)")}</span><b>${tr("{0} de {1} KiB", S[2], S[3])}</b></label>
       <div class="bar${ram >= 985 ? " bad" : ram >= 900 ? " warn" : ""}"><div class="fill" style="width:${Math.min(100, ram / 10)}%"></div></div></div>
-    <p class="dim" style="margin-bottom:16px">Cortes de audio desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>. El pico de CPU tiene que quedar por debajo del 100 %.
-      Un bloque apagado casi no gasta CPU; fuera de la cadena no gasta ni CPU ni memoria.</p>
-    <table class="blocks"><tr><th>Bloque</th><th>CPU</th><th>Memoria</th></tr>${chainList().map(id => { const cpu = S[cpuAt(id)];
-      return `<tr style="--c:${BLOCKS[id].color}"><td>${BLOCKS[id].name}${state[id][0] ? "" : ` <span class="dim">(apagado)</span>`}</td>
-      <td>${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td><td>${S[memAt(id)]} KiB</td></tr>`; }).join("")}${isSplit(groups()) ? `<tr style="--c:var(--dim)"><td>Dividir y mezclar los caminos</td><td>${pm(S[cpuAt(PAR)])}<span class="mini"><i style="width:${Math.min(100, S[cpuAt(PAR)] / 10)}%"></i></span></td><td>${S[memAt(PAR)]} KiB</td></tr>` : ""}</table>`);
+    <p class="dim" style="margin-bottom:16px">${tr("Cortes de audio desde el arranque: {0}.", `<b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>`)}
+      ${tr("El pico de CPU tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU; fuera de la cadena no gasta ni CPU ni memoria.")}</p>
+    <table class="blocks"><tr><th>${tr("Bloque")}</th><th>CPU</th><th>${tr("Memoria")}</th></tr>${chainList().map(id => { const cpu = S[cpuAt(id)];
+      return `<tr style="--c:${BLOCKS[id].color}"><td>${BLOCKS[id].name}${state[id][0] ? "" : ` <span class="dim">(${tr("apagado")})</span>`}</td>
+      <td>${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td><td>${S[memAt(id)]} KiB</td></tr>`; }).join("")}${isSplit(groups()) ? `<tr style="--c:var(--dim)"><td>${tr("Dividir y mezclar los caminos")}</td><td>${pm(S[cpuAt(PAR)])}<span class="mini"><i style="width:${Math.min(100, S[cpuAt(PAR)] / 10)}%"></i></span></td><td>${S[memAt(PAR)]} KiB</td></tr>` : ""}</table>`);
 }
 
 // ---- presets ----
@@ -1307,61 +1585,67 @@ function confirmClick(btn, ask, fn) {
 }
 function renderPresets() {
   const el = document.getElementById("presets");
-  document.getElementById("store-msg").textContent = storeMsg;
-  if (!storeSeen) { setHtml(el, `<p class="dim">Conecta el pedal para ver sus presets.</p>`); return; }
+  document.getElementById("store-msg").textContent = storeMsg ? tr(...storeMsg) : "";
+  if (!storeSeen) { setHtml(el, `<p class="dim">${tr("Conecta el pedal para ver sus presets.")}</p>`); return; }
   if (!setHtml(el, `<div class="slots">${presets.map((p, i) => `<div class="slot${i === curPreset ? " cur" : ""}" data-i="${i}">
-      <div class="top"><span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : "Vacío"}</span>${i === curPreset ? `<span class="use-tag">En uso</span>` : ""}</div>
-      <div class="acts">${p ? `<button class="get">Cargar</button>` : ""}<button class="save">${p ? "Guardar" : "Guardar aquí"}</button>${p ? `<button class="del">Borrar</button>` : ""}</div></div>`).join("")}</div>`)) return;
+      <div class="top"><span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : tr("Vacío")}</span>${i === curPreset ? `<span class="use-tag">${tr("En uso")}</span>` : ""}</div>
+      <div class="acts">${p ? `<button class="get">${tr("Cargar")}</button>` : ""}<button class="save">${tr(p ? "Guardar" : "Guardar aquí")}</button>${p ? `<button class="del">${tr("Borrar")}</button>` : ""}</div></div>`).join("")}</div>`)) return;
   const nameIn = document.getElementById("preset-name");
   for (const row of el.querySelectorAll(".slot")) {
     const i = Number(row.dataset.i), load = row.querySelector(".get"), save = row.querySelector(".save"), del = row.querySelector(".del");
     if (load) load.onclick = () => storeCmd(SC.PRESET_LOAD, i);
     const doSave = () => { sendName(nameIn.value || presets[i] || "Preset " + (i + 1)); storeCmd(SC.PRESET_SAVE, i); nameIn.value = ""; };
-    if (presets[i]) confirmClick(save, "¿Sustituir?", doSave); else save.onclick = doSave;
-    if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.PRESET_DELETE, i));
+    if (presets[i]) confirmClick(save, tr("¿Sustituir?"), doSave); else save.onclick = doSave;
+    if (del) confirmClick(del, tr("¿Borrar?"), () => storeCmd(SC.PRESET_DELETE, i));
   }
 }
 
 // ---- the footswitches ----
-function actions(gesture) {
-  const list = [[0, "Nada"]];
-  for (const id of BLOCK_IDS) list.push([FA.TOGGLE << 7 | id, BLOCKS[id].name + " on / off"]);
-  if (gesture === 0) for (const id of BLOCK_IDS) list.push([FA.MOM << 7 | id, BLOCKS[id].name + " momentáneo"]);
-  list.push([FA.MUTE << 7, "Mute"]);
-  if (gesture === 0) list.push([FA.MUTE_MOM << 7, "Mute momentáneo"]);
-  list.push([FA.NEXT << 7, "Preset siguiente"], [FA.PREV << 7, "Preset anterior"]);
-  for (let i = 0; i < N_PRESETS; i++) list.push([FA.PRESET << 7 | i, "Preset " + (i + 1) + (presets[i] ? ": " + presets[i] : "")]);
-  list.push([FA.TAP_TEMPO << 7, "Tap tempo del delay"], [FA.TUNER << 7, "Afinador"]);
-  return list;
+// what a gesture can do, in groups. What acts only while held (the tap alone can) has its own list.
+function actions() {
+  return [["", [[0, tr("Nada")]]],
+    [tr("Encender y apagar"), [...BLOCK_IDS.map(id => [FA.TOGGLE << 7 | id, BLOCKS[id].name]), [FA.MUTE << 7, "Mute"], [FA.TUNER << 7, tr("Afinador")]]],
+    ["Tempo", [[FA.TAP_TEMPO << 7, tr("Tap tempo del delay")]]],
+    [tr("Cambiar de preset"), [[FA.NEXT << 7, tr("Preset siguiente")], [FA.PREV << 7, tr("Preset anterior")],
+      ...presets.map((n, i) => [FA.PRESET << 7 | i, "Preset " + (i + 1) + (n ? ": " + n : "")])]]];
 }
+const heldActions = () => [["", [[0, tr("Nada")], ...BLOCK_IDS.map(id => [FA.MOM << 7 | id, BLOCKS[id].name]), [FA.MUTE_MOM << 7, "Mute"]]]];
 const isMom = (v) => (v >> 7) === FA.MOM || (v >> 7) === FA.MUTE_MOM;
 function renderSwitches() {
   const el = document.getElementById("switches"), S = state[SWB];
   if (sliding && el.contains(sliding)) return;
   if (el.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;   // (a list open)
-  el.innerHTML = `<div class="switches">${["A", "B", "C", "D"].map((L, s) => `<div class="sw"><div class="letter">${L}</div>
-    ${GESTURES.map((g, k) => `<label>${g}</label><select data-p="${s * 3 + k}"${k && isMom(S[s * 3]) ? " disabled" : ""}>
-      ${actions(k).map(([v, t]) => `<option value="${v}"${v === S[s * 3 + k] ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`).join("")}
-    </div>`).join("")}</div><div class="panel params"></div>
-    <p class="dim" style="margin-top:14px;max-width:80ch">El toque actúa al pisar. Si ese pedal tiene también pulsación larga, actúa al soltar; si tiene doble
-    toque, espera por si llega la segunda pisada. Un momentáneo dura mientras lo pisas y deja ese pedal sin doble toque ni pulsación larga.</p>`;
+  const list = (id, p, name, groups, v, off) => `<label for="${id}">${name}</label><select id="${id}" data-p="${p}"${off ? " disabled" : ""}>
+    ${groups.map(([group, all]) => { const o = all.map(([x, t]) => `<option value="${x}"${x === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+      return group ? `<optgroup label="${group}">${o}</optgroup>` : o; }).join("")}</select>`;
+  el.innerHTML = `<div class="switches">${["A", "B", "C", "D"].map((L, s) => { const p = s * 3, mom = isMom(S[p]);
+    return `<div class="sw" role="group" aria-label="${tr("Pedal")} ${L}"><div class="letter">${L}</div>
+    ${list("sw" + p, p, tr("Toque"), actions(), mom ? 0 : S[p])}
+    ${list("sw" + (p + 1), p + 1, tr("Doble toque"), actions(), S[p + 1], mom)}
+    ${list("sw" + (p + 2), p + 2, tr("Pulsación larga"), actions(), S[p + 2], mom)}
+    <div class="held${mom ? " on" : ""}">${list("mom" + s, p, `<b>${tr("Momentáneo")}</b> ${tr("solo mientras lo pisas")}`, heldActions(), mom ? S[p] : 0)}</div></div>`; }).join("")}</div>
+    <div class="panel params"></div>
+    <p class="dim" style="margin-top:14px;max-width:80ch">${tr("El toque actúa al pisar. Si ese pedal tiene también pulsación larga, actúa al soltar; si tiene doble toque, espera por si llega la segunda pisada.")}
+    ${tr("«Momentáneo» cambia el efecto mientras pisas y lo deja como estaba al soltar. Un pedal momentáneo no puede tener toque, doble toque ni pulsación larga: al elegirlo se quitan.")}</p>`;
   for (const sel of el.querySelectorAll("select"))
-    sel.onchange = () => { const p = Number(sel.dataset.p), v = Number(sel.value);
-      state[SWB][p] = v;
-      if (p % 3 === 0 && isMom(v)) { state[SWB][p + 1] = 0; state[SWB][p + 2] = 0; }   // (the pedal clears them too)
-      sendNow(SWB, p, v); sel.blur(); render(); };
+    sel.onchange = () => {
+      const p = Number(sel.dataset.p), v = Number(sel.value);
+      sel.blur(); S[p] = v;
+      if (isMom(v)) S[p + 1] = S[p + 2] = 0;               // (the pedal clears them too)
+      sendNow(SWB, p, v); render();
+    };
   const grid = el.querySelector(".params");
-  grid.append(slider("Pulsación larga", S[SW_LONG], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_LONG, v), 2000, 300));
-  grid.append(slider("Ventana de doble toque", S[SW_DOUBLE], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_DOUBLE, v), 600, 150));
+  grid.append(slider(tr("Pulsación larga"), S[SW_LONG], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_LONG, v), 2000, 300));
+  grid.append(slider(tr("Ventana de doble toque"), S[SW_DOUBLE], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_DOUBLE, v), 600, 150));
 }
 // which footswitch turns a block on and off (for its tile)
 function switchFor(id) {
   const S = state[SWB], hit = [];
   for (let s = 0; s < 4; s++) for (let k = 0; k < 3; k++) {
     const v = S[s * 3 + k];
-    if (((v >> 7) === FA.TOGGLE || (v >> 7) === FA.MOM) && (v & 127) === id) hit.push("ABCD"[s] + (k ? (k === 1 ? " doble" : " largo") : ""));
+    if (((v >> 7) === FA.TOGGLE || (v >> 7) === FA.MOM) && (v & 127) === id) hit.push("ABCD"[s] + (k === 1 ? tr(" doble") : k ? tr(" largo") : isMom(v) ? tr(" momentáneo") : ""));
   }
-  return hit.length ? "Pedal " + hit.join(", ") : "Sin pedal";
+  return hit.length ? tr("Pedal") + " " + hit.join(", ") : tr("Sin pedal");
 }
 
 const SECTIONS = { chain: () => { renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels,
@@ -1373,6 +1657,12 @@ document.getElementById("connect").onclick = connect;
 document.getElementById("connect-ble").onclick = connectBle;
 showLink();
 document.getElementById("reload").onclick = requestDump;
+// the language: chosen in the footer, kept for the next time
+const langList = document.getElementById("lang");
+langList.innerHTML = Object.entries(LANGS).map(([k, l]) => `<option value="${k}">${l.name}</option>`).join("");
+langList.value = lang;
+langList.onchange = () => { store("tankg-lang", langList.value); setLang(langList.value); showLink(); setStatus(...statusNow); render(); };
+setLang(lang);
 // sliding: the slider under the pointer, while held
 document.addEventListener("pointerdown", (e) => { if (e.target.type === "range") sliding = e.target; });
 window.addEventListener("pointerup", () => { if (sliding) { sliding = null; scheduleRender(); } });

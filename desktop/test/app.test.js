@@ -45,6 +45,10 @@ function fakePedal() {
   Object.defineProperty(Navigator.prototype, "requestMIDIAccess", { value: async () => access, configurable: true });
 }
 
+// words that are the same in every language
+const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
+              "Drive", "Decay", "Predelay", "Cents", "Bits"];
+
 (async () => {
   const [exe, shot] = process.argv.slice(2);
   const sandbox = process.platform === "linux" && (process.env.CI || process.getuid() === 0) ? ["--no-sandbox"] : [];
@@ -63,6 +67,7 @@ function fakePedal() {
     if (process.platform !== "linux") assert.equal(real, "ok");
 
     await app.context().addInitScript(fakePedal);
+    await page.evaluate(() => localStorage.setItem("tankg-lang", "es"));
     await page.reload();
     await status(/estado leído/);
     await page.waitForFunction(() => document.querySelector('.block[data-id="17"]'));   // (drawn on the next frame)
@@ -128,6 +133,56 @@ function fakePedal() {
     await page.mouse.move(dial.x + 30, dial.y + 30); await page.mouse.down(); await page.mouse.move(dial.x + 30, dial.y - 60, { steps: 5 }); await page.mouse.up();
     assert.equal(await semis(), 48);
     console.log("the knobs turn");
+
+    // the first switch: what acts only while held has its own list, and takes the place of the three gestures
+    await page.click('nav [data-tab="switches"]');
+    const sw = () => page.evaluate(() => state[8].slice(0, 3).join(" "));
+    const shown = () => page.$$eval("#sw0, #sw1, #sw2, #mom0", (l) => l.map((x) => x.value + (x.disabled ? " off" : "")).join(", "));
+    await page.selectOption("#sw1", String(9 << 7));           // (a double tap, which a momentary tap clears)
+    await page.selectOption("#mom0", String(2 << 7 | 18));
+    assert.equal(await sw(), `${2 << 7 | 18} 0 0`);
+    assert.equal(await shown(), `0, 0 off, 0 off, ${2 << 7 | 18}`);
+    assert.deepEqual(await page.evaluate(() => pedal.sent.slice(-4)), ["191 99 8", "191 98 0", "191 6 2", "191 38 18"]);
+    if (shot) await page.screenshot({ path: shot.replace(/(\.png)?$/, "-pedales.png") });
+    await page.selectOption("#sw0", String(1 << 7 | 17));      // (a tap again: no longer momentary)
+    assert.equal(await shown(), `${1 << 7 | 17}, 0, 0, 0`);
+    await page.selectOption("#mom0", String(4 << 7));
+    assert.equal(await sw(), `${4 << 7} 0 0`);
+    await page.selectOption("#mom0", "0");
+    assert.equal(await sw(), "0 0 0");
+    console.log("a switch can be momentary");
+
+    // the other languages: chosen in the footer, every text drawn is in the table, and the menu follows
+    const menu = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.at(-1).label);
+    assert.equal(await menu(), "Ver");
+    await page.evaluate(() => {                                // (the texts asked for that the table lacks)
+      const real = tr; window.lacking = new Set();
+      window.tr = (text, ...args) => { if (lang !== "es" && !Object.hasOwn(LANGS[lang].texts, text)) lacking.add(text); return real(text, ...args); };
+    });
+    for (const l of await page.evaluate(() => Object.keys(LANGS).filter((k) => k !== "es"))) {
+      await page.selectOption("#lang", l);
+      for (const t of ["presets", "models", "switches", "tuner", "system", "chain"]) await page.click(`nav [data-tab="${t}"]`);
+      for (const id of await page.$$eval(".block", (b) => b.map((x) => x.dataset.id))) await page.click(`.block[data-id="${id}"] .name`);
+      await page.evaluate(() => JSON.stringify(BLOCKS));       // (the names of the blocks that are out too)
+      // the messages that did not come up here, from the source: the strings with letters only Spanish has, and what tr() gets
+      const source = [...require("node:fs").readFileSync(path.join(__dirname, "../../tools/editor/index.html"), "utf8")
+        .split("function tr(")[1].matchAll(/"([^"\n<>=$]*[áéíóúñ¿¡][^"\n=$]*)"|\btr\("([^"\n]*)"/g)].map((m) => m[1] ?? m[2]);
+      const lacks = await page.evaluate((all) => [...lacking, ...all.filter((x) => !Object.hasOwn(LANGS[lang].texts, x))], source);
+      assert.deepEqual(lacks.filter((x) => !SAME.includes(x)), [], l);
+    }
+    await page.selectOption("#lang", "en");
+    assert.match(await page.textContent("#status"), /state read/);
+    assert.equal(await page.textContent("#connect"), "Disconnect");
+    assert.equal(await page.textContent('.block[data-id="17"] .name'), "Noise gate");
+    assert.equal(await menu(), "View");
+    if (shot) { await page.click('nav [data-tab="switches"]'); await page.screenshot({ path: shot.replace(/(\.png)?$/, "-en.png") }); }
+    await page.reload();                                       // (kept for the next time)
+    await status(/state read/);
+    await page.selectOption("#lang", "es");
+    await status(/estado leído/);
+    assert.equal(await page.textContent('nav [data-tab="switches"]'), "Pedales");
+    assert.equal(await menu(), "Ver");
+    console.log("the languages change on the spot, complete, and stay");
 
     for (const t of ["presets", "models", "switches", "tuner", "system"]) {
       await page.click(`nav [data-tab="${t}"]`);

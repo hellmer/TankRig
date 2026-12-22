@@ -3,7 +3,7 @@
 // The desktop editor: a window with tools/editor/index.html. Electron, because the page talks to the pedal over Web
 // MIDI, which the system web views of macOS and Linux do not have.
 "use strict";
-const { app, BrowserWindow, Menu, session } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, session } = require("electron");
 const fs = require("fs"), path = require("path");
 
 // packaged, the page is copied next to this file (package.json, build.files)
@@ -35,17 +35,22 @@ function createWindow() {
   win.loadFile(PAGE);
 }
 
-function menu() {
-  const view = { label: "Ver", submenu: [
-    { role: "zoomIn", label: "Ampliar" }, { role: "zoomOut", label: "Reducir" }, { role: "resetZoom", label: "Tamaño normal" },
-    { type: "separator" }, { role: "togglefullscreen", label: "Pantalla completa" },
-    { role: "toggleDevTools", label: "Herramientas de desarrollo" } ] };
-  const edit = { label: "Edición", submenu: [
-    { role: "undo", label: "Deshacer" }, { role: "redo", label: "Rehacer" }, { type: "separator" },
-    { role: "cut", label: "Cortar" }, { role: "copy", label: "Copiar" }, { role: "paste", label: "Pegar" },
-    { role: "selectAll", label: "Seleccionar todo" } ] };
+// the menu, in the page's language: English where a language has no table here
+const MENU = {
+  es: { file: "Archivo", quit: "Salir", edit: "Edición", undo: "Deshacer", redo: "Rehacer", cut: "Cortar", copy: "Copiar",
+        paste: "Pegar", selectAll: "Seleccionar todo", view: "Ver", zoomIn: "Ampliar", zoomOut: "Reducir",
+        resetZoom: "Tamaño normal", togglefullscreen: "Pantalla completa", toggleDevTools: "Herramientas de desarrollo" },
+  en: { file: "File", quit: "Quit", edit: "Edit", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy",
+        paste: "Paste", selectAll: "Select all", view: "View", zoomIn: "Zoom in", zoomOut: "Zoom out",
+        resetZoom: "Actual size", togglefullscreen: "Full screen", toggleDevTools: "Developer tools" },
+};
+function menu(lang) {
+  const t = Object.hasOwn(MENU, lang) ? MENU[lang] : MENU.en, line = { type: "separator" };
+  const items = (...roles) => roles.map((role) => role === "-" ? line : { role, label: t[role] });
+  const edit = { label: t.edit, submenu: items("undo", "redo", "-", "cut", "copy", "paste", "selectAll") };
+  const view = { label: t.view, submenu: items("zoomIn", "zoomOut", "resetZoom", "-", "togglefullscreen", "toggleDevTools") };
   return Menu.buildFromTemplate(process.platform === "darwin" ? [{ role: "appMenu" }, edit, view]
-    : [{ label: "Archivo", submenu: [{ role: "quit", label: "Salir" }] }, edit, view]);
+    : [{ label: t.file, submenu: items("quit") }, edit, view]);
 }
 
 // one copy at a time: on Windows only one program can have the pedal's MIDI open
@@ -58,7 +63,8 @@ else {
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(permission)));
     session.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(permission));
     session.defaultSession.setSpellCheckerLanguages([]);   // (or Chromium downloads a dictionary from Google)
-    Menu.setApplicationMenu(menu());
+    Menu.setApplicationMenu(menu(app.getLocale().slice(0, 2)));
+    ipcMain.on("lang", (e, lang) => Menu.setApplicationMenu(menu(lang)));
     createWindow();
     app.on("activate", () => { if (!win) createWindow(); });
   });

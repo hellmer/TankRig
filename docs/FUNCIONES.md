@@ -74,7 +74,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 |---|---|---|---|
 | Presets | Hecho | 15 (UltraRig: 32), con cadena, parámetros, captura y pedales; vuelve el último al encender | Sin probar |
 | Escenas por preset | Falta | se podría guardar 4 juegos de on/off y parámetros por preset | — |
-| Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales | Sin probar |
+| Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales; en el editor, lo momentáneo tiene su propia lista | Sin probar |
 | Colores de los LED de los pedales | Hecho | 3 LED por pedal: el color del bloque que enciende su toque (fuerte encendido, tenue apagado), rojo el mute, blanco los cambios de preset, amarillo el tap tempo, cian el afinador; en rojo o verde al afinar | El verde, visto en los cuatro aros; el resto coincide con el firmware de fábrica |
 | Tap tempo | Hecho | el delay | Sin probar |
 | Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, la nota en la pantalla (punto = sostenido); los LED de los knobs (de color fijo) encendidos menos el de la posición actual (29 pasos) y, afinada la nota, apagados; el piloto de encima de la pantalla, y los aros de los pedales, en rojo si está lejos y en verde a ±3 cents; en el editor, unas 24 lecturas por segundo | Visto en el pedal y en el editor |
@@ -104,7 +104,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Aplicación de escritorio | Hecho | `desktop/` (Electron) para Linux, Windows y macOS: el mismo editor, se conecta y reconecta solo | Probada con un pedal simulado |
 | Interfaz por secciones | Hecho | Cadena, Presets, Capturas, Pedales, Afinador y Sistema; lista fija con los 10 bloques, para añadir con un clic o arrastrando | Probada con un pedal simulado |
 | Medidores de CPU y memoria | Hecho | por bloque, reserva de memoria, segundo núcleo | Sin probar la v4 |
-| Español | Hecho | (inglés no) | — |
+| Idiomas: español e inglés | Hecho | selector abajo a la derecha; también en el menú de la aplicación; preparado para añadir más | Probado con un pedal simulado |
 | Editor en el móvil por Bluetooth | Hecho | la misma página, adaptada a pantallas pequeñas; en iPhone, con la app gratuita Bluefy y la página en una dirección `https://` (docs/EDITOR.md) | Funciona (22 dic) |
 | Exportar / importar presets y bancos a archivos | Falta | el editor podría guardar un `.json` con la cadena, los parámetros y la captura | — |
 | Cargar varios `.nam` / `.wav` arrastrando | Parcial | un `.nam` cada vez | — |

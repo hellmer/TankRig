@@ -16,6 +16,13 @@ núcleo y carga). Arriba quedan siempre el preset en uso, el volumen y el mute; 
 Un bloque de la lista se añade al final con un clic, o en un sitio concreto arrastrándolo. Los mandos se giran arrastrando
 arriba o abajo (con Mayús, más fino), con las flechas del teclado o, tras tocarlos, con la rueda; doble clic, valor inicial.
 
+En **Pedales**, cada pedal tiene tres listas (toque, doble toque y pulsación larga) y, aparte, la de **Momentáneo**: el bloque o
+el mute que cambia solo mientras lo pisas. Elegir algo ahí quita lo de las otras tres.
+
+El idioma se elige abajo a la derecha: español o inglés (la primera vez, el del sistema; si no es español, inglés). La
+aplicación de escritorio cambia también su menú. Para añadir otro idioma: su tabla en `LANGS`, al principio del script de
+`tools/editor/index.html` (y la del menú en `MENU`, `desktop/main.js`); el test de `desktop/` dice qué textos le faltan.
+
 Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
 encender vuelve el último preset cargado o guardado.
 

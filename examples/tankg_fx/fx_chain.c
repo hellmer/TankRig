@@ -13,7 +13,7 @@
  * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
  * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
  * Cabinet: fx_ir.c, an impulse response, on the mono sum; switching crossfades. Without a response it passes.
- * Blocks 16..20: GalaxiaSDK's lo-fi, the noise gate, the fuzz, the equaliser and the resonance remover, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
+ * Blocks 16..21: GalaxiaSDK's lo-fi, the noise gate, the fuzz, the equaliser, the resonance remover and the compressor, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
  * the output. NAM's work can be shared with the second core (global parameter 3; fx_nam.c).
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
  * fades out, swaps and fades back in, 12 ms each way; NAM, the pitch and the cabinet crossfade over 12 ms too.
@@ -59,9 +59,10 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
     [FX_EQ] = {0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512},   /* flat: 100 Hz, 400 Hz and 2 kHz (Q 1), 5 kHz */
     [FX_DERESO] = {0, 512, 600, 600, 400, 1023},   /* 7.5 dB above, cuts up to 10.5 dB, from 1.4 kHz, 0.3 s */
+    [FX_COMP] = {0, 409, 387, 665, 512, 460},   /* -30 dBFS, 4:1, 10 ms, 200 ms, +8 dB */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N, [FX_SCENE] = 2,
-                                       [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N};
+                                       [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
                    FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, 1},   /* (slots: 0 empty) */
@@ -74,7 +75,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_IR] = {1, 1023},                        /* (the scenes: 0, fx_scene.c sets them) */
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_LOFI] = MFX_MAX,
-    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
+    [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_DERESO] = MFX_MAX, [FX_COMP] = MFX_MAX,
     [FX_EQ] = {1, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023},
 };
 

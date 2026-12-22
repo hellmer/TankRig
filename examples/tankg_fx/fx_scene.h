@@ -17,7 +17,8 @@
 
 #define SCENES 4u
 /* the values in a scene: by block number, so a new block goes at the end and older presets' scenes are its beginning */
-#define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 4u * M_N + EQ_N)
+#define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 5u * M_N + EQ_N)
+#define SCENE_N7 (SCENE_N - M_N)                /* (those of TGP7: before the compressor) */
 enum { SN_CUR, SN_COUNT,                        /* the editor's block 11: these two are sent, */
        SN_ADD, SN_DELETE, SN_COPY, SN_SAME };   /* and these are orders */
 #define SAME_ALL 15u                            /* scene_same: every parameter of the block */
@@ -35,5 +36,6 @@ extern uint8_t scene_moves;                     /* counts the changes of scene: 
 void scene_keep(void);                          /* before the next two: what is playing, into its scene */
 uint32_t scene_value(uint32_t s, uint32_t block, uint32_t param);
 void scene_write(uint32_t s, uint8_t *b);       /* SCENE_N u16, little-endian */
-/* a preset came in: fx_p is its first scene, and b holds the others, one after another (count - 1 of them) */
-void scene_load(const uint8_t *b, uint32_t count);
+/* a preset came in: fx_p is its first scene, and b holds the others, one after another (count - 1 of them, of `held`
+ * values each: the blocks after those stay as fx_p has them) */
+void scene_load(const uint8_t *b, uint32_t count, uint32_t held);

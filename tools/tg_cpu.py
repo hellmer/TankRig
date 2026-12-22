@@ -19,13 +19,13 @@ import time
 
 CH = 0xBF
 NAME = {1: "od", 2: "delay", 3: "reverb", 4: "nam", 5: "pitch", 9: "split", 10: "cab", 16: "lofi", 17: "gate", 18: "fuzz",
-        19: "eq", 20: "dereso"}
+        19: "eq", 20: "dereso", 21: "comp"}
 SLOTS = range(4, 12)
 SKIP = {(4, 3), (6, 0), (11, 0), (11, 1)}                             # read only
 
 
 def stat_of(b):
-    return 8 + b if b <= 16 else 30 + b if b <= 18 else 32 + b
+    return 8 + b if b <= 16 else 30 + b if b <= 18 else 32 + b if b <= 20 else 56
 
 
 def port():
@@ -153,6 +153,8 @@ def blocks(d):
     for p in (2, 4, 7, 10): d.set(19, p, 700)
     d.chain([19]); d.measure("eq, four bands")
     d.chain([20]); d.measure("dereso")
+    if (21, 0) in d.v:                              # (a firmware with the compressor)
+        d.chain([21]); d.measure("comp")
     d.chain([4])
     for r in (0, 1): d.set(4, 4, r); d.measure(f"nam {'48' if r else '44.1'} kHz")
     for c in ([5, 4, 10], [5, 4, 10, 3], [5, 1, 4, 10, 2, 3], [5, 18, 4, 10, 19, 3], [17, 5, 18, 4, 19, 10, 2, 3]):

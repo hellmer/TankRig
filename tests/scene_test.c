@@ -163,6 +163,25 @@ int main(void)
     scene_go(1); k = fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_RV][RV_MIX] == 777 && fx_p[FX_EQ][11] == 512;
     scene_go(2); check(k && fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_EQ][11] == 700, "with the others behind");
     st_boot(); check(NOW == 0 && COUNT == 3 && scene_go(2) && fx_p[FX_EQ][11] == 700, "and at power-up too");
+    {                                           /* the same as TGP7: no compressor, its scenes 6 values shorter, with their own CRC */
+        uint8_t *f = flash + 0xA7000 + 2 * 0x1000, keep[768];
+        uint32_t c = 0xFFFFFFFFu, j;
+        memcpy(keep, f, sizeof keep);
+        fx_set(FX_COMP, P_ON, 1); st_name_clear(); st_name_char('A'); scene_go(1); fx_set(FX_COMP, P_ON, 1); fx_set(FX_COMP, 5, 99); st_preset_save(2); jobs();
+        fx_set(FX_COMP, 5, 98); st_preset_load(2); jobs();
+        check(NOW == 0 && scene_go(1) && fx_p[FX_COMP][P_ON] && fx_p[FX_COMP][5] == 99, "the compressor is in the preset's scenes");
+        memcpy(f, keep, sizeof keep);
+        f[3] = '7'; memset(f + 244, 0xFF, 12);
+        for (i = 1; i < 3; i++) memmove(f + 308 + (i - 1) * 126, keep + 308 + (i - 1) * 138, 126);
+        memset(f + 308 + 2 * 126, 0xFF, 768 - 308 - 2 * 126);
+        for (i = 8; i < 686; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
+        for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));
+        st_preset_load(2); jobs();
+        k = COUNT == 3 && NOW == 0 && fx_p[FX_OD][OD_DRIVE] == 200 && !fx_p[FX_COMP][P_ON];
+        scene_go(1); k = k && fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_RV][RV_MIX] == 777 && !fx_p[FX_COMP][P_ON];
+        scene_go(2); check(k && fx_p[FX_EQ][11] == 700 && !fx_p[FX_COMP][P_ON], "a preset from before the compressor: all its scenes, with it off");
+        memcpy(f, keep, sizeof keep);
+    }
     {                                           /* the same as TGP6: its first 304 bytes, with their own CRC */
         uint8_t *f = flash + 0xA7000 + 2 * 0x1000;
         uint32_t c = 0xFFFFFFFFu, j;
@@ -240,6 +259,8 @@ int main(void)
             {FX_IR, "cabinet without a response", {1, 200}, {1, 800}},
             {FX_EQ, "equaliser, another curve", {1, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512}, {1, 438, 900, 427, 200, 375, 725, 800, 375, 662, 300, 600}},
             {FX_DERESO, "resonances, off to on", {0, 512, 600, 600, 400, 1023}, {1, 900, 900, 100, 400, 1023}},
+            {FX_COMP, "compressor, off to on", {0, 409, 387, 665, 512, 460}, {1, 409, 387, 665, 512, 460}},
+            {FX_COMP, "compressor, other knobs", {1, 700, 100, 300, 300, 256}, {1, 200, 900, 300, 300, 700}},
             {FX_LOFI, "lo-fi, off to on", {0, 500, 500, 600, 300, 1023}, {1, 500, 500, 600, 300, 1023}},
         };
         for (i = 0; i < sizeof t / sizeof t[0]; i++) {

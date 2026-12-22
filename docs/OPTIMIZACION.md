@@ -81,6 +81,11 @@ anterior, con la misma entrada.
 - **Ecualizador y antirresonancias** (`fx_m_eq.c`, `fx_m_dereso.c`): el ecualizador calcula sus coeficientes solo
   cuando se mueve un knob (17 ‰). Las antirresonancias miran el espectro cada cuatro bloques, con la FFT repartida en
   dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula.
+- **Compresor** (`fx_m_comp.c`): por muestra solo se busca el pico (los floats sin signo se comparan como enteros) y se aplica la
+  ganancia; la curva, en logaritmos, va cada 8 muestras, con la ganancia en línea recta entre una y otra. El logaritmo no se repite si el
+  pico no cambia, ni los tiempos si los knobs están quietos. 72 B de la reserva, 48 B para sus mandos en las cuatro escenas. Medido en el pedal, en silencio: 9 ‰.
+  Rehacer de golpe una cadena de ocho bloques con fuzz a 48 kHz deja de 3 a 5 bloques tarde en seis cambios, igual con la puerta en
+  lugar del compresor; con siete bloques, ninguno.
 - **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
   y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
   misma salida bit a bit. La segunda mitad del último trozo pasa al bloque siguiente: 4 pasos por bloque en vez de 5

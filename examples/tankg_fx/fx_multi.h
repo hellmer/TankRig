@@ -14,7 +14,7 @@ struct mfx_knobs {
     float main;                                 /* time, depth, rate, decay or crush */
     float a, b, c;
     float tempo;                                /* tap tempo in seconds, 0 = none (the time knobs rule) */
-    const volatile uint16_t *p;                 /* the block's parameters raw (the equaliser's eleven) */
+    const volatile uint16_t *p;                 /* the block's parameters raw (the equaliser's eleven, the compressor's level) */
 };
 
 struct mfx_effect {
@@ -23,4 +23,4 @@ struct mfx_effect {
     void (*process)(void *state, float *l, float *r, uint32_t frames, const struct mfx_knobs *k);
 };
 
-extern const struct mfx_effect mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso;
+extern const struct mfx_effect mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso, mfx_comp;

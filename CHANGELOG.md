@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A compressor in `tankg_fx`** (measured on a Tank-G over USB, not yet heard): threshold, ratio, attack, release and level, ahead of a fuzz, an
+  octave or an amp capture. Its detector holds the peaks for a whole period of a low B, so bass notes come out clean with
+  the fastest settings. Presets saved by this version (`TGP8`) are not read by earlier ones; it reads all the earlier ones.
 - **Scenes in `tankg_fx`** (measured on a Tank-G over USB, not yet heard): up to four sets of switches and knobs in a preset, changed with one
   press and without a gap in the sound; the ring of each footswitch has its scene's colour. Blocks no longer click when a
   knob jumps a long way. Presets saved by this version (`TGP7`) are not read by earlier ones; it reads all the earlier ones.

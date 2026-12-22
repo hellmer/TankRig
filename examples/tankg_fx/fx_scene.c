@@ -123,15 +123,15 @@ void scene_write(uint32_t s, uint8_t *b)
     }
 }
 
-void scene_load(const uint8_t *f, uint32_t n)
+void scene_load(const uint8_t *f, uint32_t n, uint32_t held)
 {
     uint32_t b, p, i, s;
     cur = 0;
     count = (uint16_t)(n >= 1u && n <= SCENES ? n : 1u);
     for (s = 1; s < count; s++)
         EACH(b, p, i) {
-            const uint32_t x = f[0] | (uint32_t)f[1] << 8;
-            v[s][i++] = (uint16_t)(x <= fx_pmax[b][p] ? x : fx_p[b][p]);
-            f += 2;
+            const uint32_t x = i < held ? f[0] | (uint32_t)f[1] << 8 : 0xFFFFu;
+            v[s][i] = (uint16_t)(x <= fx_pmax[b][p] ? x : fx_p[b][p]);
+            if (i++ < held) f += 2;
         }
 }

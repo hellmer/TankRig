@@ -47,7 +47,7 @@ delay y la reverb siguen y los mandos van a su sitio sin saltos.
 
 El delay cambia de tiempo como al girar su knob: deslizando el tono, como una cinta.
 
-**Al volver a un firmware sin escenas**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
+**Al volver a un firmware sin escenas, o sin el compresor**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
 
 ## Presets en archivos
 
@@ -231,7 +231,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 28 | (al pedal) borra el nombre del próximo guardado (máx. 16 caracteres) |
 | 30 | (del pedal) preset en uso (`127`: ninguno) |
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
-| 32 | (del editor) mirar el bloque `v` (17..20; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
+| 32 | (del editor) mirar el bloque `v` (17..21; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
 | 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia |
 | 35 | (del pedal) pantalla (IR) en uso (`127`: ninguna). Un firmware sin el bloque Pantalla no lo manda, y el editor no lo ofrece |
 | 36 | (al pedal) empieza la subida de una IR al hueco `v` (0..7) |
@@ -254,7 +254,7 @@ el estado, y cada entrada que cambia.
 Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
 (0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
-encender/apagar el bloque (argumento 1..5, 10 o 16..20); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
+encender/apagar el bloque (argumento 1..5, 10 o 16..21); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
 siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador; 10 ir a la escena `argumento` (0..3); 11 escena siguiente; 12 escena anterior. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
 dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
 (desde el formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
@@ -289,10 +289,11 @@ página muestre el que vale).
 | 18 fuzz | 0 on; 1 fuzz; 2 tono (Big Muff: graves a agudos pasando por el hueco de medios; Fuzz Face: oscuro a brillante); 3 volumen; 4 tipo (hasta la mitad Big Muff, desde la mitad Fuzz Face); 5 mezcla (a la mitad entra el limpio entero: los graves del bajo) |
 | 19 ecualizador | 0 on; 1 graves: frecuencia (estante, 30–500 Hz); 2 graves: ganancia; 3 campana 1: frecuencia (40 Hz–10 kHz); 4 su ganancia; 5 su ancho (Q 0,3–8); 6, 7, 8 campana 2, igual; 9 agudos: frecuencia (estante, 1–12 kHz); 10 agudos: ganancia; 11 nivel de salida. Ganancias ±15 dB, 0 a la mitad (512). Sin mezcla. En el editor, cuatro puntos sobre la curva: arrastrar cambia frecuencia y ganancia, la rueda el ancho de una campana |
 | 20 antirresonancias | 0 on; 1 sensibilidad (un pico cuenta si sobresale 12 a 3 dB de lo de alrededor); 2 profundidad (corte máximo, 0 a 18 dB); 3 desde (300 Hz–4 kHz, hasta 12 kHz); 4 recuperación (1 s a 55 ms); 5 mezcla. Muy sensible y desde abajo también toca los armónicos de las notas |
+| 21 compresor | 0 on; 1 umbral (−50 a 0 dBFS, de pico); 2 ratio (1,5:1 a 20:1); 3 ataque (0,5–50 ms); 4 recuperación (40 ms–1 s); 5 nivel de salida (−10 a +30 dB). Sin mezcla: para sumarle la señal sin comprimir, los caminos en paralelo. Antes del fuzz, de la octava o de NAM; detrás de la puerta de ruido, porque el nivel también sube el ruido |
 
 Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
 0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de
 audio que llegaron tarde desde el arranque; 5 segundo núcleo (0 apagado, 1 funcionando, 2 retirado: un núcleo); 6
 memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16; b = 9, dividir y mezclar los caminos), en milésimas;
 25 + b su memoria, en KiB. Y el afinador, en cuanto tiene una lectura nueva: 42 y 43 la frecuencia en centésimas de
-hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido). 47 y 48: la CPU de los bloques 17 y 18; 49 y 50: su memoria; 51 y 52: la CPU de los bloques 19 y 20; 53 y 54: su memoria.
+hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido). 47 y 48: la CPU de los bloques 17 y 18; 49 y 50: su memoria; 51 y 52: la CPU de los bloques 19 y 20; 53 y 54: su memoria; 55: la memoria del 21, y 56 su CPU.

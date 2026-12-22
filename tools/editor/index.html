@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright (C) 2026 tankg-fw contributors
-     The Tank-G FX editor: presets, the effects chain and its parameters, the NAM models kept in the pedal, over
+     The Tank-G FX editor: presets, the effects chain and its parameters, the NAM models and the cabinet responses kept in the pedal, over
      Web MIDI, or over Bluetooth LE with Web Bluetooth (protocol: docs/EDITOR.md). -->
 <html lang="es">
 <head>
@@ -12,7 +12,7 @@
   :root {
     color-scheme: dark;
     --bg: #121416; --panel: #1b1e21; --panel2: #25292d; --line: #33383e; --text: #ebe9e5; --dim: #a0a5ab;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --ok: #4cc38a; --bad: #ec6a5e;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cab: #b08a62; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --ok: #4cc38a; --bad: #ec6a5e;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -200,6 +200,7 @@
   <button data-tab="chain"><svg viewBox="0 0 24 24"><path d="M1 12h3M10 12h4M20 12h3"/><rect x="4" y="7" width="6" height="10" rx="1.5"/><rect x="14" y="7" width="6" height="10" rx="1.5"/></svg>Cadena</button>
   <button data-tab="presets"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Presets</button>
   <button data-tab="models"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="12" cy="14.5" r="3"/></svg>Capturas</button>
+  <button data-tab="irs"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.8"/></svg>Pantallas</button>
   <button data-tab="switches"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/></svg>Pedales</button>
   <button data-tab="tuner"><svg viewBox="0 0 24 24"><path d="M3 18a9 9 0 0 1 18 0M12 18l3-8"/></svg>Afinador</button>
   <button data-tab="system"><svg viewBox="0 0 24 24"><path d="M4 20v-7M10 20V5M16 20v-9M22 20H2"/></svg>Sistema</button>
@@ -216,7 +217,7 @@
   </section>
   <section id="s-presets" hidden>
     <h2>Presets</h2>
-    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
+    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
     <div class="bar-row"><label for="preset-name">Nombre al guardar</label><input type="text" id="preset-name" maxlength="16" placeholder="El que ya tiene"><span id="store-msg" class="dim" role="status"></span></div>
     <div id="presets"></div>
   </section>
@@ -224,6 +225,11 @@
     <h2>Capturas NAM</h2>
     <p class="intro">Amplificadores capturados que usa el bloque NAM. Valen los archivos .nam de tipo A2; se guardan en el pedal con su nombre, su salida y su ajuste de 48 kHz.</p>
     <div id="models"></div>
+  </section>
+  <section id="s-irs" hidden>
+    <h2>Pantallas (IR)</h2>
+    <p class="intro">Respuestas de altavoz para el bloque Pantalla. Valen los archivos .wav de cualquier frecuencia, hasta 93 ms: lo que pase de ahí se corta con un fundido. De un estéreo se usa el canal izquierdo. Todas quedan a un volumen parecido.</p>
+    <div id="irs"></div>
   </section>
   <section id="s-switches" hidden>
     <h2>Pedales</h2>
@@ -267,7 +273,7 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Idioma": "Language",
     "Entrada": "Input",
     "Salida": "Output",
-    "Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block, the NAM capture in use and the footswitches. At power-on, the last one you loaded or saved comes back.",
+    "Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block, the NAM capture and the cabinet in use, and the footswitches. At power-on, the last one you loaded or saved comes back.",
     "Nombre al guardar": "Name to save as",
     "El que ya tiene": "The one it has",
     "Capturas NAM": "NAM captures",
@@ -492,6 +498,29 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     " doble": " double",
     " largo": " long",
     " momentáneo": " momentary",
+    "Pantallas": "Cabinets",
+    "Pantallas (IR)": "Cabinets (IR)",
+    "Respuestas de altavoz para el bloque Pantalla. Valen los archivos .wav de cualquier frecuencia, hasta 93 ms: lo que pase de ahí se corta con un fundido. De un estéreo se usa el canal izquierdo. Todas quedan a un volumen parecido.": "Speaker responses for the Cabinet block. It takes .wav files of any sample rate, up to 93 ms: anything longer is cut with a fade. A stereo file uses its left channel. They all end up at a similar volume.",
+    "Pantalla": "Cabinet",
+    "Tu altavoz, con una IR": "Your speaker, from an IR",
+    "Sin IR": "No IR",
+    "Cargar o borrar pantallas…": "Load or delete cabinets…",
+    "Conecta el pedal para ver sus pantallas y cargar otras.": "Connect the pedal to see its cabinets and load more.",
+    "El firmware del pedal no tiene el bloque Pantalla: instala el último tankg_fx.": "The pedal's firmware doesn't have the Cabinet block: install the latest tankg_fx.",
+    "Ninguna pantalla en uso": "No cabinet in use",
+    "Cargar archivos .wav…": "Load .wav files…",
+    "Enviando {0}… {1} %": "Sending {0}… {1} %",
+    "{0} guardada en el pedal ({1} ms)": "{0} saved in the pedal ({1} ms)",
+    "{0} guardada, cortada a {1} ms (duraba {2} ms)": "{0} saved, cut to {1} ms (it was {2} ms long)",
+    "No se puede usar {0}: {1}": "{0} can't be used: {1}",
+    "No quedan huecos libres: {0} sin cargar": "No free slots left: {0} not loaded",
+    "{0}": "{0}",
+    "no es un .wav": "it is not a .wav file",
+    "el .wav está comprimido": "the .wav file is compressed",
+    "está vacío o en silencio": "it is empty or silent",
+    "el pedal no contesta": "the pedal doesn't answer",
+    "el pedal está ocupado: prueba en un momento": "the pedal is busy: try again in a moment",
+    "el pedal la rechazó (llegó mal o no se pudo guardar)": "the pedal rejected it (it arrived damaged or could not be saved)",
     "Sin pedal": "No footswitch",
   } } };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -521,10 +550,10 @@ function setLang(l) {
 const CH = 15;                                        // MIDI channel 16
 const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
              ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31,
-             VIEW: 32, VIEW_DATA: 33, PACKET: 34 };
-// block 7: the pedal's store (presets and NAM models in its flash)
-const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5 };
-const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
+             VIEW: 32, VIEW_DATA: 33, PACKET: 34, CUR_IR: 35, IR_BEGIN: 36, IR_DATA: 37, IR_PAGE: 39 };
+// block 7: the pedal's store (presets, NAM models and cabinet responses in its flash)
+const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5, IR_USE: 6, IR_DELETE: 7 };
+const N_PRESETS = 15, N_MODELS = 16, N_IRS = 8, NONE = 127;
 // block 8: the footswitches (examples/tankg_fx/fx_switch.h): action = type << 7 | argument, per switch tap / double / long
 const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8, TUNER: 9 };
 const SW_LONG = 12, SW_DOUBLE = 13;
@@ -536,7 +565,7 @@ const PAR = 9, PAR_A = 0, PAR_B = 1, PAR_LEVEL = 2, PAR_INVERT = 4;
 const parDb = (v) => v ? db((v - 96) / 2) : tr("Nada");
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
 const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 55 };
-const BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, 5, 16];
+const CAB = 10, BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, CAB, 5, 16];
 // the meters' place for each block: 8 + id and 25 + id up to 16; 17, 18 at 47, 48 and 49, 50; 19, 20 at 51, 52 and 53, 54
 const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : 32 + id, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : 34 + id;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
@@ -563,6 +592,8 @@ const BLOCKS = {
         { p: 1, name: "Entrada", fmt: v => db(-12 + 36 * v / 1023) },
         { p: 2, name: "Salida", fmt: v => db(-30 + 42 * v / 1023) },
         { p: 4, name: "Correr a 48 kHz", toggle: true } ] },
+  [CAB]: { key: "cab", name: "Pantalla", about: "Tu altavoz, con una IR", color: "var(--cab)", cab: true, params: [
+        { p: 1, name: "Nivel", fmt: v => db(-24 + 48 * v / 1024) } ] },
   5: { key: "ps", name: "Pitch", about: "Octavas e intervalos", color: "var(--ps)", params: [
         { p: 1, name: "Semitonos", max: 48, fmt: v => (v > 24 ? "+" : "") + (v - 24) },
         { p: 2, name: "Cents", max: 200, fmt: v => (v > 100 ? "+" : "") + (v - 100) },
@@ -604,7 +635,7 @@ const BLOCKS = {
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
-                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], 6: new Array(ST.N).fill(0),
+                4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], [CAB]: [0, 512], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
                 [PAR]: [null, null, 84, 84, 0],
                 16: [0, 500, 500, 600, 300, 1023],
@@ -620,7 +651,8 @@ let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = null;   // 
 const namText = () => namMsg ? tr(...namMsg) : "", namIs = (t) => !!namMsg && namMsg[0] === t;
 let selected = 0, sliding = null;
 // what the pedal keeps: names ("" empty, null not read yet), and what is in use
-const presets = new Array(N_PRESETS).fill(null), models = new Array(N_MODELS).fill(null);
+const presets = new Array(N_PRESETS).fill(null), models = new Array(N_MODELS).fill(null), irs = new Array(N_IRS).fill(null);
+let curIr = null;                                       // (null: the pedal has not said; a firmware without the cabinet never does)
 let curPreset = NONE, curModel = NONE, storeMsg = null, entry = null, storeSeen = false;
 
 // ---- MIDI ----
@@ -683,6 +715,7 @@ function onMidi(e) {
       const name = v ? entry.name : "";
       if (entry.id < N_PRESETS) presets[entry.id] = name;
       else if (entry.id >= 64 && entry.id < 64 + N_MODELS) models[entry.id - 64] = name;
+      else if (entry.id >= 96 && entry.id < 96 + N_IRS) irs[entry.id - 96] = name;
       storeSeen = true;
       scheduleRender();
     }
@@ -693,6 +726,8 @@ function onMidi(e) {
     if (viewRx && viewRx.d.push(v) === VIEW_LEN) { gotView(viewRx); viewRx = null; }
   } else if (cc === CC.CUR_PRESET) { curPreset = v; storeSeen = true; scheduleRender(); }
   else if (cc === CC.CUR_MODEL) { curModel = v; if (namIs(NAM_LOADING)) namMsg = null; scheduleRender(); }
+  else if (cc === CC.CUR_IR) { curIr = v; scheduleRender(); }
+  else if (cc === CC.IR_PAGE) { if (irAnswer) irAnswer(v); }
   else if (cc === CC.STORE_RESULT) {
     if (namIs(NAM_SAVING)) namMsg = [v === 1 ? "Modelo guardado en el pedal" : "No se pudo guardar el modelo"];
     storeMsg = [v === 1 ? "Hecho" : v === 3 ? "El pedal está ocupado guardando: prueba en un momento" : "No se pudo (¿hueco vacío?)"];
@@ -823,7 +858,8 @@ function dropPorts() {
   for (const p of new Set([inp, out])) if (p) p.close().catch(() => {});   // (closed: the pedal's MIDI is free for gx_softkey, gx_flash)
   out = inp = null;
   clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
-  protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
+  if (irAnswer) irAnswer(0);
+  curIr = null; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
   showLink(); render();
 }
 function onPorts() {
@@ -988,13 +1024,13 @@ function dropOn(el, group, place) {
 }
 
 // every block there is, by what it does, in the chain or not
-const LIBRARY = [["Dinámica", [17]], ["Distorsión y ampli", [1, 18, 16, 4]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
+const LIBRARY = [["Dinámica", [17]], ["Distorsión y ampli", [1, 18, 16, 4, CAB]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
 LIBRARY.forEach(l => trNames(l, 0));
 function renderLibrary() {
   const list = chainList(), g = groups(), el = document.getElementById("library"), end = isSplit(g) ? GROUPS[addTo(g)] : "";
   const tag = (id) => { const k = groupOf(g, id); return k === 1 ? "A" : k === 2 ? "B" : list.indexOf(id) + 1; };
   if (dragged) return;                                      // (redrawn, the drag would end)
-  if (setHtml(el, LIBRARY.map(([name, ids]) => `<h3>${name}</h3>` + ids.map(id => {
+  if (setHtml(el, LIBRARY.map(([name, ids]) => `<h3>${name}</h3>` + ids.filter(id => id !== CAB || curIr !== null || !out).map(id => {
     const B = BLOCKS[id], at = list.indexOf(id), no = at < 0 ? whyNot(id) : "";
     return `<button class="lib${at >= 0 ? " in" : ""}" data-lib="${id}" style="--c:${B.color}"${no ? ` aria-disabled="true"` : ""}
       title="${at >= 0 ? tr("En la cadena: ver sus controles") : no ? no : end ? tr("Añadir: {0}", end.toLowerCase().replace(/ [ab]$/, x => x.toUpperCase())) : tr("Añadir al final de la cadena")}"><i></i><span class="t">${B.name}<small>${no || B.about}</small></span>
@@ -1019,7 +1055,7 @@ function renderChain() {
   button.onclick = () => { if (split) setGroups([g.flat(), [], [], []]); else toGroup(selected || list[0], 1); };
   const card = (id) => {
     const B = BLOCKS[id], on = !!state[id][0];
-    const sub = B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || tr("Modelo cargado")) : tr("Sin captura")) : switchFor(id);
+    const sub = B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || tr("Modelo cargado")) : tr("Sin captura")) : B.cab ? irs[curIr] || tr("Sin IR") : switchFor(id);
     return `<div class="block ${on ? "on" : "off"}${selected === id ? " sel" : ""}" data-id="${id}" tabindex="0" style="--c:${B.color}">
       <div class="name">${B.name}</div><div class="sub">${esc(sub)}</div><button class="rm" title="${tr("Quitar de la cadena")}" aria-label="${tr("Quitar")} ${B.name}">×</button>
       <div class="foot"><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button><span class="cpu"></span></div></div>`;
@@ -1056,7 +1092,7 @@ function renderChain() {
 }
 
 // the memory each block takes while in the chain (KiB), for the list: what the firmware's pool lends it
-const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6 };
+const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, [CAB]: 68, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {
@@ -1125,7 +1161,7 @@ function renderPanel() {
   }
   if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
   const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], g = groups(), split = isSplit(g), at = groupOf(g, id), k = g[at].indexOf(id);
-  const key = JSON.stringify([lang, id, on, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]]]);
+  const key = JSON.stringify([lang, id, on, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
   if (panel.lastKey === key) {
     for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
     for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
@@ -1145,6 +1181,7 @@ function renderPanel() {
   tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
   panel.append(head);
   if (B.nam) panel.append(namPicker());
+  if (B.cab) panel.append(irPicker());
   if (B.eqGraph) panel.append(eqGraph());
   if (id === 20) panel.append(specGraph());
   if (id >= 17 && id <= 20) panel.append(levelMeter());
@@ -1452,6 +1489,177 @@ namFile.onchange = async (e) => {
     } catch (err) { namSay("Error al leer o enviar el modelo: {0}", err.message); console.error(err); }
 };
 
+// ---- cabinet responses: a .wav, made ready for the pedal (its rate, its length, its level), sent page by page ----
+const IR_RATE = 44118, IR_MAX = 4096;
+// the samples of a .wav's first channel, -1..1, and its rate
+function readWav(buf) {
+  const d = new DataView(buf), id = (at) => at + 4 <= d.byteLength ? String.fromCharCode(...new Uint8Array(buf, at, 4)) : "";
+  if (id(0) !== "RIFF" || id(8) !== "WAVE") throw new Error(tr("no es un .wav"));
+  let fmt = null;
+  for (let at = 12; at + 8 <= d.byteLength;) {
+    const kind = id(at), size = d.getUint32(at + 4, true), body = at + 8;
+    if (kind === "fmt " && body + 16 <= d.byteLength) {
+      let code = d.getUint16(body, true);
+      if (code === 0xFFFE && size >= 26) code = d.getUint16(body + 24, true);   // (extensible: the real one is further on)
+      fmt = { code, rate: d.getUint32(body + 4, true), step: d.getUint16(body + 12, true), bits: d.getUint16(body + 14, true) };
+    } else if (kind === "data" && fmt) {
+      const { code, step, bits } = fmt, float = code === 3;
+      const get = float ? { 32: (a) => d.getFloat32(a, true), 64: (a) => d.getFloat64(a, true) }[bits]
+        : code === 1 ? { 8: (a) => (d.getUint8(a) - 128) / 128, 16: (a) => d.getInt16(a, true) / 32768,
+                         24: (a) => (d.getUint8(a) | d.getInt16(a + 1, true) << 8) / 8388608, 32: (a) => d.getInt32(a, true) / 2147483648 }[bits] : null;
+      if (!get || step < bits / 8 || !fmt.rate) throw new Error(tr("el .wav está comprimido"));
+      const n = Math.floor(Math.min(size, d.byteLength - body) / step), x = new Float64Array(Math.min(n, 10 * fmt.rate));
+      for (let i = 0; i < x.length; i++) { const v = get(body + i * step); x[i] = Number.isFinite(v) ? v : 0; }
+      return { x, rate: fmt.rate };
+    }
+    at = body + size + (size & 1);
+  }
+  throw new Error(tr("no es un .wav"));
+}
+// x at another rate: a windowed sinc (Kaiser, 64 zero crossings a side), output k at the time of input from + k * rate / IR_RATE
+function resampleIr(x, rate, from, n) {
+  const y = new Float64Array(n), step = rate / IR_RATE, cut = Math.min(1, IR_RATE / rate) * 0.98, half = 64 / cut, beta = 10;
+  const i0 = (v) => { let s = 1, t = 1; for (let k = 1; t > 1e-14 * s; k++) { t *= (v / 2 / k) ** 2; s += t; } return s; }, top = i0(beta);
+  for (let k = 0; k < n; k++) {
+    const at = from + k * step;
+    let sum = 0;
+    for (let i = Math.max(0, Math.ceil(at - half)); i <= Math.min(x.length - 1, Math.floor(at + half)); i++) {
+      const t = at - i, w = t / half, a = Math.PI * cut * t;
+      sum += x[i] * (a ? Math.sin(a) / a : 1) * i0(beta * Math.sqrt(Math.max(0, 1 - w * w))) / top;
+    }
+    y[k] = sum * cut;
+  }
+  return y;
+}
+// a .wav's first channel, ready: what the pedal keeps (24-bit samples and a gain), and how long it was in ms
+function makeIr({ x, rate }) {
+  const peakOf = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0), top = peakOf(x);
+  if (!top) throw new Error(tr("está vacío o en silencio"));
+  // the silence ahead of it would only be latency; and what is left once 90 dB of its energy are gone is only CPU
+  const first = Math.max(0, x.findIndex(v => Math.abs(v) > top / 1000) - 8);
+  let last = x.length, left = 0;
+  const floor = x.reduce((a, v) => a + v * v, 0) * 1e-9;
+  while (last > first + 1 && left + x[last - 1] ** 2 <= floor) { last--; left += x[last] ** 2; }
+  const same = Math.abs(rate / IR_RATE - 1) < 0.001;       // (44,100: 0.7 cents away, left alone)
+  const full = same ? last - first : Math.ceil((last - first) * IR_RATE / rate) + 16, n = Math.min(IR_MAX, full);
+  const y = same ? x.slice(first, first + n) : resampleIr(x, rate, first - 8 * rate / IR_RATE, n);   // (8 ahead: the filter's ringing)
+  if (full > n) for (let i = 0; i < 256; i++) y[n - 256 + i] *= 0.5 + 0.5 * Math.cos(Math.PI * (i + 1) / 256);
+  // the level: 0 dB on average from 100 Hz to 5 kHz, octave by octave, so changing cabinet does not change the volume
+  let power = 0;
+  for (let k = 0; k < 96; k++) {
+    const w = 2 * Math.PI * expo(k / 95, 100, 5000) / IR_RATE, c = 2 * Math.cos(w);
+    let a = 0, b = 0;                                        // (Goertzel)
+    for (let i = 0; i < n; i++) { const t = y[i] + c * a - b; b = a; a = t; }
+    power += (a * a + b * b - c * a * b) / 96;
+  }
+  const peak = peakOf(y), samples = Int32Array.from(y, v => Math.round(v / peak * 8388607));
+  const gain = Math.min(256, peak / Math.sqrt(Math.max(power, 1e-30)));
+  return { samples, gain, ms: n / IR_RATE * 1000, was: full / IR_RATE * 1000, cut: full > n };
+}
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (const b of bytes) { c ^= b; for (let i = 0; i < 8; i++) c = c & 1 ? c >>> 1 ^ 0xEDB88320 : c >>> 1; }
+  return ~c >>> 0;
+}
+// the pages of 256 bytes the pedal writes (fx_store.c): the header, then the samples
+function irPages(ir, name) {
+  const n = ir.samples.length, head = new Uint8Array(256), d = new DataView(head.buffer), data = new Uint8Array(Math.ceil(n * 3 / 256) * 256);
+  let sum = 0;
+  ir.samples.forEach((v, i) => { data[3 * i] = v; data[3 * i + 1] = v >> 8; data[3 * i + 2] = v >> 16; sum += Math.abs(v); });
+  [..."TGI1"].forEach((c, i) => { head[i] = c.charCodeAt(0); });
+  d.setUint32(8, n, true); d.setUint32(12, Math.ceil(sum / 4096), true); d.setFloat32(16, ir.gain, true);
+  [...asciiName(name)].forEach((c, i) => { head[20 + i] = c.charCodeAt(0); });
+  d.setUint32(4, crc32([...head.subarray(8, 36), ...data.subarray(0, 3 * n)]), true);
+  return [head, ...Array.from({ length: data.length / 256 }, (_, k) => data.subarray(256 * k, 256 * k + 256))];
+}
+// each page once the pedal asks for it
+let irAnswer = null;
+async function sendIr(slot, pages, onProgress) {
+  const answer = () => new Promise((ok) => {
+    const late = setTimeout(() => irAnswer(-1), 15000);
+    irAnswer = (v) => { clearTimeout(late); irAnswer = null; ok(v); };
+  });
+  let next = answer();
+  out.send([0xB0 | CH, CC.IR_BEGIN, slot]);
+  for (let k = 0; ; k++) {
+    const v = await next;
+    if (v === 4 && k === pages.length) return;
+    if (v !== 1 || k >= pages.length)
+      throw new Error(tr(v === 0 ? "el pedal se ha desconectado" : v === 3 ? "el pedal está ocupado: prueba en un momento" : v < 0 ? "el pedal no contesta" : "el pedal la rechazó (llegó mal o no se pudo guardar)"));
+    const msgs = [];
+    let sum = 0, acc = 0, bits = 0;
+    const put = (x) => { sum += x; msgs.push([0xB0 | CH, CC.IR_DATA, x]); };
+    for (const b of pages[k]) { acc |= b << bits; bits += 8; while (bits >= 7) { put(acc & 0x7F); acc >>= 7; bits -= 7; } }
+    if (bits) put(acc & 0x7F);
+    msgs.push([0xB0 | CH, CC.IR_PAGE, sum & 0x7F]);
+    next = answer();
+    for (const m of msgs) if (out) out.send(m);
+    onProgress(k / pages.length);
+  }
+}
+
+let irMsg = null, irBusy = false, irSlot = -1;
+const irText = () => irMsg ? tr(...irMsg) : "";
+function irSay(...text) { irMsg = text; for (const el of document.querySelectorAll(".ir-state")) el.textContent = irText(); }
+function useIr(k) { storeCmd(SC.IR_USE, k); irMsg = null; }
+// the cabinet block's response: any of the pedal's, and the way to load more
+function irPicker() {
+  const d = document.createElement("div");
+  d.className = "nam-row";
+  d.innerHTML = `<label for="ir-pick" class="dim">IR</label><select id="ir-pick">${irs[curIr] ? "" : `<option value="-1" selected>${tr("Ninguna")}</option>`}
+    ${irs.map((m, k) => m ? `<option value="${k}"${k === curIr ? " selected" : ""}>${k + 1} · ${esc(m)}</option>` : "").join("")}</select>
+    <button>${tr("Cargar o borrar pantallas…")}</button><span class="ir-state dim">${esc(irText())}</span>`;
+  d.querySelector("select").onchange = (e) => { const k = Number(e.target.value); e.target.blur(); if (k >= 0) useIr(k); };
+  d.querySelector("button").onclick = () => showTab("irs");
+  return d;
+}
+function renderIrs() {
+  const el = document.getElementById("irs");
+  if (!storeSeen || !out) { setHtml(el, `<p class="dim">${tr("Conecta el pedal para ver sus pantallas y cargar otras.")}</p>`); return; }
+  if (curIr === null) { setHtml(el, `<p class="dim">${tr("El firmware del pedal no tiene el bloque Pantalla: instala el último tankg_fx.")}</p>`); return; }
+  const now = irText() || (irs[curIr] ? tr("En uso: {0}", irs[curIr]) : tr("Ninguna pantalla en uso")), off = irBusy ? " disabled" : "";
+  if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${irs.includes("") ? off : " disabled"}>${tr("Cargar archivos .wav…")}</button><span class="ir-state" role="status">${esc(now)}</span></div>
+    <div class="slots">${irs.map((m, k) => `<div class="slot${k === curIr ? " cur" : ""}" data-k="${k}">
+      <div class="top"><span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : tr("Vacío")}</span>${k === curIr ? `<span class="use-tag">${tr("En uso")}</span>` : ""}</div>
+      <div class="acts">${m ? `<button class="use"${off}>${tr("Usar")}</button><button class="put"${off}>${tr("Sustituir")}</button><button class="del"${off}>${tr("Borrar")}</button>` : `<button class="put"${off}>${tr("Cargar aquí")}</button>`}</div></div>`).join("")}</div>`)) return;
+  const pick = (k) => { irSlot = k; irFile.multiple = k < 0; irFile.value = ""; irFile.click(); };
+  el.querySelector(".load-free").onclick = () => pick(-1);
+  for (const row of el.querySelectorAll(".slot")) {
+    const k = Number(row.dataset.k), use = row.querySelector(".use"), del = row.querySelector(".del");
+    row.querySelector(".put").onclick = () => pick(k);
+    if (use) use.onclick = () => { useIr(k); render(); };
+    if (del) confirmClick(del, tr("¿Borrar?"), () => storeCmd(SC.IR_DELETE, k));
+  }
+}
+const irFile = Object.assign(document.createElement("input"), { type: "file", accept: ".wav,audio/wav,audio/x-wav", hidden: true });
+document.body.append(irFile);
+irFile.onchange = async () => {                             // one file to the place chosen, or several to the free ones
+  const files = [...irFile.files];
+  if (!files.length || irBusy) return;
+  if (!out) { irSay("Conecta el pedal primero"); return; }
+  irBusy = true; render();
+  const bad = [];
+  let done = null;
+  for (const [i, file] of files.entries()) {
+    const name = asciiName(file.name.replace(/\.wav$/i, "")) || "IR", slot = irSlot < 0 ? irs.indexOf("") : irSlot;
+    if (slot < 0) { bad.push(tr("No quedan huecos libres: {0} sin cargar", files.length - i)); break; }
+    try {
+      const ir = makeIr(readWav(await file.arrayBuffer()));
+      irSay("Enviando {0}… {1} %", name, 0);
+      await sendIr(slot, irPages(ir, name), (p) => irSay("Enviando {0}… {1} %", name, Math.round(p * 100)));
+      irs[slot] = name;                                     // (the pedal says so too, a moment later)
+      done = ir.cut ? ["{0} guardada, cortada a {1} ms (duraba {2} ms)", name, ir.ms.toFixed(0), ir.was.toFixed(0)] : ["{0} guardada en el pedal ({1} ms)", name, ir.ms.toFixed(0)];
+    } catch (err) {
+      console.error(err);
+      bad.push(tr("No se puede usar {0}: {1}", name, err.message));
+      if (!out) break;
+    }
+  }
+  irBusy = false;
+  if (bad.length) irSay("{0}", bad.join(" · ")); else irSay(...done);
+  render();
+};
+
 // the bar above: the preset in use, the volume and the mute
 function renderBar() {
   const el = document.getElementById("preset-bar"), vol = document.getElementById("volume"), mute = document.getElementById("mute"), m = !!state[0][G_MUTE];
@@ -1648,7 +1856,7 @@ function switchFor(id) {
   return hit.length ? tr("Pedal") + " " + hit.join(", ") : tr("Sin pedal");
 }
 
-const SECTIONS = { chain: () => { renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels,
+const SECTIONS = { chain: () => { renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels, irs: renderIrs,
                    switches: renderSwitches, tuner: renderTuner, system: renderGlobal };
 function render() { renderBar(); SECTIONS[tab](); renderMeters(); }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => showTab(b.dataset.tab);

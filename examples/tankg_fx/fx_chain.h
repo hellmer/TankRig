@@ -21,6 +21,7 @@
  *                   path B (bit s: slot s + 1; both 0: all in series), 2 level of A and 3 of B (0 silent, 1..120:
  *                   -47.5..+12 dB in half dB), 4 B's polarity inverted. The signal splits at the first slot in either
  *                   and the paths are added after the last; a path with no blocks carries the signal as it was there
+ *   block 10 cabinet (fx_ir.c): 0 on, 1 level (-24..+24 dB); which impulse response: fx_store.h
  *   blocks 16..20, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
  *     20 resonance remover (fx_m_dereso.c); the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c) */
@@ -28,18 +29,19 @@
 #include <stdint.h>
 
 /* (9..15 were GalaxiaSDK's chorus, flanger, phaser, tremolo, tape echo, ping-pong and plate, taken out 2026-12-22:
- * 9 is the parallel paths now, 10..15 stay unused, so presets and the editor keep the others' numbers) */
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
+ * 9 is the parallel paths now and 10 the cabinet, 11..15 stay unused, so presets and the editor keep the others' numbers) */
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
 #define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
 #define FX_PARAMS 13u
-#define FX_IS_BLOCK(b) ((b) >= FX_OD && (b) < FX_BLOCKS && ((b) <= FX_PITCH || (b) >= FX_MFX_FIRST))
+#define FX_IS_BLOCK(b) ((b) >= FX_OD && (b) < FX_BLOCKS && ((b) <= FX_PITCH || (b) == FX_IR || (b) >= FX_MFX_FIRST))
 enum { G_VOLUME, G_MUTE, G_TUNER, G_CPU1, G_SLOT1, G_HUM = G_SLOT1 + FX_SLOTS, G_N };
 enum { P_ON, OD_DRIVE = 1, OD_TONE, OD_LEVEL, OD_N };
 enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
 enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
 enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_N };     /* (presets of older versions may hold a 4 and a 5: ignored) */
+enum { IR_LEVEL = 1, IR_N };
 enum { PAR_A, PAR_B, PAR_LEVEL_A, PAR_LEVEL_B, PAR_INVERT, PAR_N };
 #define PAR_LEVEL 84u                           /* the levels' default, -6 dB: two equal paths add up to the signal */
 #define PAR_LEVEL_MAX 120u

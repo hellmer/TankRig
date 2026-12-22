@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Presets and NAM models kept in the pedal's flash (main loop, integers only).
+/* Presets, NAM models and cabinet responses (IR) kept in the pedal's flash (main loop, integers only).
  *
  * Where: 0x86000..0xB5FFF, 192 KiB that the Tank-G's stock firmware leaves erased and that tools/gx_flash.py
  * install does not write (it stops at 0x7BFFF; OTP is at 0xBE000). Nothing outside that range is ever erased or
@@ -11,11 +11,16 @@
  *   0xA7000 + p * 0x1000   preset p (15): name, chain, every block's parameters and its model
  * And 0x81000 / 0x82000 (also erased in the stock firmware, above what install writes): the footswitch settings,
  * 64-byte records with a sequence number, appended to one sector and moving to the other (erased first) when it fills.
+ * And 0x5C000 + k * 0x4000, IR k (8), in the end of the app area, which the app does not reach (runtime/app.ld keeps it
+ * under) and tools/gx_flash.py install leaves alone when it finds IRs there: a 256-byte header page (magic, CRC-32 of
+ * the rest of it and of the samples, how many, the sum of |sample|, the gain, name) and up to 4096 samples of 24 bits,
+ * over four sectors.
  * Each sector's last 256 bytes stay erased (the update loader looks there for an update record).
  *
  * Writing: erase and page-program steps of a few hundred microseconds right after an audio block, suspending the
  * flash in between (main.c), so saving does not cut the sound. Loading a model reads 64 bytes per audio block. One
- * job at a time, a few queued; while one runs the NAM upload is refused. */
+ * job at a time, a few queued; while one runs the NAM upload is refused. An IR comes from the editor a page at a time,
+ * each asked for once the one before is written, so it needs no memory of its own; it plays once it is saved. */
 #pragma once
 #include <stdint.h>
 
@@ -27,6 +32,9 @@
 #define ST_HI 0xB6000u
 #define ST_CFG_LO 0x81000u                      /* the footswitch settings: two sectors */
 #define ST_CFG_HI 0x83000u
+#define ST_IRS 8u
+#define ST_IR_LO 0x5C000u                       /* the cabinet's responses */
+#define ST_IR_HI 0x7C000u
 #define ST_CFG_MAX 48u                          /* bytes of settings */
 extern uint8_t st_cfg_flags;                    /* saved with them, in a byte older versions write as 0: bit 0 the
                                                  * idle-noise remover is off */
@@ -56,9 +64,18 @@ int st_model_delete(uint32_t k);
 void st_model_target(uint32_t k);               /* where the next upload is saved (ST_NONE: nowhere) */
 void st_model_uploaded(int ok);                 /* an upload ended (ok: in the engine): save it to the target */
 
-/* for the editor: the directory (id 0..14 preset, 64..79 model), what is in use, how the last job went */
+int st_ir_use(uint32_t k);                      /* the cabinet plays IR k (loaded whenever its block is in the chain) */
+int st_ir_delete(uint32_t k);
+int st_ir_begin(uint32_t k);                    /* an upload to place k: then st_ir_ask says when to send each page */
+void st_ir_data(uint32_t v);                    /* the page's bytes, 7 bits at a time, the low ones first */
+void st_ir_page(uint32_t sum);                  /* the page is whole: the sum of its 7-bit values mod 128 */
+extern uint8_t st_ir_ask;                       /* for the editor: 0 nothing new, 1 send the next page (the header first),
+                                                 * 2 refused, 3 busy, 4 saved */
+
+/* for the editor: the directory (id 0..14 preset, 64..79 model, 96..103 IR), what is in use, how the last job went */
+extern uint8_t st_ir_dirty;                     /* bit k: send IR k's entry */
 extern uint32_t st_dir_dirty;                   /* bit id (presets) or 16 + k (models): send that entry */
 int st_entry(uint32_t id, char *name);          /* 1 used (name: ST_NAME bytes, zero-padded), 0 empty */
-extern uint8_t st_cur_preset, st_cur_model, st_cur_dirty;
+extern uint8_t st_cur_preset, st_cur_model, st_cur_ir, st_cur_dirty;
 extern uint8_t st_result;                       /* 0 nothing new, 1 saved / loaded, 2 failed, 3 busy */
 extern uint8_t st_applied;                      /* a preset's parameters were applied: send them all */

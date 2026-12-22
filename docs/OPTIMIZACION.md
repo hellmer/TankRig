@@ -78,6 +78,16 @@ anterior, con la misma entrada.
 - **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
   cada 40 ms y solo con el afinador encendido. Los retardos largos (menos de 345 Hz) se buscan a un cuarto de la
   frecuencia y solo los valles se miden a la completa: unas 6 veces menos operaciones, con el mismo error en `tests/tuner_test.c`.
+- **Pantalla (IR)** (`fx_ir.c`): convolución por particiones de 128 muestras, el bloque de audio, así que no añade
+  latencia. La transformada trabaja en las frecuencias intermedias (los impares de una de 512), donde 256 muestras reales
+  son 128 valores complejos independientes: sobran el paso de separar pares e impares y los casos de continua y
+  Nyquist, y los valores se quedan en el orden en que salen, sin reordenar. Los espectros van en enteros de 32 bits
+  con sumas de 64 (un producto-suma cuesta la mitad que en float) y valor a valor por todas las particiones: las sumas
+  no salen de los registros. En ensamblador (`tools/gen_ir_mac.py`), cada producto-suma va en paralelo con la lectura del
+  siguiente. La CPU va con la duración de la IR, y con la entrada en silencio no calcula nada. La IR se guarda en el
+  tiempo (24 bits) y el audio la transforma al cargarla, una partición por bloque. 68 KiB. Error frente a la
+  convolución directa en doble precisión: el último bit de la salida (`tests/ir_test.c`). Medido en el pedal: 10,8 % de CPU con 93 ms (cadena con NAM, 58,1 a 69,1 %
+  de media y 64,1 a 75,0 % de pico).
 - **Reserva**: 383 KiB (12 KiB van a la vista del editor, 8 al Bluetooth y 1 al quitazumbidos), lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
   alineados a 8 bytes.
 - **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y

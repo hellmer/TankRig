@@ -2,15 +2,15 @@
 
 `tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI)
 o por Bluetooth (Web Bluetooth, también desde un móvil: ver [Bluetooth](#bluetooth)). Sirve para:
-montar la cadena (hasta 8 bloques de 10: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive,
-delay, reverb, NAM, pitch shifter y el lo-fi de GalaxiaSDK), ordenarla arrastrando o con las flechas,
+montar la cadena (hasta 8 bloques de 11: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive,
+delay, reverb, NAM, pantalla, pitch shifter y el lo-fi de GalaxiaSDK), ordenarla arrastrando o con las flechas,
 encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
-segundo núcleo para NAM, guardar presets y capturas NAM en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
+segundo núcleo para NAM, guardar presets, capturas NAM y pantallas (IR) en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
 página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
 de UltraRig no permite reutilizar el suyo).
 
 Está separado en secciones: **Cadena** (la lista con todos los bloques a la izquierda; la cadena y los controles del bloque
-elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pedales**, **Afinador** y **Sistema** (volumen, segundo
+elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pantallas** (las IR), **Pedales**, **Afinador** y **Sistema** (volumen, segundo
 núcleo y carga). Arriba quedan siempre el preset en uso, el volumen y el mute; abajo, la conexión, la CPU y la memoria.
 
 Un bloque de la lista se añade al final con un clic, o en un sitio concreto arrastrándolo. Los mandos se giran arrastrando
@@ -104,6 +104,21 @@ sube la carga total unos 8 puntos (45 % → 53 %), así que pide el segundo núc
 El motor (`examples/tankg_fx/fx_nam.c`) es código nuevo en C que sigue la forma y el orden de pesos de `a2_fast` de
 NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementación de referencia: error máximo 3·10⁻⁷.
 
+## Pantallas (IR)
+
+En la sección **Pantallas**, **Cargar archivos .wav…** guarda una o varias respuestas de altavoz en los huecos libres (hay
+8); «Cargar aquí» y «Sustituir» eligen el hueco. La última que se carga queda en uso, y suena si el bloque
+**Pantalla** está en la cadena y encendido. Cada preset recuerda la suya. El sitio normal del bloque es detrás de NAM (con
+una captura solo de ampli, no una que ya lleve pantalla) o del fuzz, y antes de la reverb: trabaja en mono.
+
+La página prepara cada archivo: coge el primer canal (el izquierdo), quita el silencio inicial, que solo sería
+retardo, lo pasa a la frecuencia del pedal, lo corta en 93 ms (4096 muestras) con un fundido si es más largo y ajusta el
+nivel para que la media entre 100 Hz y 5 kHz sea 0 dB: así cambiar de pantalla no cambia el volumen. Vale PCM de 8, 16, 24
+y 32 bits y coma flotante de 32 y 64, a cualquier frecuencia. Las cortas gastan menos CPU.
+
+Al instalar un firmware con `gx_flash.py`, las pantallas se conservan si el `gx_flash.py` es de esta versión o posterior; uno
+más antiguo las borra (los presets y las capturas no).
+
 ## Pitch shifter
 
 Pensado para notas graves, hasta el Si de un bajo de 5 cuerdas (31 Hz). Suena una sola cabeza de lectura sobre una línea
@@ -166,7 +181,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 21 | (al pedal) 7 bits del modelo: 1871 palabras float32, cada una en 5 trozos, el bajo primero |
 | 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
 | 23 | (del pedal) `1` modelo cargado, `2` rechazado, `3` el pedal está ocupado con la flash (reintentar) |
-| 24 | (del pedal) empieza una entrada del directorio: `0`..`14` preset 1..15, `64`..`79` captura NAM 1..16 |
+| 24 | (del pedal) empieza una entrada del directorio: `0`..`14` preset 1..15, `64`..`79` captura NAM 1..16, `96`..`103` pantalla 1..8 |
 | 25 | carácter ASCII de un nombre: del pedal, de la entrada en curso; al pedal, se añade al nombre del próximo guardado |
 | 26 | (del pedal) fin de la entrada: `1` ocupada, `0` vacía |
 | 27 | (del pedal) resultado de una orden de guardado: `1` hecho, `2` no se pudo, `3` ocupado |
@@ -175,20 +190,25 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
 | 32 | (del editor) mirar el bloque `v` (17..20; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
 | 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia |
+| 35 | (del pedal) pantalla (IR) en uso (`127`: ninguna). Un firmware sin el bloque Pantalla no lo manda, y el editor no lo ofrece |
+| 36 | (al pedal) empieza la subida de una IR al hueco `v` (0..7) |
+| 37 | (al pedal) 7 bits de la página de 256 bytes en curso, los bajos primero |
+| 39 | (al pedal) fin de la página; el valor es la suma de sus trozos módulo 128. (Del pedal) `1` manda la página siguiente, `2` rechazada, `3` ocupado, `4` guardada |
 | 34 | (del pedal, solo por Bluetooth, tras el 118) la mitad del paquete BLE-MIDI más grande que admite la conexión, para que el editor llene los suyos |
 
 Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
 escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor. 0 cargar preset; 1 guardar preset
 (cadena, parámetros de todos los bloques, la captura en uso y los pedales; el volumen, el mute, el afinador y el
 segundo núcleo no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
-guardará la próxima captura que se suba (`127`: ninguno). Para subir una captura el editor envía su salida y 48 kHz,
-el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). El pedal manda el directorio entero al pedir
+guardará la próxima captura que se suba (`127`: ninguno); 6 usar pantalla; 7 borrar pantalla. Para subir una captura el editor envía su salida y 48 kHz,
+el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). Una IR va por páginas, cada una cuando el pedal la pide (CC 36, 37 y 39): primero la cabecera, luego las muestras
+(docs/TANKG.md); si pasan 5 s sin una página, el pedal lo deja. El pedal manda el directorio entero al pedir
 el estado, y cada entrada que cambia.
 
 Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
 (0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
-encender/apagar el bloque (argumento 1..5 o 16..20); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
+encender/apagar el bloque (argumento 1..5, 10 o 16..20); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
 siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
 dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
 (formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
@@ -216,6 +236,7 @@ página muestre el que vale).
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
 | 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura); 4 correr a 48 kHz (0/1) |
 | 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla |
+| 10 pantalla | 0 on; 1 nivel (−24 a +24 dB, 0 en 512) |
 | 16 lo-fi | 0 on; 1 crush (44,1 kHz a 1,5 kHz); 2 bits (16 a 3); 3 tono; 4 drive; 5 mezcla |
 | 17 puerta de ruido | 0 on; 1 umbral (−80 a −30 dBFS); 2 cierre (20 ms–0,8 s); 3 cuánto cierra (10 a 90 dB); 5 mezcla. Mejor la primera de la cadena |
 | 18 fuzz | 0 on; 1 fuzz; 2 tono (Big Muff: graves a agudos pasando por el hueco de medios; Fuzz Face: oscuro a brillante); 3 volumen; 4 tipo (hasta la mitad Big Muff, desde la mitad Fuzz Face); 5 mezcla (a la mitad entra el limpio entero: los graves del bajo) |

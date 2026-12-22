@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Presets and NAM models in flash (see fx_store.h). */
+/* Presets, NAM models and IRs in flash (see fx_store.h). */
 #include "fx_store.h"
 #include "fx_chain.h"
 #include "fx_nam.h"
+#include "fx_ir.h"
 #include "fx_switch.h"
 
 #define SECTOR 0x1000u
@@ -11,17 +12,19 @@
 #define PAGE 256u
 #define MODEL_AT(k) (ST_LO + (k) * 2u * SECTOR)
 #define LOG_AT (ST_LO + ST_MODELS * 2u * SECTOR)
+#define IR_AT(k) (ST_IR_LO + (k) * 4u * SECTOR)
 #define PRESET_AT(p) (LOG_AT + SECTOR + (p) * SECTOR)
 #define M_HDR 32u
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
 /* a preset (TGP6; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
- * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16; 9 the parallel paths, erased (0xFFFF) in
- * presets from before them; 10..15 unused now) [13][6] u16, 196 the footswitches' 12
+ * 24 model, 25 the 8 slots, 33 the IR + 1 (0: none, as in presets from before them), 40 the parameters of the 13 blocks (1..5, 9..16; 9 the parallel paths, erased (0xFFFF) in
+ * presets from before them; 10 the cabinet, erased likewise; 11..15 unused now) [13][6] u16, 196 the footswitches' 12
  * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, (erased to 256), 256 those of blocks 19 (unused
  * since TGP6) and 20, 280 the equaliser's 12 u16; two pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
  * equaliser had three bands): the blocks they do not hold come in off. */
 #define P_SLOTS 25u
+#define P_IR 33u
 #define P_PARAMS 40u
 #define P_PER 6u                                /* parameters kept per block (the most any block has) */
 #define P_NBLK 13u
@@ -37,7 +40,7 @@
 #define MAX_STEPS 4000u                         /* one erase or program: far more than any part takes */
 
 typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 <= PAGE && P_BYTES <= 2u * PAGE &&
-                              P_SLOTS + FX_SLOTS <= P_PARAMS && FS_SWITCHES * FG_N * 2u == 24u) ? 1 : -1];
+                              P_SLOTS + FX_SLOTS <= P_IR && FS_SWITCHES * FG_N * 2u == 24u) ? 1 : -1];
 /* where a block's parameter p is in a preset (blocks 1..5, then 9..16, after the footswitches 17..18, then on the
  * second page 19..20) */
 static uint32_t p_off(uint32_t blk, uint32_t p)
@@ -50,14 +53,15 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
 /* how many of a block's parameters a preset keeps */
 static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : P_PER; }
 
-enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG };
+enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG,
+       J_SAVE_IR, J_DEL_IR, J_LOAD_IR };
 #define CFG_REC 64u
 struct job {
     uint8_t kind, arg, use_params;
     char name[ST_NAME];
 };
 
-static struct { uint8_t used; char name[ST_NAME]; } dir_m[ST_MODELS], dir_p[ST_PRESETS];
+static struct { uint8_t used; char name[ST_NAME]; } dir_m[ST_MODELS], dir_p[ST_PRESETS], dir_i[ST_IRS];
 static char name_buf[ST_NAME];
 static uint8_t name_len, target = ST_NONE;
 static uint32_t log_pos;
@@ -75,7 +79,8 @@ static void job_done(int ok);
 static int op(uint32_t kind, uint32_t off, const uint8_t *src, uint32_t n, int *ok);
 
 uint32_t st_dir_dirty;
-uint8_t st_cur_preset = ST_NONE, st_cur_model = ST_NONE, st_cur_dirty, st_result, st_applied;
+uint8_t st_ir_dirty, st_ir_ask;
+uint8_t st_cur_preset = ST_NONE, st_cur_model = ST_NONE, st_cur_ir = ST_NONE, st_cur_dirty, st_result, st_applied;
 
 /* ---- small helpers ---- */
 
@@ -110,6 +115,7 @@ int st_entry(uint32_t id, char *name)
     uint32_t used;
     if (id < ST_PRESETS) { used = dir_p[id].used; src = dir_p[id].name; }
     else if (id >= 64u && id < 64u + ST_MODELS) { used = dir_m[id - 64u].used; src = dir_m[id - 64u].name; }
+    else if (id >= 96u && id < 96u + ST_IRS) { used = dir_i[id - 96u].used; src = dir_i[id - 96u].name; }
     else return 0;
     bytes_cpy(name, src, ST_NAME);
     return (int)used;
@@ -121,6 +127,13 @@ static void dir_set(int model, uint32_t i, int used, const char *name)
     if (model) dir_m[i].used = (uint8_t)used; else dir_p[i].used = (uint8_t)used;
     if (used) bytes_cpy(dst, name, ST_NAME); else bytes_set((uint8_t *)dst, 0, ST_NAME);
     st_dir_dirty |= 1u << (model ? 16u + i : i);
+}
+
+static void dir_ir(uint32_t k, int used, const char *name)
+{
+    dir_i[k].used = (uint8_t)used;
+    if (used) bytes_cpy(dir_i[k].name, name, ST_NAME); else bytes_set((uint8_t *)dir_i[k].name, 0, ST_NAME);
+    st_ir_dirty |= (uint8_t)(1u << k);
 }
 
 static int preset_valid(const uint8_t *b)
@@ -156,6 +169,10 @@ static void preset_apply(const uint8_t *b)
             const uint8_t *v = b + p_off(blk, p);
             if (blk == FX_NAM && p == NAM_LOADED)
                 continue;
+            if (blk == FX_IR && (ver < 6u || (v[0] & v[1]) == 0xFFu)) {   /* (from before the cabinet: off) */
+                if (p == P_ON) fx_set(blk, p, 0);
+                continue;
+            }
             if ((ver == 3u && blk >= FX_GATE) || (ver == 4u && blk >= FX_EQ) || (ver == 5u && blk == FX_EQ)) {   /* (not in it: off) */
                 if (p == P_ON) fx_set(blk, p, 0);
                 continue;
@@ -166,6 +183,10 @@ static void preset_apply(const uint8_t *b)
     for (p = 0; p < FS_SWITCHES * FG_N; p++)   /* its footswitches (those that change presets stay as they are) */
         a[p] = (uint16_t)(b[P_SW + 2u * p] | b[P_SW + 2u * p + 1u] << 8);
     fs_preset_apply(a);
+    if (b[P_IR] >= 1u && b[P_IR] <= ST_IRS) {   /* its IR (st_poll loads it) */
+        st_cur_ir = dir_i[b[P_IR] - 1u].used ? b[P_IR] - 1u : ST_NONE;
+        st_cur_dirty = 1;
+    }
     st_applied = 1;
     fs_preset_loaded();
 }
@@ -179,6 +200,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
     b[24] = (uint8_t)model;
     for (i = P_SLOTS; i < P_PARAMS; i++)
         b[i] = i < P_SLOTS + FX_SLOTS ? (uint8_t)fx_p[FX_GLOBAL][G_SLOT1 + i - P_SLOTS] : 0u;
+    b[P_IR] = st_cur_ir < ST_IRS ? st_cur_ir + 1u : 0u;
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
         if (!FX_IS_BLOCK(blk) && blk != FX_PAR)
             continue;
@@ -212,6 +234,206 @@ static int queue(uint32_t kind, uint32_t arg, uint32_t use_params)
     return 1;
 }
 
+/* ---- the cabinet's responses ---- */
+
+/* an IR's header page: 0 magic, 4 CRC-32 of 8..35 and the samples, 8 how many samples, 12 the sum of |sample| (>> 12, up),
+ * 16 the gain (a float's bits, up to 256), 20 name; the samples from the next page, 24 bits, little-endian */
+#define I_HDR 36u
+#define I_LOOK 128u                             /* bytes read at a time: three make a partition */
+#define I_WAIT (24000000u * 5u)                 /* the editor went away: 5 s without a page */
+static uint32_t ir_bits, ir_nbits, ir_got, ir_sum7, ir_abs, ir_last;    /* the page coming in */
+static uint8_t ir_full;                         /* 0 coming, 1 whole, 2 bad */
+
+static uint32_t ir_samples(const uint8_t *h) { return rd32(h + 8); }
+static int ir_hdr_ok(const uint8_t *h)
+{
+    const uint32_t n = ir_samples(h), g = rd32(h + 16);
+    return is_magic(h, 'I') && n >= 1u && n <= IR_MAX && rd32(h + 12) >= 1u && rd32(h + 12) <= n << 11 && g > 0u && g <= 0x43800000u;
+}
+static uint32_t ir_off(uint32_t k, uint32_t pg) { return IR_AT(k) + (pg / (USABLE / PAGE)) * SECTOR + pg % (USABLE / PAGE) * PAGE; }
+
+/* n bytes of samples, from 3 * first: into the CRC, and the sum of their magnitudes */
+static uint32_t ir_count(uint32_t c, const uint8_t *b, uint32_t at, uint32_t n)
+{
+    static uint32_t v;
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        c = crc32_byte(c, b[i]);
+        v = v >> 8 | (uint32_t)b[i] << 24;
+        if ((at + i) % 3u == 2u) {
+            const int32_t s = (int32_t)v >> 8;
+            run.word += (uint32_t)(s < 0 ? -s : s) & 0xFFFu;   /* (in two parts: 4096 of them pass 32 bits) */
+            ir_abs += (uint32_t)(s < 0 ? -s : s) >> 12;
+        }
+    }
+    return c;
+}
+
+int st_ir_use(uint32_t k)
+{
+    if (k >= ST_IRS || !dir_i[k].used)
+        return 0;
+    st_cur_ir = (uint8_t)k;                     /* (st_poll loads it) */
+    st_cur_dirty = 1;
+    return 1;
+}
+int st_ir_delete(uint32_t k) { return k < ST_IRS && dir_i[k].used && queue(J_DEL_IR, k, 0); }
+int st_ir_begin(uint32_t k)
+{
+    if (k >= ST_IRS || q_n) {                   /* (nothing else waiting: a page would have no place to go) */
+        st_ir_ask = k >= ST_IRS ? 2u : 3u;
+        return 0;
+    }
+    return queue(J_SAVE_IR, k, 0);
+}
+
+static void ir_ask(void)                        /* the next page */
+{
+    ir_bits = ir_nbits = ir_got = ir_sum7 = 0;
+    ir_full = 0;
+    ir_last = fx_ticks();
+    st_ir_ask = 1;
+}
+static int ir_coming(void) { return q_n && q[0].kind == J_SAVE_IR && run.in_op && !ir_full; }
+void st_ir_data(uint32_t v)
+{
+    if (!ir_coming())
+        return;
+    ir_last = fx_ticks();
+    ir_sum7 += v;
+    ir_bits |= v << ir_nbits;
+    ir_nbits += 7u;
+    if (ir_nbits >= 8u) {
+        if (ir_got < PAGE) page[ir_got] = (uint8_t)ir_bits;
+        ir_got++;
+        ir_bits >>= 8;
+        ir_nbits -= 8u;
+    }
+}
+void st_ir_page(uint32_t sum)
+{
+    if (ir_coming())
+        ir_full = ir_got == PAGE && (ir_sum7 & 0x7Fu) == sum ? 1u : 2u;
+}
+
+/* run.idx: 0 the header is to come, then an erase per sector it takes, then a page of samples each, then the header */
+static void job_save_ir(const struct job *j)
+{
+    const uint8_t *hdr = page + PAGE;
+    const uint32_t k = j->arg;
+    uint32_t bytes, pages, sectors, pg;
+    int ok = 0;
+    if (!run.in_op && run.idx == 0u) {
+        ir_ask();
+        run.in_op = 1;
+        return;
+    }
+    if (run.in_op) {                            /* a page on its way */
+        if (ir_full == 0u) {
+            if (fx_ticks() - ir_last < I_WAIT)
+                return;
+            ir_full = 2;
+        }
+        if (ir_full == 2u || (run.idx == 0u && !ir_hdr_ok(page)))
+            goto bad;
+        run.in_op = 0;
+        if (run.idx == 0u) {
+            uint32_t i;
+            bytes_cpy(page + PAGE, page, PAGE);
+            run.crc = 0xFFFFFFFFu;
+            for (i = 8; i < I_HDR; i++) run.crc = crc32_byte(run.crc, page[i]);
+            run.word = ir_abs = 0;
+            run.idx = 1;
+            return;
+        }
+    }
+    bytes = ir_samples(hdr) * 3u;
+    pages = (bytes + PAGE - 1u) / PAGE;
+    sectors = (pages + 1u + USABLE / PAGE - 1u) / (USABLE / PAGE);
+    if (run.idx <= sectors) {
+        if (!op(0, IR_AT(k) + (run.idx - 1u) * SECTOR, 0, 0, &ok)) return;
+        if (!ok) goto bad;
+        if (run.idx == 1u) dir_ir(k, 0, 0);     /* (if it is the one playing, it goes on: the block has its own copy) */
+        if (++run.idx > sectors) { ir_ask(); run.in_op = 1; }
+        return;
+    }
+    pg = run.idx - sectors;                     /* 1..pages the samples, then the header */
+    if (pg <= pages) {
+        if (!op(1, ir_off(k, pg), page, PAGE, &ok)) return;
+        if (!ok) goto bad;
+        {
+            const uint32_t at = (pg - 1u) * PAGE;
+            run.crc = ir_count(run.crc, page, at, bytes - at < PAGE ? bytes - at : PAGE);
+        }
+        run.idx++;
+        if (pg < pages) { ir_ask(); run.in_op = 1; }
+        else if (~run.crc != rd32(hdr + 4) || ir_abs + ((run.word + 0xFFFu) >> 12) != rd32(hdr + 12))
+            goto bad;
+        return;
+    }
+    if (!op(1, IR_AT(k), hdr, PAGE, &ok)) return;
+    if (!ok) goto bad;
+    dir_ir(k, 1, (const char *)hdr + 20);
+    if (ir_have == k) ir_have = IR_NONE;        /* (the one it replaces: load this) */
+    st_ir_use(k);
+    st_ir_ask = 4;
+    job_done(1);
+    st_result = 0;                              /* (st_ir_ask says it) */
+    return;
+bad:
+    if (!dir_i[k].used && st_cur_ir == k) { st_cur_ir = ST_NONE; st_cur_dirty = 1; }
+    st_ir_ask = 2;
+    job_done(0);
+    st_result = 0;
+}
+
+/* the response the cabinet should play, from flash into its block; checked whole: a bad one is not used again */
+static void job_load_ir(const struct job *j)
+{
+    const uint32_t k = j->arg;
+    uint8_t *rx;
+    if (run.idx == 0u) {
+        uint8_t h[I_HDR];
+        uint32_t i;
+        st_hw_sync();
+        if (st_hw_read(IR_AT(k), h, I_HDR) || !ir_hdr_ok(h)) goto bad;
+        run.crc = 0xFFFFFFFFu;
+        for (i = 8; i < I_HDR; i++) run.crc = crc32_byte(run.crc, h[i]);
+        run.have = rd32(h + 4);
+        ir_got = ir_samples(h) * 3u;
+        run.word = 0;                           /* (bytes read) */
+        ir_rx_begin(ir_samples(h), rd32(h + 12), rd32(h + 16));
+        run.idx = 1;
+        return;
+    }
+    if (!ir_rx_on() || !fx_bytes(FX_IR)) {      /* it plays; or the block left the chain: when it is back, again */
+        job_done(1);
+        st_result = 0;
+        return;
+    }
+    if (!(rx = ir_rx_buf()))
+        return;                                 /* the audio has not taken the last one yet */
+    if (run.word < ir_got) {
+        const uint32_t at = run.word % (3u * IR_PART), n = ir_got - run.word < I_LOOK ? ir_got - run.word : I_LOOK;
+        uint32_t i;
+        st_hw_sync();
+        if (st_hw_read(ir_off(k, 1u + run.word / PAGE) + run.word % PAGE, rx + at, n)) goto bad;
+        for (i = 0; i < n; i++) run.crc = crc32_byte(run.crc, rx[at + i]);
+        run.word += n;
+        if (run.word == ir_got || at + n == 3u * IR_PART) {
+            bytes_set(rx + at + n, 0, 3u * IR_PART - at - n);
+            ir_rx_part((run.word - 1u) / (3u * IR_PART));
+        }
+        return;
+    }
+    if (~run.crc != run.have) goto bad;
+    ir_rx_end(k);
+    return;
+bad:
+    if (st_cur_ir == k) { st_cur_ir = ST_NONE; st_cur_dirty = 1; }
+    job_done(0);
+}
+
 void st_boot(void)
 {
     uint8_t b[P_BYTES];
@@ -219,6 +441,10 @@ void st_boot(void)
     for (k = 0; k < ST_MODELS; k++) {
         if (st_hw_read(MODEL_AT(k), b, M_HDR) == 0 && is_magic(b, 'N'))
             dir_set(1, k, 1, (const char *)b + 16);
+    }
+    for (k = 0; k < ST_IRS; k++) {
+        if (st_hw_read(IR_AT(k), b, I_HDR) == 0 && ir_hdr_ok(b))
+            dir_ir(k, 1, (const char *)b + 20);
     }
     for (p = 0; p < ST_PRESETS; p++) {
         if (st_hw_read(PRESET_AT(p), b, P_BYTES) == 0 && preset_valid(b))
@@ -237,6 +463,7 @@ void st_boot(void)
         }
     }
     st_dir_dirty = 0;
+    st_ir_dirty = 0;
     if (last != ST_NONE && dir_p[last].used && st_hw_read(PRESET_AT(last), b, P_BYTES) == 0 && preset_valid(b)) {
         preset_apply(b);
         st_cur_preset = (uint8_t)last;
@@ -388,7 +615,7 @@ static int op(uint32_t kind, uint32_t off, const uint8_t *src, uint32_t n, int *
 {
     int rc;
     uint32_t end = off + (kind ? n : SECTOR);
-    if (!((off >= ST_LO && end <= ST_HI) || (off >= ST_CFG_LO && end <= ST_CFG_HI))) { *ok = 0; return 1; }
+    if (!((off >= ST_LO && end <= ST_HI) || (off >= ST_CFG_LO && end <= ST_CFG_HI) || (off >= ST_IR_LO && end <= ST_IR_HI))) { *ok = 0; return 1; }
     st_hw_sync();
     rc = st_hw_step(kind, off, src, n, !run.started);
     run.started = 1;
@@ -516,8 +743,12 @@ void st_poll(void)
 {
     struct job *j = &q[0];
     int ok, done;
-    if (!q_n)
-        return;
+    ir_want = st_cur_ir;
+    if (!q_n) {                                 /* the cabinet came into the chain, or its response changed: load it */
+        if (st_cur_ir == ST_NONE || ir_have == st_cur_ir || !fx_bytes(FX_IR))
+            return;
+        queue(J_LOAD_IR, st_cur_ir, 0);
+    }
     switch (j->kind) {
     case J_SAVE_MODEL: job_save_model(j); break;
     case J_LOAD_MODEL: job_load_model(j); break;
@@ -583,6 +814,15 @@ void st_poll(void)
         break;
     }
     case J_CFG: job_cfg(); break;
+    case J_SAVE_IR: job_save_ir(j); break;
+    case J_LOAD_IR: job_load_ir(j); break;
+    case J_DEL_IR:
+        if (op(0, IR_AT(j->arg), 0, 0, &ok)) {
+            dir_ir(j->arg, 0, 0);
+            if (st_cur_ir == j->arg) { st_cur_ir = ST_NONE; st_cur_dirty = 1; }
+            job_done(ok);
+        }
+        break;
     case J_LOG:
         log_write(j->arg, &ok, &done);
         if (done) job_done(ok);

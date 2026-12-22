@@ -12,10 +12,11 @@
  * Reverb: fx_reverb.c (GalaxiaSDK examples/reverb), with its own crossfading bypass.
  * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
  * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
+ * Cabinet: fx_ir.c, an impulse response, on the mono sum; switching crossfades. Without a response it passes.
  * Blocks 16..20: GalaxiaSDK's lo-fi, the noise gate, the fuzz, the equaliser and the resonance remover, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
  * the output. NAM's work can be shared with the second core (global parameter 3; fx_nam.c).
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
- * fades out, swaps and fades back in, 12 ms each way; NAM and the pitch crossfade over 12 ms too.
+ * fades out, swaps and fades back in, 12 ms each way; NAM, the pitch and the cabinet crossfade over 12 ms too.
  *
  * Parallel paths (block 9): the signal splits ahead of the first slot in a path, path A's blocks run on it, then
  * path B's on a copy, and the two are added. Each block exists once, so two paths cost the CPU of their blocks and
@@ -36,6 +37,7 @@
 #include "fx_mfx.h"
 #include "fx_tuner.h"
 #include "fx_hum.h"
+#include "fx_ir.h"
 
 #define DLY_LEN 52992u                          /* 1.2 s at 44.1 kHz */
 #define DLY_MIN 0.04f                           /* seconds */
@@ -50,13 +52,14 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_NAM] = {0, 568, 731, 0, 1},             /* input +8 dB, output 0 dB, at 48 kHz */
     [FX_PITCH] = {0, 36, 100, 1023},            /* +12 semitones, all wet */
     [FX_PAR] = {0, 0, PAR_LEVEL, PAR_LEVEL, 0},
+    [FX_IR] = {0, 512},                         /* 0 dB */
     [FX_LOFI] = {0, 500, 500, 600, 300, 1023},
     [FX_GATE] = {0, 512, 400, 1023, 0, 1023},   /* -55 dBFS, 80 ms, closes all the way (90 dB); all wet */
     [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
     [FX_EQ] = {0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512},   /* flat: 100 Hz, 400 Hz and 2 kHz (Q 1), 5 kHz */
     [FX_DERESO] = {0, 512, 600, 600, 400, 1023},   /* 7.5 dB above, cuts up to 10.5 dB, from 1.4 kHz, 0.3 s */
 };
-const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N,
+const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N,
                                        [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
@@ -67,6 +70,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_NAM] = {1, 1023, 1023, 0, 1},           /* (loaded: read only, fx_poll sets it) */
     [FX_PITCH] = {1, 48, 200, 1023},
     [FX_PAR] = {(1u << FX_SLOTS) - 1u, (1u << FX_SLOTS) - 1u, PAR_LEVEL_MAX, PAR_LEVEL_MAX, 1},
+    [FX_IR] = {1, 1023},
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_LOFI] = MFX_MAX,
     [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
@@ -79,7 +83,7 @@ static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
 static uint8_t lane_a, lane_b;                  /* the slots in each path, now */
 static uint8_t order[FX_SLOTS], started;        /* (all empty until the first block lays the chain out) */
-static float nam_mix, ps_mix;
+static float nam_mix, ps_mix, ir_mix;
 static float nam_open = 1.0f;                   /* NAM's output in silence (nam) */
 static uint32_t nam_still;                      /* samples of silence into it, so far */
 static uint8_t nam_rate, nam_idle = 1;        /* the rate NAM runs at; it was off (its history is stale) */
@@ -101,6 +105,7 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define NAM_BYTES (7803u * 3u * 4u + (81u * 16u + 74u * 20u) * 2u + (144u + 200u) * 4u)   /* its history + the resampler */
 #define PAR_RING 256u                           /* (a block and the longest wait) */
 #define PAR_BYTES ((PAR_RING + FRAMES_MAX) * 2u * 4u)
+#define IR_BYTES (128u * (32u * 2u * 2u * 4u + 2u * 4u + 2u * 4u + 4u) + 96u * 2u * 4u)
 #define PITCH_BYTES ((4096u + 16u) * 4u + 129u * 32u)
 /* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
  * the five first blocks all at once take 269 KiB */
@@ -117,6 +122,7 @@ static uint32_t need(uint32_t block)            /* (the modules say it too: fx_i
     case FX_NAM: return NAM_BYTES;
     case FX_PITCH: return PITCH_BYTES;
     case FX_PAR: return PAR_BYTES;
+    case FX_IR: return IR_BYTES;
     default: return block >= FX_MFX_FIRST && block < FX_BLOCKS ? mfx_bytes(block) : 0u;
     }
 }
@@ -150,6 +156,7 @@ static void attach(uint32_t block, float *mem)
     case FX_NAM: nam_attach(mem); rs_attach(mem + nam_bytes / 4u); break;
     case FX_PITCH: pitch_attach(mem); break;
     case FX_PAR: par_attach(mem); break;
+    case FX_IR: ir_attach(mem); break;
     default: if (block >= FX_MFX_FIRST) mfx_attach(block, mem);
     }
 }
@@ -173,7 +180,7 @@ static void lay_out(uint32_t want)
 int fx_init(void)
 {
     return DLY_BYTES == DLY_LEN * sizeof(int16_t) && RV_BYTES == rv_bytes && NAM_BYTES == nam_bytes + rs_bytes &&
-           PITCH_BYTES == pitch_bytes;
+           PITCH_BYTES == pitch_bytes && IR_BYTES == ir_bytes;
 }
 
 /* the blocks in these slots, and FX_PAR if any is in a path (par: the slots in either); 0: not a valid chain */
@@ -434,6 +441,19 @@ static void pitch(uint32_t frames)
     mono_out(frames, &ps_mix, on);
 }
 
+static void cabinet(uint32_t frames)
+{
+    /* (a response on its way counts as there: silence, not the bare signal, until it plays) */
+    const float on = fx_p[FX_IR][P_ON] && ir_want != IR_NONE ? 1.0f : 0.0f;
+    if ((on == 0.0f && ir_mix == 0.0f) || frames != IR_PART) {
+        ir_rest();
+        return;
+    }
+    mono_in(frames);
+    ir_process(mono, db(-24.0f + 48.0f * (float)fx_p[FX_IR][IR_LEVEL] * (1.0f / 1024.0f)));
+    mono_out(frames, &ir_mix, on);
+}
+
 void fx_poll(uint32_t now)
 {
     static uint32_t last;
@@ -539,6 +559,7 @@ static void run_slots(uint32_t slots, uint32_t frames)
         case FX_RV: reverb(frames); break;
         case FX_NAM: nam(frames); break;
         case FX_PITCH: pitch(frames); break;
+        case FX_IR: cabinet(frames); break;
         case 0: continue;                       /* empty */
         default: mfx_block(order[s], buf_l, buf_r, frames, &stereo); break;
         }

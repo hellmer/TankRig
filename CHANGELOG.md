@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Cabinet responses in `tankg_fx`** (not yet tried on a pedal): a block that convolves with an impulse response of up to
+  93 ms, with no added latency; eight, loaded from `.wav` files in the editor. They are kept at the end of the app area
+  (0x5C000), which `runtime/app.ld` now keeps apps out of; `gx_flash.py install` leaves them alone when it finds them.
 - **Bluetooth LE MIDI** (tried on a Tank-G): `#define GX_BLE 1` before including the runtime adds it (`runtime/gx_ble.c`, on
   the open stack in `bt/ble`). `tankg_fx` uses it for its editor, whose page now also connects over Web Bluetooth and
   fits a phone's screen; on an iPhone it needs the Bluefy browser (`docs/EDITOR.md`). The status line shows

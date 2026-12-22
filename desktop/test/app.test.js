@@ -38,7 +38,7 @@ function fakePedal() {
       [612, 745, 410, 432, 0, 1, pedal.used || 118, 392].forEach((v, p) => param(6, p, v));
       [[17, 47, 4], [5, 13, 98], [18, 48, 31], [4, 12, 455]].forEach(([, p, v]) => param(6, p, v));
       tell(24, 0); for (const c of "Octava") tell(25, c.charCodeAt(0)); tell(26, 1);
-      tell(30, 0); tell(119, 2);
+      tell(30, 0); tell(35, 127); tell(119, 2);
     }, 10);
   };
   pedal.plug = (state) => { for (const p of [input, output]) { p.state = state; if (access.onstatechange) access.onstatechange({ port: p }); } };
@@ -83,7 +83,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "
     console.log("a change reaches the pedal");
 
     // the list has every block; one dropped on the second place goes in there and throws none out
-    assert.equal(await page.locator(".lib").count(), 10);
+    assert.equal(await page.locator(".lib").count(), 11);
     const chain = () => page.evaluate(() => pedal.slots.join(" "));
     await page.dragAndDrop('.lib[data-lib="19"]', '.block[data-id="5"]');
     assert.equal(await chain(), "17 19 5 18 4 0 0 0");
@@ -161,7 +161,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "
     });
     for (const l of await page.evaluate(() => Object.keys(LANGS).filter((k) => k !== "es"))) {
       await page.selectOption("#lang", l);
-      for (const t of ["presets", "models", "switches", "tuner", "system", "chain"]) await page.click(`nav [data-tab="${t}"]`);
+      for (const t of ["presets", "models", "irs", "switches", "tuner", "system", "chain"]) await page.click(`nav [data-tab="${t}"]`);
       for (const id of await page.$$eval(".block", (b) => b.map((x) => x.dataset.id))) await page.click(`.block[data-id="${id}"] .name`);
       await page.evaluate(() => JSON.stringify(BLOCKS));       // (the names of the blocks that are out too)
       // the messages that did not come up here, from the source: the strings with letters only Spanish has, and what tr() gets
@@ -184,7 +184,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "
     assert.equal(await menu(), "Ver");
     console.log("the languages change on the spot, complete, and stay");
 
-    for (const t of ["presets", "models", "switches", "tuner", "system"]) {
+    for (const t of ["presets", "models", "irs", "switches", "tuner", "system"]) {
       await page.click(`nav [data-tab="${t}"]`);
       assert.equal(await page.locator("section:visible").count(), 1);
     }

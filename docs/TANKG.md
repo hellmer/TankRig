@@ -23,8 +23,8 @@
 
 Es distinto del Galaxia, cuya zona de usuario empieza en `0x7C000` y no tiene `OTP`. Lo que esto implica:
 
-- `gx_flash.py install` escribe solo `0x4000..0x7BFFF`, así que no toca `OTP`. Pisa los primeros 4 KiB de `VM`,
-  que solo usa el firmware de fábrica.
+- `gx_flash.py install` escribe solo `0x4000..0x7BFFF` (hasta `0x5BFFF` si encuentra pantallas de `tankg_fx` detrás,
+  para conservarlas), así que no toca `OTP`. Pisa los primeros 4 KiB de `VM`, que solo usa el firmware de fábrica.
 - `gx_flash.py restore` reescribe `0x4000..0xFEFFF` con tu propio backup, `OTP` incluida, con sus mismos bytes.
 - El runtime de GalaxiaSDK guarda ajustes en `0xF0000..0xF1FFF` y prepara actualizaciones MIDI en
   `0xE0000..0xE4FFF`, dentro de `USR`. La sonda los desactiva (`GX_SETTINGS 0`, `GX_MIDI_UPDATE 0`) y no escribe
@@ -216,18 +216,24 @@ desde un PC (MTU 247, 30 ms), el estado entero en 0,27 s, `ble_lost` 0, `isr_sta
 de entrada. Tras cortar la corriente también arranca, y con un
 dispositivo Bluetooth externo conectado: 612 / 698, sin bloques tarde nuevos. Falta medir el ruido en la salida analógica.
 
-## Flash de tankg_fx: presets y capturas NAM
+## Flash de tankg_fx: presets, capturas NAM y pantallas
 
-`examples/tankg_fx` guarda en 0x81000..0x82FFF y 0x86000..0xB5FFF, zonas que el firmware de fábrica deja en blanco y que
-`gx_flash.py install` no toca (llega a 0x7BFFF; la OTP está en 0xBE000). El código no borra ni escribe fuera de ese
-rango (lo comprueban `fx_store.c` y la función en RAM de `main.c`). `gx_flash.py restore` con el backup de fábrica lo
-deja como estaba, y con eso se pierden presets y capturas.
+`examples/tankg_fx` guarda en tres zonas:
+
+- 0x5C000..0x7BFFF, las pantallas: es el final de la zona de la aplicación, y `runtime/app.ld` impide que el firmware
+  llegue hasta ahí. `gx_flash.py install` la conserva si encuentra pantallas; una versión anterior del script las borra.
+- 0x81000..0x82FFF y 0x86000..0xB5FFF, los presets, las capturas y los ajustes: el firmware de fábrica las deja en
+  blanco y `gx_flash.py install` no llega a ellas. La OTP está en 0xBE000.
+
+El código no borra ni escribe fuera de esos rangos (lo comprueban `fx_store.c` y la función en RAM de `main.c`).
+`gx_flash.py restore` con el backup de fábrica los deja como estaban, y con eso se pierden presets, capturas y pantallas.
 
 | Zona | Contenido |
 |---|---|
+| 0x5C000 + k·0x4000 (k 0..7) | pantalla k, en cuatro sectores: una página de cabecera (`TGI1`, CRC-32 de los bytes 8..35 y las muestras; 8: cuántas muestras; 12: la suma de sus valores absolutos entre 4096, hacia arriba; 16: ganancia en float; 20: nombre) y hasta 4096 muestras de 24 bits a 44.118 Hz. La cabecera se escribe la última |
 | 0x86000 + k·0x2000 (k 0..15) | captura k: cabecera de 32 B (`TGN1`, CRC-32 de los pesos, 48 kHz, entrada, salida, nombre) y 1871 pesos, en dos sectores |
 | 0xA6000 | registro: entradas de 8 B, la última dice qué preset cargar al encender |
-| 0xA7000 + p·0x1000 (p 0..14) | preset p: 304 B en dos páginas (`TGP6`, CRC-32, nombre, captura, las 8 posiciones de la cadena, 6 parámetros de cada uno de los bloques 1..5 y 9..16 (en el 9, los caminos en paralelo; borrado en los presets anteriores a ellos), las 12 acciones de los pedales, los 6 de los bloques 17 y 18 y, en la segunda página, los 6 del 20 y los 12 del ecualizador (19); un `TGP3` (220 B), `TGP4` (244 B) o `TGP5` (280 B, con el ecualizador de tres bandas) se sigue leyendo, con los bloques que no tiene apagados) |
+| 0xA7000 + p·0x1000 (p 0..14) | preset p: 304 B en dos páginas (`TGP6`, CRC-32, nombre, captura, las 8 posiciones de la cadena, la pantalla + 1 (0: ninguna), 6 parámetros de cada uno de los bloques 1..5 y 9..16 (en el 9, los caminos en paralelo; borrado en los presets anteriores a ellos), las 12 acciones de los pedales, los 6 de los bloques 17 y 18 y, en la segunda página, los 6 del 20 y los 12 del ecualizador (19); un `TGP3` (220 B), `TGP4` (244 B) o `TGP5` (280 B, con el ecualizador de tres bandas) se sigue leyendo, con los bloques que no tiene apagados) |
 | 0x81000, 0x82000 | configuración de los pedales: registros de 64 B (`TGC1`, secuencia, CRC-32) en un sector; al llenarse se borra el otro y sigue allí |
 
 Los últimos 256 B de cada sector se quedan sin escribir. Borrados y escrituras van en pasos de 200 µs justo después de

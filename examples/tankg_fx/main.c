@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter, GalaxiaSDK's lo-fi, a noise gate, a
+/* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter, a cabinet (impulse
+ * responses, .wav files loaded from the editor and kept in the pedal, 8), GalaxiaSDK's lo-fi, a noise gate, a
  * fuzz, an equaliser and a resonance remover, up to eight in any order (fx_chain.c; the
  * reverb is GalaxiaSDK's examples/reverb), and a tuner, edited from the browser (tools/editor, the protocol in
  * docs/EDITOR.md). NAM can run on both cores (the editor's switch; fx_nam.c).
@@ -45,9 +46,10 @@ int nam_hw_wait(void)
     return r;
 }
 
-/* ---- the flash for fx_store.c: 0x81000..0x82FFF and 0x86000..0xB5FFF only ---- */
+/* ---- the flash for fx_store.c: 0x5C000..0x7BFFF, 0x81000..0x82FFF and 0x86000..0xB5FFF only ---- */
 #define ST_IN(off, len) (((off) >= ST_LO && (off) < ST_HI && (len) <= ST_HI - (off)) || \
-                         ((off) >= ST_CFG_LO && (off) < ST_CFG_HI && (len) <= ST_CFG_HI - (off)))
+                         ((off) >= ST_CFG_LO && (off) < ST_CFG_HI && (len) <= ST_CFG_HI - (off)) || \
+                         ((off) >= ST_IR_LO && (off) < ST_IR_HI && (len) <= ST_IR_HI - (off)))
 /* One step of an erase (op 0) or a page program (op 1), interrupts off, from RAM: start it (start) or resume it,
  * let it run for up to budget_us, then suspend it (75h, resume 7Ah: the Puya P25Q80 and most NOR parts) and give
  * the flash back to XIP; as the runtime's settings writes. 0: done; 1: suspended, call again after the next audio
@@ -142,14 +144,19 @@ void st_hw_sync(void)                           /* right after an audio block: t
 enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119,
        CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23,
        CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
-       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33, CC_PACKET = 34 };
+       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33, CC_PACKET = 34,
+       CC_CUR_IR = 35, CC_IR_BEGIN = 36, CC_IR_DATA = 37, CC_IR_PAGE = 39 };
 /* CC 32 (editor): watch block v (0 none), asked again every second while it looks; CC 33 (pedal): a view frame,
  * VIEW_LEN values one after another, after a CC 32 with the block (fx_view.h).
+ * CC 35 (pedal): the IR in use. An IR upload: CC 36 (editor) the place; then, each time the pedal says CC 39 = 1, a page of
+ * 256 bytes in CC 37s, 7 bits each, the low ones first, and CC 39 with their sum mod 128; the header page goes first
+ * (fx_store.c). The pedal ends with CC 39 = 4 (saved), 2 (refused) or 3 (busy)
  * CC 34 (pedal, over Bluetooth, after the hello): half the largest BLE-MIDI packet the link takes */
 /* block 7: the store's commands (NRPN writes, value = preset or model number) */
 #define FX_STORE 7u
 #define FX_SWITCHES_BLOCK 8u                    /* block 8: the footswitches' settings (fx_switch.h) */
-enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET };
+enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET, SC_IR_USE,
+       SC_IR_DELETE };
 
 static uint16_t ed_dirty[FX_BLOCKS];        /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end;
@@ -234,6 +241,7 @@ static void ed_dump(void)
     ed_live = 1;
     ed_all_params();
     st_dir_dirty = (1u << ST_PRESETS) - 1u | ((1u << ST_MODELS) - 1u) << 16;
+    st_ir_dirty = (1u << ST_IRS) - 1u;
     st_cur_dirty = 1;
     fs_dirty = (uint16_t)((1u << FS_PARAMS) - 1u);
     ed_dump_end = 1;
@@ -250,6 +258,8 @@ static void store_cmd(uint32_t cmd, uint32_t v)
     case SC_MODEL_USE: ok = !nam_receiving && st_model_use(v); break;
     case SC_MODEL_DELETE: ok = st_model_delete(v); break;
     case SC_MODEL_TARGET: st_model_target(v); break;
+    case SC_IR_USE: ok = st_ir_use(v); break;
+    case SC_IR_DELETE: ok = st_ir_delete(v); break;
     }
     if (!ok && !st_result)
         st_result = 2;
@@ -294,6 +304,11 @@ static void ed_send(void)                   /* a few messages a call, while the 
         ed_mark(FX_NAM, NAM_LOADED);
         return;
     }
+    if (st_ir_ask) {
+        ed_cc(CC_IR_PAGE, st_ir_ask);
+        st_ir_ask = 0;
+        return;
+    }
     if (st_applied) {                           /* a preset or a model's settings changed parameters */
         st_applied = 0;
         ed_all_params();
@@ -308,15 +323,16 @@ static void ed_send(void)                   /* a few messages a call, while the 
         ed_cc(CC_DATA_LSB, fs_cfg[q] & 0x7Fu);
         return;
     }
-    if (st_dir_dirty) {                         /* a directory entry: CC 24 id, CC 25 its name's characters, CC 26 */
+    if (st_dir_dirty | st_ir_dirty) {                         /* a directory entry: CC 24 id, CC 25 its name's characters, CC 26 */
         static char name[ST_NAME];
         static uint8_t id, at, live;
         if (ed_room() < 24u)
             return;
         if (!live) {
+            const uint32_t d = st_dir_dirty ? st_dir_dirty : st_ir_dirty;
             uint32_t bit = 0;
-            while (!(st_dir_dirty >> bit & 1u)) bit++;
-            id = (uint8_t)(bit < 16u ? bit : 64u + bit - 16u);
+            while (!(d >> bit & 1u)) bit++;
+            id = (uint8_t)(!st_dir_dirty ? 96u + bit : bit < 16u ? bit : 64u + bit - 16u);
             live = (uint8_t)(1u + st_entry(id, name));
             at = 0;
             ed_cc(CC_ENTRY, id);
@@ -325,7 +341,8 @@ static void ed_send(void)                   /* a few messages a call, while the 
             ed_cc(CC_CHAR, (uint32_t)name[at++]);
         if (live == 1u || at >= ST_NAME || !name[at]) {
             ed_cc(CC_ENTRY_END, live - 1u);
-            st_dir_dirty &= ~(1u << (id < 64u ? id : id - 64u + 16u));
+            if (id >= 96u) st_ir_dirty &= (uint8_t)~(1u << (id - 96u));
+            else st_dir_dirty &= ~(1u << (id < 64u ? id : id - 64u + 16u));
             live = 0;
         }
         return;
@@ -334,6 +351,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         st_cur_dirty = 0;
         ed_cc(CC_CUR_PRESET, st_cur_preset);
         ed_cc(CC_CUR_MODEL, st_cur_model);
+        ed_cc(CC_CUR_IR, st_cur_ir);
         return;
     }
     if (st_result) {
@@ -434,6 +452,9 @@ static void ed_message(uint32_t link, uint32_t pkt)
     }
     switch (cc) {
     case CC_NAM_BEGIN: case CC_NAM_DATA: case CC_NAM_END: nam_rx(cc, v); break;
+    case CC_IR_BEGIN: st_ir_begin(v); break;
+    case CC_IR_DATA: st_ir_data(v); break;
+    case CC_IR_PAGE: st_ir_page(v); break;
     case CC_BLOCK: ed_rx[link].block = (uint8_t)v; break;
     case CC_PARAM: ed_rx[link].param = (uint8_t)v; break;
     case CC_DATA_MSB: ed_rx[link].msb = (uint8_t)v; break;
@@ -612,7 +633,7 @@ static void panel_poll(void)
  * yellow; the tuner: cyan; nothing: dark. While tuning, all red or green (dark with no note). ---- */
 static const uint8_t block_rgb[FX_BLOCKS][3] = {
     [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
-    [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
+    [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_IR] = {0xB0, 0x8A, 0x62}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
     [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9},
 };
 #define LED_BRIGHT 3u                           /* the colour >> this: a WS2812 at full is blinding */

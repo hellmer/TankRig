@@ -74,7 +74,7 @@ const server = createServer((q, r) => { r.setHeader("content-type", "text/html")
 await new Promise((r) => server.once("listening", r));
 const browser = await chromium.launch(), shots = process.argv[2];
 try {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ locale: "es-ES", viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(fakeBluetooth);
@@ -87,7 +87,7 @@ try {
   assert.equal(await page.evaluate(() => out.max), 182);
   assert.equal(await page.evaluate(() => pedal.sizes[0] <= 20), true);
   console.log("connects with Bluetooth alone and reads the state");
-  for (const t of ["chain", "presets", "models", "switches", "tuner", "system"]) {
+  for (const t of ["chain", "presets", "models", "irs", "switches", "tuner", "system"]) {
     await page.tap(`nav [data-tab="${t}"]`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(wide <= 0, t + " is " + wide + " px too wide");

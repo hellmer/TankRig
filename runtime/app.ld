@@ -3,7 +3,7 @@
  * region opened up to the stacks' guard band: 432 KiB for .data and .bss (the effect's buffers). */
 MEMORY
 {
-    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
+    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x57000    /* to 0x5B120 of the flash: tankg_fx keeps its IRs from 0x5C000 */
     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x6000
     RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 0x6C000
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x1000    /* then GX_DBG's words at 0x01C7D000 (gx_runtime.c) */

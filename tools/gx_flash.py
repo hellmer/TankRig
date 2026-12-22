@@ -34,6 +34,7 @@ HEAD_END, KEY_MAC = 0x4000, 0xFF000
 SECTOR, BLOCK, PAGE = 0x1000, 0x10000, 0x100
 MAILBOX, MAILBOX_LEN = 0x01C7FD80, 0x80          # boot request and update record (RAM)
 CHIP_KEY, FLASH_ID = 0x980F, 0x856014           # every Galaxia (and FM-1) seen so far
+IR_LO = 0x5C000
 WL82_LOADER_SHA256 = "d41da6126760c9d66660bcc0cac8d27d221806c5e369a8036921efe68dca5376"
 
 
@@ -235,7 +236,14 @@ def main():
         raise SystemExit("this pedal's boot head differs from the backup's: wrong backup? nothing written")
     if a.cmd == "install":
         image = jl_package.image_from_backup(Path(a.app).read_bytes(), stock)
-        p.program(image, 0x7C000)               # the app area, and the settings areas after it erased
+        # the app area, and the settings areas after it erased; but tankg_fx keeps cabinet responses at the end of it
+        # (examples/tankg_fx/fx_store.h): those stay, if the new firmware does not reach them
+        end = 0x7C000
+        slots = [before[a:a + 0x4000] for a in range(IR_LO, end, 0x4000)]
+        if any(s[:4] == b"TGI1" for s in slots) and image[IR_LO:end] == b"\xff" * (end - IR_LO):
+            print("keeping the %d cabinet responses in the pedal" % sum(s[:4] == b"TGI1" for s in slots))
+            end = IR_LO
+        p.program(image, end)
     else:
         p.program(stock, KEY_MAC)
     p.restart()

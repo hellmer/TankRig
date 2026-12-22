@@ -28,6 +28,8 @@
 #define ST_CFG_LO 0x81000u                      /* the footswitch settings: two sectors */
 #define ST_CFG_HI 0x83000u
 #define ST_CFG_MAX 48u                          /* bytes of settings */
+extern uint8_t st_cfg_flags;                    /* saved with them, in a byte older versions write as 0: bit 0 the
+                                                 * idle-noise remover is off */
 
 /* the flash, from main.c: one erase (op 0, a 4 KiB sector) or page-program (op 1) step, 0 done, 1 call again
  * (suspended), < 0 failed; a read (0 ok); and a wait for the end of the next audio block */

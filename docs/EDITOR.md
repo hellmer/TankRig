@@ -177,7 +177,7 @@ ahora, con los tiempos, se guarda además en flash 1,5 s después del último ca
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
-reserva de RAM (384 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
+reserva de RAM (383 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
 quepan (el editor marca en la lista los que no caben). Un bloque que entra o cambia de sitio en la reserva
 empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
 bloques que salen (así una cadena que cabe no pasa por una que no), pone los nuevos en posiciones vacías (encima de otro lo
@@ -189,7 +189,7 @@ página muestre el que vale).
 
 | Bloque | Parámetros (0..1023 salvo que se diga) |
 |---|---|
-| 0 general | 0 volumen; 1 mute (0/1); 2 afinador (0/1, silencia la salida); 3 segundo núcleo para NAM (0/1); 4 a 11 el bloque en la posición 1 a 8 de la cadena (número de bloque; 0 vacía) |
+| 0 general | 0 volumen; 1 mute (0/1); 2 afinador (0/1, silencia la salida); 3 segundo núcleo para NAM (0/1); 4 a 11 el bloque en la posición 1 a 8 de la cadena (número de bloque; 0 vacía); 12 quitar el zumbido en silencio (0/1; 1 de fábrica; no va en los presets, se guarda con los pedales) |
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |

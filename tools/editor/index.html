@@ -251,7 +251,7 @@ const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
 const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8, TUNER: 9 };
 const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_DOUBLE = 13;
 // block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
-const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4;
+const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4, G_HUM = 12;
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
 const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 55 };
 const BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, 5, 16];
@@ -321,7 +321,7 @@ const BLOCKS = {
 };
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
-const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
+const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
                 4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
                 16: [0, 500, 500, 600, 300, 1023],
@@ -1144,6 +1144,14 @@ function renderGlobal() {
   t.onclick = () => { setParam(0, G_CPU1, c1 ? 0 : 1); render(); };
   c.append(t);
   g.append(c);
+  if (state[0][G_HUM] == null) return;    // (a firmware without it never sends it)
+  const h = !!state[0][G_HUM], d = document.createElement("div"), u = document.createElement("button");
+  d.className = "param";
+  d.innerHTML = `<label><span>Quitar el zumbido en silencio</span><b>${h ? "automático, en todos los presets" : "apagado"}</b></label>`;
+  u.className = "toggle" + (h ? " on" : ""); u.style.setProperty("--c", "var(--ok)"); u.textContent = h ? "ON" : "OFF";
+  u.onclick = () => { setParam(0, G_HUM, h ? 0 : 1); render(); };
+  d.append(u);
+  g.append(d);
 }
 
 // ---- the tuner: the pedal sends the frequency; the note and the cents are worked out here (A4 = 440 Hz) ----

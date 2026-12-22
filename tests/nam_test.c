@@ -16,6 +16,7 @@ static float rnd(void) { seed = seed * 1103515245u + 12345u; return (float)((int
 static int refuse;
 int nam_hw_run(void (*fn)(uint32_t), uint32_t arg) { if (refuse && seed++ % 3u == 0) return 0; fn(arg); return 1; }
 int nam_hw_wait(void) { return 0; }
+uint32_t fx_ticks(void) { return 0; }
 
 static float in[N], ref[N], one[N], out[N];
 static void play(float *o, int cores)

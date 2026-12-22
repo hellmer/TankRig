@@ -29,6 +29,7 @@
 #include "fx_resample.h"
 #include "fx_mfx.h"
 #include "fx_tuner.h"
+#include "fx_hum.h"
 
 #define DLY_LEN 52992u                          /* 1.2 s at 44.1 kHz */
 #define DLY_MIN 0.04f                           /* seconds */
@@ -36,7 +37,7 @@
 #define FRAMES_MAX 128u
 
 volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
-    [FX_GLOBAL] = {1023, 0, 0, 1, FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV, 0, 0, 0},
+    [FX_GLOBAL] = {1023, 0, 0, 1, FX_PITCH, FX_OD, FX_NAM, FX_DLY, FX_RV, 0, 0, 0, 1},
     [FX_OD] = {0, 400, 600, 512},
     [FX_DLY] = {0, 400, 400, 400, 700},
     [FX_RV] = {0, 512, 512, 400, 0, 768},
@@ -52,7 +53,7 @@ const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N,
                                        [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
-                   FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1},   /* (slots: 0 empty) */
+                   FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, 1},   /* (slots: 0 empty) */
     [FX_OD] = {1, 1023, 1023, 1023},
     [FX_DLY] = {1, 1023, 1023, 1023, 1023},
     [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
@@ -70,10 +71,13 @@ static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
 static uint8_t order[FX_SLOTS], started;        /* (all empty until the first block lays the chain out) */
 static float nam_mix, ps_mix;
+static float nam_open = 1.0f;                   /* NAM's output in silence (nam) */
+static uint32_t nam_still;                      /* samples of silence into it, so far */
 static uint8_t nam_rate, nam_idle = 1;        /* the rate NAM runs at; it was off (its history is stale) */
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
 static uint32_t dly_quiet;
+#define NAM_STILL 11025u
 #define LIM_CEIL 0.97724f                       /* -0.2 dBFS */
 static float lim_g = 1.0f;                      /* the output limiter's gain */
 #define RAM3 __attribute__((section(".bss.ram3")))      /* (runtime/app.ld) */
@@ -87,7 +91,7 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define PITCH_BYTES ((4096u + 16u) * 4u + 129u * 32u)
 /* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
  * the five first blocks all at once take 269 KiB */
-#define POOL_BYTES (384u * 1024u)                /* (12 KiB went to the editor's view, fx_view.c, 8 to Bluetooth) */
+#define POOL_BYTES (383u * 1024u)                /* (12 KiB went to the editor's view, fx_view.c, 8 to Bluetooth, 1 to fx_hum.c) */
 static float pool[POOL_BYTES / 4u] __attribute__((aligned(8)));
 static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */
 static volatile uint32_t in_chain;              /* bit per block: holding its memory now */
@@ -347,6 +351,7 @@ static void nam(uint32_t frames)
     const float k = 1.0f / 1023.0f, on = fx_p[FX_NAM][P_ON] && (nam_loaded() || nam_loading()) ? 1.0f : 0.0f;
     const uint8_t rate = fx_p[FX_NAM][NAM_RATE48] != 0;
     struct nam_gains g;
+    uint32_t n;
     if (on == 0.0f && nam_mix == 0.0f) {
         rs_reset();                             /* (the next start resamples from silence) */
         nam_rate = rate;
@@ -369,12 +374,24 @@ static void nam(uint32_t frames)
     g.in = db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k);
     g.out = db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k);
     mono_in(frames);
+    for (n = 0; n < frames && mono[n] < 1e-6f && mono[n] > -1e-6f; n++)
+        ;
+    nam_still = n < frames ? 0u : nam_still < NAM_STILL ? nam_still + frames : nam_still;
     if (nam_rate)                               /* a 48 kHz capture: run it at 48 kHz */
         rs_process(mono, frames, nam48, &g);
     else {
         rs_reset();
         nam_process(mono, frames, g.in, g.out);
     }
+    /* silence in, silence out: the capture's constant output and the rounding of its 16-bit layers, which repeats every
+     * sub-block, are a faint whistle at multiples of 344.5 Hz (heard on a pedal). After 0.25 s of silence, longer than
+     * the model remembers, the output fades out (12 ms); it comes back in 1.5 ms, which the block's delay covers */
+    if (nam_still >= NAM_STILL || nam_open < 1.0f)
+        for (n = 0; n < frames; n++) {
+            nam_open += nam_still >= NAM_STILL ? -1.0f / 512.0f : 1.0f / 64.0f;
+            nam_open = mfx_clamp(nam_open, 0.0f, 1.0f);
+            mono[n] *= nam_open;
+        }
     mono_out(frames, &nam_mix, on);
 }
 
@@ -438,10 +455,13 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
     if (frames > FRAMES_MAX)
         frames = FRAMES_MAX;
     for (n = 0; n < frames; n++)
-        buf_l[n] = buf_r[n] = (float)in[2 * n] * to_f;
+        buf_l[n] = (float)in[2 * n] * to_f;
     stereo = 0;
     if (fx_p[FX_GLOBAL][G_TUNER])               /* the tuner listens to the input itself */
         tuner_feed(buf_l, frames);
+    hum_process(buf_l, frames, fx_p[FX_GLOBAL][G_HUM]);
+    for (n = 0; n < frames; n++)
+        buf_r[n] = buf_l[n];
     nam_cpu1(fx_p[FX_GLOBAL][G_CPU1] != 0);
 
     /* the chain order: a change fades the output out over one block, then swaps and fades back in */

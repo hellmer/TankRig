@@ -69,6 +69,7 @@ static struct {                                 /* the job running: q[0] */
 static uint8_t page[2u * PAGE];                 /* (a preset takes two) */
 static uint8_t cfg_blob[ST_CFG_MAX], cfg_len, cfg_queued, cfg_sector;
 static uint32_t cfg_pos, cfg_seq;
+uint8_t st_cfg_flags;
 static void job_done(int ok);
 static int op(uint32_t kind, uint32_t off, const uint8_t *src, uint32_t n, int *ok);
 
@@ -292,6 +293,7 @@ int st_cfg_boot(void *dst, uint32_t n)
                     cfg_seq = seq;
                     cfg_sector = (uint8_t)sec;
                     cfg_len = r[7];
+                    st_cfg_flags = r[6];
                     bytes_cpy(cfg_blob, r + 12, r[7]);
                 }
             }
@@ -327,7 +329,7 @@ static void job_cfg(void)
         page[0] = 'T'; page[1] = 'G'; page[2] = 'C'; page[3] = '1';
         cfg_seq = (cfg_seq + 1u) & 0xFFFFu;
         page[4] = (uint8_t)cfg_seq; page[5] = (uint8_t)(cfg_seq >> 8);
-        page[6] = 0; page[7] = cfg_len;
+        page[6] = st_cfg_flags; page[7] = cfg_len;
         bytes_cpy(page + 12, cfg_blob, cfg_len);
         wr32(page + 8, cfg_crc(page));
         cfg_queued = 0;                         /* (a change from here on queues another) */

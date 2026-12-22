@@ -30,6 +30,7 @@
 #include "fx_store.h"
 #include "fx_switch.h"
 #include "fx_tuner.h"
+#include "fx_hum.h"
 
 /* the second core for NAM (fx_nam.h): the CPU1 API is this translation unit's own */
 int nam_hw_run(void (*fn)(uint32_t), uint32_t arg)
@@ -452,6 +453,10 @@ static void ed_message(uint32_t link, uint32_t pkt)
         if (fx_set(block, param, val)) {
             if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS)
                 ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
+            if (block == FX_GLOBAL && param == G_HUM && st_cfg_flags != !val) {
+                st_cfg_flags = !val;            /* kept with the footswitches' settings, in every preset */
+                fs_changed = 1;
+            }
         } else if (block < FX_BLOCKS && param < fx_nparams[block]) {
             ed_mark(block, param);              /* refused: tell the editor the value that stands */
         }
@@ -497,6 +502,7 @@ static void app_init(void)
     fs_defaults();
     st_cfg_boot(fs_cfg, sizeof fs_cfg);         /* the saved footswitch settings, if any */
     fs_changed = 0;
+    fx_p[FX_GLOBAL][G_HUM] = !(st_cfg_flags & 1u);
     st_boot();                                  /* (before the audio: the last preset's parameters) */
     if (GX_DBG[DBG_P3RST] & 4u) {               /* the watchdog reset us (P3 reset source, kept by the runtime
                                                  * before .bss is cleared): start with NAM off, in case it was that */
@@ -738,6 +744,9 @@ static void app_status(void)
     gx_putd("cpu1=", stats[5]);
     if (fx_p[FX_GLOBAL][G_TUNER])
         gx_putd("tuner_chz=", tuner_chz);
+    gx_putd("hum=", fx_p[FX_GLOBAL][G_HUM]);
+    gx_putd("hum_level_ppm=", hum_level);
+    gx_putd("hum_open=", hum_open);
     gx_putd("vol=", fx_p[FX_GLOBAL][G_VOLUME]);
     gx_putd("peak_in=", (uint32_t)peak_in);
     gx_putd("peak_out=", (uint32_t)peak_out);

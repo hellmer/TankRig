@@ -9,7 +9,7 @@
  * Blocks and parameters are numbered as in the editor's MIDI protocol (docs/EDITOR.md); 6, 7 and 8 are the
  * protocol's meters, store and footswitches, not blocks of the chain:
  *   block 0 global: 0 volume, 1 mute, 2 tuner (mutes the output), 3 second core for NAM, 4..11 the block in chain
- *                   slot 1..8 (0 empty)
+ *                   slot 1..8 (0 empty), 12 the idle-noise remover (fx_hum.c; on by default, kept in flash)
  *   block 1 overdrive: 0 on, 1 drive, 2 tone, 3 level
  *   block 2 delay: 0 on, 1 time, 2 repeats, 3 mix, 4 tone of the repeats
  *   block 3 reverb: 0 on, 1 decay, 2 tone, 3 mix, 4 predelay, 5 size
@@ -27,9 +27,9 @@
 enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
 #define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
-#define FX_PARAMS 12u
+#define FX_PARAMS 13u
 #define FX_IS_BLOCK(b) ((b) >= FX_OD && (b) < FX_BLOCKS && ((b) <= FX_PITCH || (b) >= FX_MFX_FIRST))
-enum { G_VOLUME, G_MUTE, G_TUNER, G_CPU1, G_SLOT1, G_N = G_SLOT1 + FX_SLOTS };
+enum { G_VOLUME, G_MUTE, G_TUNER, G_CPU1, G_SLOT1, G_HUM = G_SLOT1 + FX_SLOTS, G_N };
 enum { P_ON, OD_DRIVE = 1, OD_TONE, OD_LEVEL, OD_N };
 enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };

@@ -8,7 +8,9 @@
  * Every fourth block (11.6 ms) it looks at the last 256 samples (Hann window, FFT: 172 Hz a bin; each bin's power
  * averaged over the last looks, 60 ms), compares each bin with the average of the bins around it (a third of an octave), and takes the four peaks that stand out most. Four
  * bell filters (Q 5) follow them: a filter that is cutting keeps its frequency while its peak stays within a bin and
- * a half; a free one moves to a new peak. A cut grows in about 20 ms and lets go as the release says. */
+ * a half; a free one moves to a new peak. A cut grows in about 20 ms and lets go as the release says. Under -80 dBFS
+ * (the input shut, fx_hum.c) there is nothing to clean: no look, and the filters let go (they used to chase the peaks
+ * of what an amp capture leaves in silence: 16 per mille for nothing). */
 #include "fx_multi.h"
 #include "fx_biquad.h"
 
@@ -16,9 +18,11 @@
 #define LOG2N 8u
 #define BANDS 4u
 #define LOOK_EVERY 4u                           /* blocks */
+#define QUIET 1e-4f                             /* -80 dBFS */
+#define TOP_MIN -44.0f                          /* the same for a sine, as a bin's power in dB: 36 dB more */
 
 struct state {
-    uint32_t started, pos, blocks;
+    uint32_t started, pos, blocks, loud, begun; /* loud: over QUIET since the last look; begun: that look is on */
     float ring[N];
     float re[N], im[N], tw[N / 2][2];
     float pw[N / 2], db[N / 2], sum[N / 2 + 1];   /* each bin's power, averaged over the looks (60 ms) */
@@ -71,7 +75,7 @@ static void look_begin(struct state *s)        /* the window and the FFT's first
     fft(s, 2u, 16u);
 }
 
-static void look(struct state *s, const struct mfx_knobs *k)   /* the rest of the FFT, the peaks, the filters */
+static void look(struct state *s, const struct mfx_knobs *k, uint32_t listen)   /* the rest of the FFT, the peaks, the filters */
 {
     const float thr = 12.0f - 9.0f * k->main, depth = 18.0f * k->a;
     const float rel = 1.0f - mfx_expo(k->c, 0.0116f, 0.21f);     /* per look: 11.6 ms against 1 s .. 55 ms */
@@ -79,16 +83,16 @@ static void look(struct state *s, const struct mfx_knobs *k)   /* the rest of th
     const uint32_t hi = (uint32_t)(12000.0f * (float)N / MFX_SR);
     uint32_t i, b, npk = 0;
     float top = -200.0f, ex[BANDS] = {0}, at[BANDS] = {0};
-    fft(s, 32u, N);
+    if (listen) fft(s, 32u, N);
     s->sum[0] = 0.0f;
-    for (i = 0; i < N / 2; i++) {               /* each bin's level in dB, and a running sum for the averages */
+    for (i = 0; listen && i < N / 2; i++) {     /* each bin's level in dB, and a running sum for the averages */
         s->pw[i] += 0.2f * (s->re[i] * s->re[i] + s->im[i] * s->im[i] - s->pw[i]);   /* (one look of noise is too
                                                  * jagged: its bins scatter by 5 to 10 dB) */
         s->db[i] = 3.0103f * log2_fast(s->pw[i] + 1e-12f);
         if (i >= lo && s->db[i] > top) top = s->db[i];
         s->sum[i + 1] = s->sum[i] + s->db[i];
     }
-    for (i = lo; i <= hi && i + 1u < N / 2; i++) {
+    for (i = lo; top > TOP_MIN && i <= hi && i + 1u < N / 2; i++) {
         uint32_t w = i / 12u > 2u ? i / 12u : 2u, a = i > w ? i - w : 0u, z = i + w + 1u < N / 2 ? i + w + 1u : N / 2;
         float around, e;
         if (s->db[i] < s->db[i - 1] || s->db[i] < s->db[i + 1] || s->db[i] < top - 50.0f)
@@ -147,12 +151,16 @@ static void process(void *p, float *l, float *r, uint32_t frames, const struct m
     for (n = 0; n < frames; n++) {              /* what it listens to: the left side (or the only one) */
         s->ring[s->pos] = l[n];
         s->pos = (s->pos + 1u) & (N - 1u);
+        if (l[n] > QUIET || l[n] < -QUIET) s->loud = 1;
     }
-    if (++s->blocks == LOOK_EVERY - 1u)         /* (split over two blocks: half the peak load) */
-        look_begin(s);
+    if (++s->blocks == LOOK_EVERY - 1u) {       /* (split over two blocks: half the peak load) */
+        s->begun = s->loud;
+        s->loud = 0;
+        if (s->begun) look_begin(s);
+    }
     else if (s->blocks >= LOOK_EVERY) {
         s->blocks = 0;
-        look(s, k);
+        look(s, k, s->begun);
     }
     for (b = 0; b < BANDS; b++) {
         if (s->cut[b] == 0.0f)

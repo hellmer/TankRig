@@ -109,8 +109,8 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define PAR_BYTES ((PAR_RING + FRAMES_MAX) * 2u * 4u)
 #define IR_BYTES (128u * (32u * 2u * 2u * 4u + 2u * 4u + 2u * 4u + 4u) + 96u * 2u * 4u)
 #define PITCH_BYTES ((4096u + 16u) * 4u + 129u * 32u)
-/* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
- * the five first blocks all at once take 269 KiB */
+/* the pool: the chain holds as much as fits. The eight blocks that ask for most, in two paths, take 357 KiB; build.sh
+ * says how much RAM is left outside it */
 #define POOL_BYTES (383u * 1024u)                /* (12 KiB went to the editor's view, fx_view.c, 8 to Bluetooth, 1 to fx_hum.c) */
 static float pool[POOL_BYTES / 4u] __attribute__((aligned(8)));
 static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */

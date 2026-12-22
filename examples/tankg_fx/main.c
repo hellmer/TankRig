@@ -107,13 +107,12 @@ static RAMFN int st_step_ram(uint32_t op, uint32_t off, const uint8_t *src, uint
 static uint32_t st_max_us, st_steps;            /* the longest step (interrupts off), for the status line */
 int st_hw_step(uint32_t op, uint32_t off, const uint8_t *src, uint32_t n, uint32_t start)
 {
-    static uint8_t buf[256];                    /* (RAM: the source must stay readable with XIP off) */
-    uint32_t f, t0 = fm1_ticks(), dt, i;
+    uint32_t f, t0 = fm1_ticks(), dt;
     int rc;
-    if (op && start)
-        for (i = 0; i < n && i < sizeof buf; i++) buf[i] = src[i];
+    if (op && (uint32_t)(uintptr_t)src >= 0x02000000u)
+        return -1;                              /* (not RAM: the source must stay readable with XIP off) */
     f = irq_save();
-    rc = FL_FAR(st_step_ram)(op, off, buf, n, start, 200u);
+    rc = FL_FAR(st_step_ram)(op, off, src, n, start, 200u);
     irq_restore(f);
     dt = (fm1_ticks() - t0) / 24u;
     if (dt > st_max_us) st_max_us = dt;
@@ -473,7 +472,7 @@ static void stats_update(uint32_t now_ms)
     stats[1] = (uint16_t)((uint64_t)peak * 1000u / BLOCK_TICKS);
     /* in use: everything but the blocks' pool, plus what the chain holds of it */
     stats[2] = (uint16_t)(((uint32_t)(uintptr_t)_bss_end - 0x01C08000u - fx_pool_bytes() + fx_pool_used() + 1023u) / 1024u);
-    stats[3] = 0x6C000u / 1024u;
+    stats[3] = (uint16_t)(((uint32_t)(uintptr_t)_guard0 - 0x01C08000u) / 1024u);
     stats[4] = (uint16_t)(load.late > 16383u ? 16383u : load.late);
     stats[5] = (uint16_t)(!fx_p[FX_GLOBAL][G_CPU1] ? 0u : fm1_cpu1_on ? 1u : 2u);
     stats[6] = (uint16_t)((fx_pool_used() + 1023u) / 1024u);

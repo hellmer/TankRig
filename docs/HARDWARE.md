@@ -15,7 +15,7 @@ Everything here was checked on a real pedal (2026-10-30 and 31). The Elemental P
 | SoC | JieLi WL82 / AC791N family, LQFP48 (marked C188612-11B8); chip key 0x980F |
 | CPU | pi32v2 with a single-precision FPU (`-mcpu=r3 -mfprev1`); 24 MHz crystal |
 | Flash | 1 MiB SPI NOR (JEDEC 0x856014), in the package; executes in place at 0x02000000 |
-| RAM | 0x01C00000-0x01C7FFFF; with the runtime: 24 KiB RAM code window, 432 KiB for data and buffers, two 24 KiB stacks |
+| RAM | 0x01C00000-0x01C7FFFF; with the runtime: 24 KiB RAM code window, 452 KiB for data and buffers, the main loop's stack (3.75 KiB) and the interrupts' (7.75 KiB) |
 | Boot | ROM -> the boot loader in flash (0x0000-0x3FFF, with its settings) -> app at 0x02000120 |
 | Bootloader | ROM USB loader, "WL82 UBOOT1.00" (4c4a:8057): entered by the soft key SysEx F0 22 24 35 7D F7, or by the request "usb_update_mode" at 0x01C7FD80 and a PMU reset |
 | Flash layout | 0x0000-0x3FFF boot head (never written); 0x4000-0x7BFFF app area (the app, then its VM and BTIF regions); 0x7C000-0xFEFFF user region, blank on a stock pedal; 0xFF000 key area. Updates over MIDI rewrite 0x4000-0x92FFF (blank above 0x7C000) and stage their loader at 0xE0000-0xE4FFF: a firmware keeps its own data out of both |

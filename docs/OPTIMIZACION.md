@@ -11,7 +11,7 @@ anterior, con la misma entrada.
 - Los float viven en los 16 registros generales y no hay multiplicación-suma fusionada. Un bucle que necesita más de
   unos 13 valores vivos hace *spills* a la pila: hay que mirarlo en el ensamblador
   (`clang -target pi32v2 -mcpu=r3 -mfprev1 -O2 -S`), contar instrucciones por multiplicación y buscar `Folded Spill`.
-- 432 KiB de RAM para todo (`.data` + `.bss`). El editor enseña cuánta queda.
+- 452 KiB de RAM para todo (`.data` + `.bss`). El editor enseña cuánta queda.
 - Coma flotante solo en la interrupción de audio. El bucle principal no guarda el estado de la FPU, así que ahí solo
   enteros, también para mover pesos (como palabras de 32 bits).
 
@@ -114,15 +114,15 @@ anterior, con la misma entrada.
   su escala reduciendo su anillo a la mitad varias veces, y lo hacía con el anillo entero, casi todo ceros. Ahora solo toca lo escrito
   hasta entonces (misma salida bit a bit; en el peor modelo de prueba, 142.000 muestras pasan a 28.000 en ese bloque).
   Con eso, en el pedal: ninguno tarde en dos pasadas (picos de 925 ‰; antes 2809), ni en el arranque.
-- **Escenas** (`fx_scene.c`): solo son valores, 126 bytes cada una (504 en `.bss.ram3`); la que suena vive en `fx_p`, así
+- **Escenas** (`fx_scene.c`): solo son valores, 126 bytes cada una (504 en total); la que suena vive en `fx_p`, así
   que el audio no sabe que existen y no cuestan CPU. Cambiar escribe `fx_p` justo después de un bloque de audio. Como mueve
   muchos mandos de golpe y muy lejos, los que saltaban ahora se deslizan: entrada y salida de NAM, filtros del
   ecualizador, del fuzz y de las antirresonancias (coeficientes interpolados, solo en el bloque en que cambian), mezcla del pitch; el
   tipo de fuzz y el tamaño y el predelay de la reverb pasan por un fundido. Con los mandos quietos, la misma salida de antes
   y el mismo trabajo. `tests/scene_test.c`. Medido en el pedal (`tools/tg_cpu.py changes`, dos pasadas): encender y apagar seis bloques de una
   vez, ninguno tarde y 879 ‰ de pico; la carga de un preset, igual que antes (588 y 591 ‰).
-- **Reserva**: 383 KiB (12 KiB van a la vista del editor, 8 al Bluetooth y 1 al quitazumbidos), lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
-  alineados a 8 bytes.
+- **Reserva**: 383 KiB (12 KiB van a la vista del editor, 8 al Bluetooth y 1 al quitazumbidos), lo que deja libre el resto del firmware. Los bloques empiezan
+  alineados a 8 bytes. La cadena de ocho bloques que más pide hoy ocupa 357 KiB.
 - **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y
   `.bss.ram3`, 11 KiB entre los datos que sobreviven a un reinicio y los del cargador. Se ponen a cero al arrancar,
   como `.bss`. Ahí están los pesos NAM, el afinador, el detector del pitch, el anillo de grabación USB y los buffers
@@ -132,6 +132,17 @@ anterior, con la misma entrada.
   y se comparan en 9 sitios. En el pedal, en milésimas del bloque: 24 a 46 según los semitonos
   (+12: 39), con picos de 68 al empalmar.
 
+- **Memoria liberada** (2026-12-22): de 0,8 a 23,8 KiB libres de RAM principal y de 52 B a 1,3 KiB en `.bss.ram3`, sin
+  tocar el audio ni el formato de los presets.
+  - La pila del bucle principal tenía 23,75 KiB y como mucho usa 1,1 (`tools/stack_use.py` suma, en el binario, lo que ocupa cada función
+    por la cadena de llamadas más honda): ahora 3,75 KiB. Si se desbordara, la protección del chip reinicia el pedal; `main_stack_free`, en
+    la línea de estado, dice cuánto no se ha usado nunca.
+  - El espectro del editor: la FFT de 1024 muestras reales se hace como una de 512 complejas. 4 KiB menos y la mitad de cálculo en el
+    bucle principal; comparado con el anterior en 297.000 valores, 32 cambian en un paso (0,75 dB) y el resto son iguales.
+  - La escritura en la flash ya no copia cada página: 256 B.
+  - Medido en el pedal (en silencio): la pila principal usó 1076 B como mucho (`main_stack_free` 2764); un preset con NAM, 594 → 601 ‰
+    de media y 637 → 632 de pico, sin causa buscada para la subida; `tools/tg_cpu.py changes`, dos pasadas, ningún bloque tarde y 918 ‰ de pico (antes 907).
+
 ## Para un bloque nuevo
 
 1. Estado mínimo y del tamaño exacto; nada de buffers "por si acaso". Los buffers grandes, de la reserva común
@@ -140,4 +151,9 @@ anterior, con la misma entrada.
 3. Si está apagado, que no haga nada (o lo mínimo para volver sin ruido).
 4. Mono si la señal que le llega es mono (`stereo` en `fx_chain.c`).
 5. Mirar el bucle interior en ensamblador: sin spills, instrucciones por operación anotadas en el comentario.
-6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal.
+6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 7 medidores sin usar y cada
+   bloque gasta 2 (`stats_dirty` es de 64 bits): tres bloques más.
+7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 722. Cada parámetro nuevo son 2 B por escena, 8 en
+   total, y otros tantos de RAM; las páginas de más también ocupan RAM (`page` en fx_store.c). Cambiar el formato pide número nuevo
+   (`TGP9`), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
+8. Si el bucle principal estrena arrays locales grandes, `tools/stack_use.py`.

@@ -31,6 +31,7 @@ static void irq_restore(uint32_t f) { (void)f; }
 #define RING_PUBLISH() ((void)0)
 #define MQ 64u                                  /* (the USB ring's size, bsp/chip/usb.c) */
 static uint32_t fm1_cpu1_on, midi_in_q[MQ], mi_r, mi_w, bi_r, bi_w, bi_q[256], _bss_end[1];
+static char _guard0[1];
 static uint8_t obuf[4096];
 static uint32_t ow, oroom;
 static int ble;

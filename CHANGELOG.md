@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **RAM freed** (measured on a Tank-G over USB, not yet heard): the main loop's stack goes from 23.75 KiB to 3.75, for every example (they use at most
+  0.4 KiB of it, `tankg_fx` 1.1: `tools/stack_use.py` adds it up from the binary, and the status line's `main_stack_free` measures
+  it), so there are 452 KiB for data. `tankg_fx` also halves the buffers of its editor's spectrum: 23.8 KiB free, from 0.8. Its presets,
+  the same as before, may now grow to the 3840 bytes of their sector instead of 768.
 - **A compressor in `tankg_fx`** (measured on a Tank-G over USB, not yet heard): threshold, ratio, attack, release and level, ahead of a fuzz, an
   octave or an amp capture. Its detector holds the peaks for a whole period of a low B, so bass notes come out clean with
   the fastest settings. Presets saved by this version (`TGP8`) are not read by earlier ones; it reads all the earlier ones.

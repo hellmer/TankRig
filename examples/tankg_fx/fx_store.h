@@ -40,7 +40,7 @@ extern uint8_t st_cfg_flags;                    /* saved with them, in a byte ol
                                                  * idle-noise remover is off */
 
 /* the flash, from main.c: one erase (op 0, a 4 KiB sector) or page-program (op 1) step, 0 done, 1 call again
- * (suspended), < 0 failed; a read (0 ok); and a wait for the end of the next audio block */
+ * (suspended), < 0 failed, with src in RAM and left as it is until then; a read (0 ok); and a wait for the end of the next audio block */
 int st_hw_step(uint32_t op, uint32_t off, const uint8_t *src, uint32_t n, uint32_t start);
 int st_hw_read(uint32_t off, uint8_t *dst, uint32_t n);
 void st_hw_sync(void);

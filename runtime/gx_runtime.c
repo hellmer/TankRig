@@ -326,23 +326,27 @@ static void gx_supply(void)
 #include "gx_ble.c"
 #endif
 
-/* the interrupts' stack: how much of it was never used (painted before they start) */
+/* the stacks, the interrupts' and the main loop's: how much of each was never used (painted before the interrupts start) */
 #define GX_PAINT 0x5AC35AC3u
-extern char _sstack_lo[], _sstack_top[];
+extern char _ustack_lo[], _ustack_top[], _sstack_lo[], _sstack_top[];
 static void gx_stack_paint(void)
 {
     volatile uint32_t *p = (uint32_t *)_sstack_lo;
+    uint32_t sp;
     if (fm1_sp_in_isr())
         return;
     while (p < (uint32_t *)_sstack_top)
         *p++ = GX_PAINT;
+    __asm__ volatile("%0 = sp" : "=r"(sp));
+    for (p = (uint32_t *)_ustack_lo; (uint32_t)(uintptr_t)p + 64u < sp; p++)    /* (this one is in use: below it) */
+        *p = GX_PAINT;
 }
-static uint32_t gx_stack_free(void)
+static uint32_t gx_stack_free(const char *lo, const char *top)
 {
-    const volatile uint32_t *p = (uint32_t *)_sstack_lo;
-    while (p < (uint32_t *)_sstack_top && *p == GX_PAINT)
+    const volatile uint32_t *p = (const uint32_t *)lo;
+    while (p < (const uint32_t *)top && *p == GX_PAINT)
         p++;
-    return (uint32_t)((const char *)p - _sstack_lo);
+    return (uint32_t)((const char *)p - lo);
 }
 
 /* saved settings (gx_settings_save, below) */
@@ -394,7 +398,8 @@ static void status(void)
     gx_putd("cpu1_rejected=", fm1_cpu1_mb.rejected);
     gx_putd("cpu1_faults=", fm1_cpu1_fault.count);
 #endif
-    gx_putd("isr_stack_free=", gx_stack_free());
+    gx_putd("isr_stack_free=", gx_stack_free(_sstack_lo, _sstack_top));
+    gx_putd("main_stack_free=", gx_stack_free(_ustack_lo, _ustack_top));
 #if GX_STOCK_SUPPLY
     gx_putd("vdc14_boot=", gx_supply_boot[0]);
     gx_putd("sysvdd_boot=", gx_supply_boot[1]);

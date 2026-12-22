@@ -2,14 +2,15 @@
  * Copyright (C) 2026 tankg-fw contributors */
 /* The editor's view of a block (fx_view.h): every 66 ms at most, 1024 samples before and after it, their peaks and
  * RMS in dBFS and, for the equaliser and the resonance remover, 48 bands from 30 Hz to 16 kHz (a Hann window, an FFT
- * of 1024, each band the most power of its bins). A value: 0 is -96 dBFS or less, 127 is +1.25 dBFS, in 0.75 dB. */
+ * of 1024 real samples done as one of 512 complex, each band the most power of its bins). A value: 0 is -96 dBFS or less, 127 is +1.25 dBFS, in 0.75 dB. */
 #include "fx_view.h"
 #include "fx_chain.h"
 #include "fx_biquad.h"
 
 volatile uint8_t view_block, view_full;
 int16_t view_pre[VIEW_N], view_post[VIEW_N];
-static float re[VIEW_N], im[VIEW_N];
+#define HALF (VIEW_N / 2u)
+static float re[HALF], im[HALF];
 static uint8_t frame[VIEW_LEN], ready;
 static uint32_t asked_ms, last_ms;
 static uint16_t edge[VIEW_BANDS + 1u];          /* each band's first bin */
@@ -37,11 +38,11 @@ static uint8_t value(float power)               /* power (of a full-scale sine: 
     return (uint8_t)(db < 0.0f ? 0.0f : db > 127.0f ? 127.0f : db + 0.5f);
 }
 
-static void fft(void)                           /* in place, radix 2 */
+static void fft(void)                           /* in place, radix 2, of HALF complex values */
 {
     uint32_t i, j, len, k;
-    for (i = 1, j = 0; i < VIEW_N; i++) {
-        uint32_t bit = VIEW_N >> 1;
+    for (i = 1, j = 0; i < HALF; i++) {
+        uint32_t bit = HALF >> 1;
         for (; j & bit; bit >>= 1) j ^= bit;
         j |= bit;
         if (i < j) {
@@ -49,11 +50,11 @@ static void fft(void)                           /* in place, radix 2 */
             t = im[i]; im[i] = im[j]; im[j] = t;
         }
     }
-    for (len = 2; len <= VIEW_N; len <<= 1) {
+    for (len = 2; len <= HALF; len <<= 1) {
         const uint32_t half = len >> 1;
         float ws, wc;
         bq_sincos(-2.0f * MFX_PI / (float)len, &ws, &wc);
-        for (i = 0; i < VIEW_N; i += len) {
+        for (i = 0; i < HALF; i += len) {
             float wr = 1.0f, wi = 0.0f;
             for (k = 0; k < half; k++) {
                 float *ar = &re[i + k], *ai = &im[i + k], *br = &re[i + k + half], *bi = &im[i + k + half];
@@ -67,6 +68,29 @@ static void fft(void)                           /* in place, radix 2 */
     }
 }
 
+/* the power of bins 0..HALF - 1 of the VIEW_N samples, into re: they went in as HALF complex values, the even ones real
+ * and the odd ones imaginary, and each pair of bins k and HALF - k comes apart on its own, in place */
+static void powers(void)
+{
+    uint32_t k;
+    float wr = 1.0f, wi = 0.0f, ws, wc;
+    bq_sincos(-2.0f * MFX_PI / (float)VIEW_N, &ws, &wc);
+    re[0] = (re[0] + im[0]) * (re[0] + im[0]);
+    for (k = 1; k <= HALF / 2u; k++) {
+        const uint32_t m = HALF - k;
+        const float er = 0.5f * (re[k] + re[m]), ei = 0.5f * (im[k] - im[m]);   /* the even samples' */
+        const float dr = 0.5f * (im[k] + im[m]), di = 0.5f * (re[m] - re[k]);   /* and the odd ones' */
+        const float t = wr * wc - wi * ws;
+        float tr, ti;
+        wi = wr * ws + wi * wc;
+        wr = t;
+        tr = wr * dr - wi * di;
+        ti = wr * di + wi * dr;
+        re[k] = (er + tr) * (er + tr) + (ei + ti) * (ei + ti);
+        if (m != k) re[m] = (er - tr) * (er - tr) + (ei - ti) * (ei - ti);
+    }
+}
+
 static void spectrum(const int16_t *x, uint8_t *out)
 {
     uint32_t i, b;
@@ -74,18 +98,16 @@ static void spectrum(const int16_t *x, uint8_t *out)
     bq_sincos(2.0f * MFX_PI / (float)VIEW_N, &ws, &wc);
     for (i = 0; i < VIEW_N; i++) {              /* Hann: 0.5 - 0.5 cos */
         float t = c * wc - s * ws;
-        re[i] = (float)x[i] * (1.0f / 32768.0f) * (0.5f - 0.5f * c);
-        im[i] = 0.0f;
+        (i & 1u ? im : re)[i >> 1] = (float)x[i] * (1.0f / 32768.0f) * (0.5f - 0.5f * c);
         s = s * wc + c * ws;
         c = t;
     }
     fft();
+    powers();
     for (b = 0; b < VIEW_BANDS; b++) {
         float m = 0.0f;
-        for (i = edge[b]; i < edge[b + 1u] || i == edge[b]; i++) {
-            float p = re[i] * re[i] + im[i] * im[i];
-            if (p > m) m = p;
-        }
+        for (i = edge[b]; i < edge[b + 1u] || i == edge[b]; i++)
+            if (re[i] > m) m = re[i];
         out[b] = value(m * (8.0f / ((float)VIEW_N * (float)VIEW_N)));   /* (Hann's gain 1/2: a sine's power back) */
     }
 }

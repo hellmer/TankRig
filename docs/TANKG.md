@@ -198,6 +198,7 @@ y `gx_softkey.py` no puede mandar la soft key (ahora lo dice y sale). `gx_flash.
 | `vdc14_boot`, `sysvdd_boot` | niveles de tensión al empezar el firmware (en este pedal, 7 y 15 también tras cortar la corriente) |
 | `supply_ok` | 1: las tensiones están como las pone la fábrica (7 y 15); si es 0, la radio no arranca |
 | `isr_stack_free` | bytes de la pila de interrupciones que nunca se han usado |
+| `main_stack_free` | lo mismo en la del bucle principal, de 3840 (`tools/stack_use.py`: usa 1136 como mucho) |
 
 `b` + Intro apaga o enciende el Bluetooth hasta el próximo arranque (para comparar ruido y carga). Si la radio falla al
 arrancar, el pedal se reinicia y arranca sin Bluetooth hasta que se corte la alimentación o se instale otra versión.

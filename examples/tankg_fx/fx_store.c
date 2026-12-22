@@ -47,7 +47,7 @@
 #define QLEN 4u
 #define MAX_STEPS 4000u                         /* one erase or program: far more than any part takes */
 
-typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 + P_PER * 2u <= PAGE && M_N <= P_PER && P_PAGES <= 3u &&
+typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 + P_PER * 2u <= PAGE && M_N <= P_PER && P_PAGES <= USABLE / PAGE &&
                               P_SLOTS + FX_SLOTS <= P_IR && FS_SWITCHES * FG_N * 2u == 24u) ? 1 : -1];
 /* where a block's parameter p is in a preset (blocks 1..5, then 9..16, after the footswitches 17..18, then on the
  * second page 19..20; 21 at the end of the first) */
@@ -81,7 +81,7 @@ static struct {                                 /* the job running: q[0] */
     uint32_t idx, steps, crc, word, have;
     uint8_t started, in_op;
 } run;
-static uint8_t page[P_PAGES * PAGE] __attribute__((section(".bss.ram3")));     /* (a preset; the rest takes two) */
+static uint8_t page[P_PAGES * PAGE];            /* (a preset; the rest takes two. RAM: the flash is written from it) */
 static uint8_t cfg_blob[ST_CFG_MAX], cfg_len, cfg_queued, cfg_sector;
 static uint32_t cfg_pos, cfg_seq;
 uint8_t st_cfg_flags;
@@ -507,7 +507,7 @@ bad:
 
 void st_boot(void)
 {
-    uint8_t b[P_BYTES];
+    uint8_t *const b = page;                    /* (free: no job yet) */
     uint32_t k, p, o, last = ST_NONE;
     for (k = 0; k < ST_MODELS; k++) {
         if (st_hw_read(MODEL_AT(k), b, M_HDR) == 0 && is_magic(b, 'N'))

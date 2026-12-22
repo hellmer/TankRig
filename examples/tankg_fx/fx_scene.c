@@ -5,7 +5,7 @@
 #include "fx_store.h"
 #include "fx_switch.h"
 
-static uint16_t v[SCENES][SCENE_N] __attribute__((section(".bss.ram3")));   /* (the one in use: as scene_keep left it) */
+static uint16_t v[SCENES][SCENE_N];            /* (the one in use: as scene_keep left it) */
 uint8_t scene_moves;
 #define cur fx_p[FX_SCENE][SN_CUR]
 #define count fx_p[FX_SCENE][SN_COUNT]

@@ -71,8 +71,8 @@ for at, part in sorted(parts):
         img += b"\xff" * (at - 0x02000120 - len(img)) + part
 img += b"\xff" * (-len(img) % 4)
 open(f"{out}/{name}.bin", "wb").write(img)
-ram = sym("_bss_end") - 0x01C08000
-print(f"{name}.bin: {len(img)} bytes; RAM {ram} of {0x6C000} bytes used ({(0x6C000 - ram) // 1024} KiB free), "
+ram, room = sym("_bss_end") - 0x01C08000, sym("_guard0") - 0x01C08000
+print(f"{name}.bin: {len(img)} bytes; RAM {ram} of {room} bytes used ({(room - ram) // 1024} KiB free), "
       f"RAM code {sym('_rt_end') - sym('_rt_start')} of 24576")
 PY
 

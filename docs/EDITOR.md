@@ -106,6 +106,8 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 28 | (al pedal) borra el nombre del próximo guardado (máx. 16 caracteres) |
 | 30 | (del pedal) preset en uso (`127`: ninguno) |
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
+| 32 | (del editor) mirar el bloque `v` (17..20; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
+| 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia |
 
 Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
 escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor. 0 cargar preset; 1 guardar preset
@@ -127,7 +129,7 @@ ahora, con los tiempos, se guarda además en flash 1,5 s después del último ca
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
-reserva de RAM (404 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
+reserva de RAM (392 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
 quepan (el editor desactiva «Añadir» de los que no caben). Un bloque que entra o cambia de sitio en la reserva
 empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
 bloques que salen (así una cadena que cabe no pasa por una que no) y luego la cadena entera de delante atrás. Un

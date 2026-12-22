@@ -21,6 +21,7 @@
 #define GX_UPDATE_ID "SDK-TankG_902"
 #define GX_CPU1 1                           /* the second core, for NAM (a unit whose CPU1 misreads: one core) */
 #include "gx_runtime.c"
+#include "fx_view.h"
 #include "fx_chain.h"
 #include "fx_nam.h"
 #include "fx_pitch.h"
@@ -138,7 +139,9 @@ void st_hw_sync(void)                           /* right after an audio block: t
 enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119,
        CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23,
        CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
-       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31 };
+       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33 };
+/* CC 32 (editor): watch block v (0 none), asked again every second while it looks; CC 33 (pedal): a view frame,
+ * VIEW_LEN values one after another, after a CC 32 with the block (fx_view.h) */
 /* block 7: the store's commands (NRPN writes, value = preset or model number) */
 #define FX_STORE 7u
 #define FX_SWITCHES_BLOCK 8u                    /* block 8: the footswitches' settings (fx_switch.h) */
@@ -146,6 +149,7 @@ enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_
 
 static uint16_t ed_dirty[FX_BLOCKS];        /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
+static uint32_t ed_now_ms;
 /* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
  *   0 CPU average and 1 peak (per mille of the audio block), 2 RAM used and 3 RAM in all (KiB), 4 late blocks,
  *   5 the second core (0 off, 1 working, 2 retired: one core), 6 the blocks' memory pool used and 7 its size (KiB),
@@ -321,6 +325,17 @@ static void ed_send(void)                   /* a few messages a call, while the 
                 ed_cc(CC_DATA_LSB, v & 0x7Fu);
                 return;
             }
+    {                                           /* a view frame, behind the parameters, as the ring has room */
+        static uint32_t at;
+        const uint8_t *f;
+        uint32_t len = view_frame(&f);
+        if (len) {
+            if (at == 0u) ed_cc(CC_VIEW, view_block);   /* (again if the ring filled before the first value: harmless) */
+            while (at < len && midi_out_room() >= 2u) ed_cc(CC_VIEW_DATA, f[at++]);
+            if (at >= len) { at = 0; view_sent(); }
+            return;
+        }
+    }
     if (ed_dump_end) {
         ed_cc(CC_DUMP, 2);
         ed_dump_end = 0;
@@ -422,6 +437,7 @@ static void ed_receive(void)
         case CC_DUMP:
             if (v == 1u) ed_dump();
             break;
+        case CC_VIEW: view_watch(v, ed_now_ms); break;
         }
     }
 }
@@ -615,6 +631,8 @@ static void app_poll(uint32_t now_ms)
     panel_poll();
     leds_poll();
     stats_update(now_ms);
+    ed_now_ms = now_ms;
+    view_poll(now_ms);
     ed_receive();
     ed_send();
     st_poll();

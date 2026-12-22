@@ -87,7 +87,7 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define PITCH_BYTES ((4096u + 16u) * 4u + 129u * 32u)
 /* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
  * the five first blocks all at once take 269 KiB */
-#define POOL_BYTES (404u * 1024u)
+#define POOL_BYTES (392u * 1024u)                /* (12 KiB went to the editor's view, fx_view.c) */
 static float pool[POOL_BYTES / 4u] __attribute__((aligned(8)));
 static uint32_t at[FX_BLOCKS];                  /* each block's place in the pool, in floats */
 static volatile uint32_t in_chain;              /* bit per block: holding its memory now */

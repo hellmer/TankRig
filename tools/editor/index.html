@@ -146,7 +146,8 @@
 // ---- the model: the same numbers as the firmware (examples/tankg_fx/fx_chain.h) ----
 const CH = 15;                                        // MIDI channel 16
 const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
-             ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31 };
+             ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31,
+             VIEW: 32, VIEW_DATA: 33 };
 // block 7: the pedal's store (presets and NAM models in its flash)
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5 };
 const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
@@ -300,6 +301,9 @@ function onMidi(e) {
       scheduleRender();
     }
     entry = null;
+  } else if (cc === CC.VIEW) viewRx = { block: v, d: [] };
+  else if (cc === CC.VIEW_DATA) {
+    if (viewRx && viewRx.d.push(v) === VIEW_LEN) { gotView(viewRx); viewRx = null; }
   } else if (cc === CC.CUR_PRESET) { curPreset = v; storeSeen = true; scheduleRender(); }
   else if (cc === CC.CUR_MODEL) { curModel = v; if (/^Cargando/.test(namMsg)) namMsg = ""; scheduleRender(); }
   else if (cc === CC.STORE_RESULT) {
@@ -448,6 +452,8 @@ function renderPanel() {
   }
   panel.append(head);
   if (B.eqGraph) panel.append(eqGraph());
+  if (selected === 20) panel.append(specGraph());
+  if (selected >= 17 && selected <= 20) panel.append(levelMeter());
   panel.append(grid);
   if (B.nam) panel.append(namLoader());
 }
@@ -495,6 +501,7 @@ function eqGraph() {
       g.strokeStyle = d ? "#ffffff18" : "#ffffff40";
       g.beginPath(); g.moveTo(0, Y(d)); g.lineTo(W, Y(d)); g.stroke(); g.fillText((d > 0 ? "+" : "") + d, 3, Y(d) - 3);
     }
+    drawSpectrum(g, W, H, X, col);
     const fl = EQ_PTS.map(P => { const p = pt(P); return eqBiquad(P[3], p.f, p.g, P[2] ? expo(st[P[2]] / 1023, 0.3, 8) : 0); });
     const lvl = 30 * st[11] / 1023 - 15;
     g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
@@ -533,8 +540,94 @@ function eqGraph() {
     put(EQ_PTS[i][2], st[EQ_PTS[i][2]] - Math.sign(e.deltaY) * 20);
     draw(); render();
   };
+  cv.dataset.view = 1; cv.redraw = draw;
   requestAnimationFrame(draw);
   draw();
+  return cv;
+}
+
+// ---- what the pedal hears around the block whose panel is open (CC 32 / 33, fx_view.h): every 66 ms, 48 bands
+// from 30 Hz to 16 kHz before and after it (the equaliser and the resonance remover), then the peaks in and out and
+// the RMS in; a value is 0.75 dB a step from -96 dBFS. Asked for again every second while the panel is open.
+const VIEW_BANDS = 48, VIEW_LEN = 2 * VIEW_BANDS + 3, V_LO = 30, V_HI = 16000;
+let viewRx = null, view = null, viewAsked = 0;
+const vdb = (x) => x * 0.75 - 96;
+function gotView(r) {
+  const d = r.d;
+  view = { block: r.block, pre: d.slice(0, VIEW_BANDS).map(vdb), post: d.slice(VIEW_BANDS, 2 * VIEW_BANDS).map(vdb),
+           pkIn: vdb(d[96]), pkOut: vdb(d[97]), rmsIn: vdb(d[98]), t: performance.now() };
+  for (const el of document.querySelectorAll("[data-view]")) el.redraw();
+}
+function viewFresh(b) { return view && view.block === b && performance.now() - view.t < 1500; }
+setInterval(() => {
+  const want = out && protoVersion >= 4 && selected >= 17 && selected <= 20 ? selected : 0;
+  if (want || viewAsked) { out.send([0xB0 | CH, CC.VIEW, want]); viewAsked = want; }
+  if (!want) view = null;
+  for (const el of document.querySelectorAll("[data-view]")) el.redraw();   // (a view that went stale fades)
+}, 1000);
+
+// the spectrum behind a curve: before (grey line) and after (the block's colour, filled), -90..0 dBFS over the height
+function drawSpectrum(g, W, H, X, col) {
+  if (!viewFresh(selected) || !view.pre.some(v => v > -96)) return;
+  const Ys = (d) => H - (Math.max(-90, Math.min(0, d)) + 90) / 90 * H;
+  const fx = (b) => X(V_LO * Math.pow(V_HI / V_LO, (b + 0.5) / VIEW_BANDS));
+  const line = (a) => { g.beginPath(); a.forEach((d, b) => b ? g.lineTo(fx(b), Ys(d)) : g.moveTo(fx(b), Ys(d))); };
+  g.save();
+  line(view.post); g.lineTo(fx(VIEW_BANDS - 1), H); g.lineTo(fx(0), H); g.closePath();
+  g.globalAlpha = 0.22; g.fillStyle = col; g.fill();
+  g.globalAlpha = 0.6; g.strokeStyle = "#ffffff"; g.lineWidth = 1; line(view.pre); g.stroke();
+  g.restore();
+}
+
+function specGraph() {   // the resonance remover: what it took out shows between the two
+  const cv = document.createElement("canvas"), W = 720, H = 160;
+  cv.width = W * 2; cv.height = H * 2;
+  cv.style.cssText = "width:100%;max-width:" + W + "px;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 8px;background:var(--bg);border-radius:8px";
+  const X = (f) => Math.log(f / EQ_LO) / Math.log(EQ_HI / EQ_LO) * W;
+  const draw = () => {
+    const g = cv.getContext("2d"), col = getComputedStyle(cv).getPropertyValue("--res").trim() || "#6ad0c9";
+    g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
+    g.strokeStyle = "#ffffff18"; g.fillStyle = "#ffffff60"; g.font = "10px sans-serif";
+    for (const f of [100, 200, 500, 1000, 2000, 5000, 10000]) { g.beginPath(); g.moveTo(X(f), 0); g.lineTo(X(f), H); g.stroke(); g.fillText(hz(f), X(f) + 3, H - 4); }
+    if (!viewFresh(20)) { g.fillText("Toca: aquí se ve lo que entra (línea) y lo que sale (relleno)", 10, 16); return; }
+    drawSpectrum(g, W, H, X, col);
+  };
+  cv.dataset.view = 1; cv.redraw = draw;
+  draw();
+  return cv;
+}
+
+function levelMeter() {   // the level going in (peak, and RMS darker), coming out, and for the gate its threshold
+  const cv = document.createElement("canvas"), W = 720, H = 54, B = BLOCKS[selected], lo = -90;
+  cv.width = W * 2; cv.height = H * 2;
+  cv.style.cssText = "width:100%;max-width:" + W + "px;aspect-ratio:" + W + "/" + H + ";display:block;margin:0 0 16px";
+  const X = (d) => (Math.max(lo, Math.min(0, d)) - lo) / -lo * W;
+  const draw = () => {
+    const g = cv.getContext("2d"), col = getComputedStyle(cv).getPropertyValue(B.color.slice(4, -1)).trim() || "#9c9";
+    const b = selected, ok = viewFresh(b);
+    g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
+    g.fillStyle = "#ffffff10"; g.fillRect(0, 14, W, 12); g.fillRect(0, 30, W, 6);
+    g.fillStyle = "#ffffff60"; g.font = "10px sans-serif";
+    for (const d of [-80, -60, -40, -20, -6, 0]) g.fillText(String(d), Math.min(X(d) + 2, W - 14), 48);
+    let txt = "Sin datos del pedal";
+    if (ok) {
+      const red = Math.max(0, view.pkIn - view.pkOut);
+      g.fillStyle = col; g.globalAlpha = 0.45; g.fillRect(0, 14, X(view.pkIn), 12);
+      g.globalAlpha = 1; g.fillRect(0, 14, X(view.rmsIn), 12);
+      g.fillStyle = "#ffffffa0"; g.fillRect(0, 30, X(view.pkOut), 6);
+      txt = "Entrada " + view.pkIn.toFixed(0) + " dB (pico) · salida " + view.pkOut.toFixed(0) + " dB";
+      if (b === 17) txt += view.pkIn <= -95 ? "" : red < 3 ? " · abierta" : " · cerrada (−" + red.toFixed(0) + " dB)";
+      else if (b === 20) txt += " · quita " + red.toFixed(1) + " dB de pico";
+    }
+    if (b === 17) {   // the threshold (fx_m_gate.c: -80..-30 dBFS)
+      const t = -80 + 50 * state[17][1] / 1023;
+      g.fillStyle = "#fff"; g.fillRect(X(t) - 1, 10, 2, 28);
+      txt += " · umbral " + t.toFixed(0) + " dB";
+    }
+    g.fillStyle = "#ffffffc0"; g.fillText(txt, 0, 10);
+  };
+  cv.dataset.view = 1; cv.redraw = draw;
+  requestAnimationFrame(draw);
   return cv;
 }
 

@@ -77,7 +77,7 @@ anterior, con la misma entrada.
   principio (los punteros de escritura de esas capas se restauran: cada capa reescribe las mismas columnas).
 - **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
   cada 40 ms y solo con el afinador encendido.
-- **Reserva**: 404 KiB, lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
+- **Reserva**: 392 KiB (12 KiB van a la vista del editor), lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
   alineados a 8 bytes.
 - **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y
   `.bss.ram3`, 11 KiB entre los datos que sobreviven a un reinicio y los del cargador. Se ponen a cero al arrancar,

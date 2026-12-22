@@ -35,6 +35,7 @@ void nam_process(float *x, uint32_t frames, float in_gain, float out_gain);
  * The output is the same bit for bit either way. main.c provides the two hooks (only its translation unit can call the
  * CPU1 API): nam_hw_run hands fn(arg) over (1) or refuses (0); nam_hw_wait gives 0 when it ran, -1 when CPU1 retired. */
 void nam_cpu1(int on);
+uint32_t nam_late(void);                    /* the pipeline's delay now, in samples at its rate (0 with one core) */
 int nam_cpu1_state(void);                   /* 0 off, 1 on and working, 2 on but CPU1 refused or retired (CPU0 does it) */
 int nam_hw_run(void (*fn)(uint32_t), uint32_t arg);
 int nam_hw_wait(void);

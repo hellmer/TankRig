@@ -17,6 +17,12 @@
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
  * fades out, swaps and fades back in, 12 ms each way; NAM and the pitch crossfade over 12 ms too.
  *
+ * Parallel paths (block 9): the signal splits ahead of the first slot in a path, path A's blocks run on it, then
+ * path B's on a copy, and the two are added. Each block exists once, so two paths cost the CPU of their blocks and
+ * 1.3 % more (measured). Some blocks answer late (NAM on two cores or at 48 kHz, the fuzz's oversampling) and the
+ * paths would cancel at some frequencies when added, so the path that is ahead starts from an older signal. Not the
+ * pitch shifter: its delay moves all the time, and what it plays is another note.
+ *
  * Memory: a slot can be empty, and only the blocks in the chain hold their buffers. They share one pool (arena),
  * laid out in block order at the swap, while the output is faded out: a block that stays where it was keeps its
  * buffers (a new order alone moves nothing), one that arrives or moves starts silent. fx_set refuses a chain whose
@@ -43,13 +49,14 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_RV] = {0, 512, 512, 400, 0, 768},
     [FX_NAM] = {0, 568, 731, 0, 1},             /* input +8 dB, output 0 dB, at 48 kHz */
     [FX_PITCH] = {0, 36, 100, 1023},            /* +12 semitones, all wet */
+    [FX_PAR] = {0, 0, PAR_LEVEL, PAR_LEVEL, 0},
     [FX_LOFI] = {0, 500, 500, 600, 300, 1023},
     [FX_GATE] = {0, 512, 400, 1023, 0, 1023},   /* -55 dBFS, 80 ms, closes all the way (90 dB); all wet */
     [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
     [FX_EQ] = {0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512},   /* flat: 100 Hz, 400 Hz and 2 kHz (Q 1), 5 kHz */
     [FX_DERESO] = {0, 512, 600, 600, 400, 1023},   /* 7.5 dB above, cuts up to 10.5 dB, from 1.4 kHz, 0.3 s */
 };
-const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N,
+const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N,
                                        [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
@@ -59,6 +66,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_RV] = {1, 1023, 1023, 1023, 1023, 1023},
     [FX_NAM] = {1, 1023, 1023, 0, 1},           /* (loaded: read only, fx_poll sets it) */
     [FX_PITCH] = {1, 48, 200, 1023},
+    [FX_PAR] = {(1u << FX_SLOTS) - 1u, (1u << FX_SLOTS) - 1u, PAR_LEVEL_MAX, PAR_LEVEL_MAX, 1},
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_LOFI] = MFX_MAX,
     [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
@@ -69,6 +77,7 @@ static struct mfx_line dly = {0, DLY_LEN, 0};    /* its line: DLY_LEN int16 of t
 static float dly_time, dly_lp, dly_in;          /* dly_in: the input gain, glides 0 <-> 1 with the switch */
 static float od_hp[2], od_dc_x[2], od_dc_y[2], od_t1[2], od_t2[2], od_mix;
 static float s_gain, s_level, s_vol, s_tone, s_fb, s_wet, s_dtone, s_order = 1.0f;
+static uint8_t lane_a, lane_b;                  /* the slots in each path, now */
 static uint8_t order[FX_SLOTS], started;        /* (all empty until the first block lays the chain out) */
 static float nam_mix, ps_mix;
 static float nam_open = 1.0f;                   /* NAM's output in silence (nam) */
@@ -77,6 +86,8 @@ static uint8_t nam_rate, nam_idle = 1;        /* the rate NAM runs at; it was of
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
 static uint32_t dly_quiet;
+#define FUZZ_LATE 19u                           /* how late the fuzz answers (its half-band filters), samples; */
+#define RS_LATE 19u                             /* and NAM's resampling (tests/parallel_test.c measures both) */
 #define NAM_STILL 11025u
 #define LIM_CEIL 0.97724f                       /* -0.2 dBFS */
 static float lim_g = 1.0f;                      /* the output limiter's gain */
@@ -88,6 +99,8 @@ volatile uint32_t fx_block_ticks[FX_BLOCKS];
 #define DLY_BYTES (DLY_LEN * 2u)
 #define RV_BYTES ((347u + 557u) * 4u + (1499u + 1877u + 2251u + 2647u + 3001u + 3373u + 3797u + 4373u + 5292u) * 2u)
 #define NAM_BYTES (7803u * 3u * 4u + (81u * 16u + 74u * 20u) * 2u + (144u + 200u) * 4u)   /* its history + the resampler */
+#define PAR_RING 256u                           /* (a block and the longest wait) */
+#define PAR_BYTES ((PAR_RING + FRAMES_MAX) * 2u * 4u)
 #define PITCH_BYTES ((4096u + 16u) * 4u + 129u * 32u)
 /* the pool: the RAM the rest of the firmware leaves (about 1 KiB stays free), so the chain holds as much as fits:
  * the five first blocks all at once take 269 KiB */
@@ -103,6 +116,7 @@ static uint32_t need(uint32_t block)            /* (the modules say it too: fx_i
     case FX_RV: return RV_BYTES;
     case FX_NAM: return NAM_BYTES;
     case FX_PITCH: return PITCH_BYTES;
+    case FX_PAR: return PAR_BYTES;
     default: return block >= FX_MFX_FIRST && block < FX_BLOCKS ? mfx_bytes(block) : 0u;
     }
 }
@@ -120,6 +134,7 @@ uint32_t fx_pool_used(void)
     return sum;
 }
 
+static void par_attach(float *mem);
 static void attach(uint32_t block, float *mem)
 {
     switch (block) {
@@ -134,6 +149,7 @@ static void attach(uint32_t block, float *mem)
     case FX_RV: rv_attach(mem); rv_off = 0; break;
     case FX_NAM: nam_attach(mem); rs_attach(mem + nam_bytes / 4u); break;
     case FX_PITCH: pitch_attach(mem); break;
+    case FX_PAR: par_attach(mem); break;
     default: if (block >= FX_MFX_FIRST) mfx_attach(block, mem);
     }
 }
@@ -160,7 +176,8 @@ int fx_init(void)
            PITCH_BYTES == pitch_bytes;
 }
 
-static uint32_t chain_bits(const uint32_t *slot)   /* the blocks in these slots; 0: not a valid chain */
+/* the blocks in these slots, and FX_PAR if any is in a path (par: the slots in either); 0: not a valid chain */
+static uint32_t chain_bits(const uint32_t *slot, uint32_t par)
 {
     uint32_t s, bits = 0;
     for (s = 0; s < FX_SLOTS; s++) {
@@ -168,7 +185,7 @@ static uint32_t chain_bits(const uint32_t *slot)   /* the blocks in these slots;
             continue;                           /* empty */
         if (!FX_IS_BLOCK(slot[s]) || (bits >> slot[s] & 1u))
             return 0;
-        bits |= 1u << slot[s];
+        bits |= 1u << slot[s] | (par >> s & 1u) << FX_PAR;
     }
     return bits | 1u;                           /* (bit 0: valid, even when empty) */
 }
@@ -186,7 +203,14 @@ int fx_set(uint32_t block, uint32_t param, uint32_t v)
             if (v != 0u && slot[s] == v)
                 slot[s] = slot[param - G_SLOT1];
         slot[param - G_SLOT1] = (uint8_t)v;
-        return fx_set_chain(slot);
+        return fx_set_chain(slot, fx_p[FX_PAR][PAR_A], fx_p[FX_PAR][PAR_B]);
+    }
+    if (block == FX_PAR && param <= PAR_B) {
+        uint32_t s;
+        uint8_t slot[FX_SLOTS];
+        for (s = 0; s < FX_SLOTS; s++)
+            slot[s] = (uint8_t)fx_p[FX_GLOBAL][G_SLOT1 + s];
+        return fx_set_chain(slot, param == PAR_A ? v : fx_p[FX_PAR][PAR_A], param == PAR_B ? v : fx_p[FX_PAR][PAR_B]);
     }
     fx_p[block][param] = (uint16_t)v;
     return 1;
@@ -201,16 +225,18 @@ static uint32_t chain_need(uint32_t bits)
     return bytes;
 }
 
-int fx_set_chain(const uint8_t *slot)
+int fx_set_chain(const uint8_t *slot, uint32_t a, uint32_t b)
 {
     uint32_t s, w[FX_SLOTS], bits;
     for (s = 0; s < FX_SLOTS; s++)
         w[s] = slot[s];
-    bits = chain_bits(w);
+    bits = chain_bits(w, a | b);
     if (!bits || chain_need(bits) > POOL_BYTES)
         return 0;                               /* does not fit */
     for (s = 0; s < FX_SLOTS; s++)              /* (one slot at a time: the audio keeps the old chain while it is torn) */
         fx_p[FX_GLOBAL][G_SLOT1 + s] = (uint16_t)w[s];
+    fx_p[FX_PAR][PAR_A] = (uint16_t)a;
+    fx_p[FX_PAR][PAR_B] = (uint16_t)b;
     return 1;
 }
 
@@ -446,10 +472,149 @@ static void reverb(uint32_t frames)
     stereo = 1;
 }
 
+/* ---- the parallel paths ---- */
+
+static float *ring_l, *ring_r, *pa_l, *pa_r;    /* in the pool: the signal at the split, and path A's result */
+static uint32_t ring_w;
+static uint8_t wait_a, wait_b;                  /* how far back each path starts, samples */
+static float s_ga, s_gb;                        /* the paths' gains, gliding */
+
+static void par_attach(float *mem)
+{
+    uint32_t n;
+    ring_l = mem;
+    ring_r = ring_l + PAR_RING;
+    pa_l = ring_r + PAR_RING;
+    pa_r = pa_l + FRAMES_MAX;
+    for (n = 0; n < 2u * PAR_RING; n++) ring_l[n] = 0.0f;
+    ring_w = 0;
+    wait_a = wait_b = 0;
+    s_ga = s_gb = 0.0f;
+}
+
+static uint32_t late(uint32_t block)            /* how late a block answers, in samples */
+{
+    if (!fx_p[block][P_ON])
+        return 0;
+    if (block == FX_FUZZ)
+        return FUZZ_LATE;
+    if (block == FX_NAM && nam_loaded())
+        return nam_rate ? RS_LATE + nam_late() * 147u / 160u : nam_late();
+    return 0;
+}
+
+/* the signal at the split, from `now` samples back (was: in the block before; a change crossfades), as a path's input */
+static void par_take(uint32_t frames, uint32_t was, uint32_t now, uint32_t two_sides)
+{
+    const uint32_t from = ring_w - frames;
+    const float d = 1.0f / (float)frames;
+    uint32_t c, n;
+    for (c = 0; c <= two_sides; c++) {
+        const float *q = c ? ring_r : ring_l;
+        float *x = c ? buf_r : buf_l, t = 0.0f;
+        if (was == now)
+            for (n = 0; n < frames; n++) x[n] = q[(from + n - now) & (PAR_RING - 1u)];
+        else
+            for (n = 0; n < frames; n++) {
+                const float a = q[(from + n - was) & (PAR_RING - 1u)];
+                t += d;
+                x[n] = a + t * (q[(from + n - now) & (PAR_RING - 1u)] - a);
+            }
+    }
+    if (!two_sides)
+        for (n = 0; n < frames; n++) buf_r[n] = buf_l[n];
+}
+
+static void run_slots(uint32_t slots, uint32_t frames)
+{
+    uint32_t s;
+    for (s = 0; s < FX_SLOTS; s++) {
+        uint32_t t0;
+        if (!(slots >> s & 1u))
+            continue;
+        t0 = fx_ticks();
+        switch (order[s]) {
+        case FX_OD: overdrive(frames); break;
+        case FX_DLY: delay(frames); break;
+        case FX_RV: reverb(frames); break;
+        case FX_NAM: nam(frames); break;
+        case FX_PITCH: pitch(frames); break;
+        case 0: continue;                       /* empty */
+        default: mfx_block(order[s], buf_l, buf_r, frames, &stereo); break;
+        }
+        fx_block_ticks[order[s]] += fx_ticks() - t0;
+    }
+}
+
+static float par_gain(uint32_t v) { return v ? db(-48.0f + 0.5f * (float)v) : 0.0f; }
+
+/* the slots from the first in a path to the last: A's (and any in neither), B's, and their sum */
+static void parallel(uint32_t a, uint32_t b, uint32_t frames)
+{
+    const uint8_t split = stereo;
+    const float inv = 1.0f / (float)frames;
+    uint32_t n, s, la = 0, lb = 0, wa, wb, t0 = fx_ticks();
+    float ga, gb, da, db_;
+    uint8_t sa;
+
+    for (s = 0; s < FX_SLOTS; s++) {
+        if (a >> s & 1u) la += late(order[s]);
+        if (b >> s & 1u) lb += late(order[s]);
+    }
+    wa = lb > la ? lb - la : 0u;
+    wb = la > lb ? la - lb : 0u;
+    if (wa > PAR_RING - FRAMES_MAX) wa = PAR_RING - FRAMES_MAX;
+    if (wb > PAR_RING - FRAMES_MAX) wb = PAR_RING - FRAMES_MAX;
+    for (n = 0; n < frames; n++) {
+        const uint32_t w = ring_w++ & (PAR_RING - 1u);
+        ring_l[w] = buf_l[n];
+        ring_r[w] = buf_r[n];
+    }
+    if (wa | wait_a)                            /* (else it is in the buffers already) */
+        par_take(frames, wait_a, wa, split);
+    fx_block_ticks[FX_PAR] += fx_ticks() - t0;
+    run_slots(a, frames);
+    t0 = fx_ticks();
+    sa = stereo;
+    for (n = 0; n < frames; n++) pa_l[n] = buf_l[n];
+    if (sa)
+        for (n = 0; n < frames; n++) pa_r[n] = buf_r[n];
+    stereo = split;
+    par_take(frames, wait_b, wb, split);
+    wait_a = (uint8_t)wa;
+    wait_b = (uint8_t)wb;
+    fx_block_ticks[FX_PAR] += fx_ticks() - t0;
+    run_slots(b, frames);
+    t0 = fx_ticks();
+
+    ga = par_gain(fx_p[FX_PAR][PAR_LEVEL_A]);
+    gb = par_gain(fx_p[FX_PAR][PAR_LEVEL_B]);
+    if (fx_p[FX_PAR][PAR_INVERT]) gb = -gb;
+    da = (ga - s_ga) * inv;
+    db_ = (gb - s_gb) * inv;
+    if (!(sa | stereo))
+        for (n = 0; n < frames; n++) {
+            s_ga += da; s_gb += db_;
+            buf_l[n] = buf_r[n] = s_ga * pa_l[n] + s_gb * buf_l[n];
+        }
+    else {
+        const float *ar = sa ? pa_r : pa_l;
+        for (n = 0; n < frames; n++) {
+            s_ga += da; s_gb += db_;
+            buf_l[n] = s_ga * pa_l[n] + s_gb * buf_l[n];
+            buf_r[n] = s_ga * ar[n] + s_gb * buf_r[n];
+        }
+        stereo = 1;
+    }
+    s_ga = ga;
+    s_gb = gb;
+    fx_block_ticks[FX_PAR] += fx_ticks() - t0;
+}
+
 void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
 {
     const float to_f = 1.0f / 8388608.0f, k = 1.0f / 1023.0f;
-    uint32_t n, s, want[FX_SLOTS], same, bits;
+    uint32_t n, s, want[FX_SLOTS], same, bits, used = 0, want_a, want_b;
     float vol_t, d_vol, ord_t, d_ord;
 
     if (frames > FRAMES_MAX)
@@ -470,30 +635,35 @@ void fx_process(const int32_t *in, int32_t *out, uint32_t frames)
         want[s] = fx_p[FX_GLOBAL][G_SLOT1 + s];
         if (want[s] != order[s])
             same = 0;
+        if (want[s]) used |= 1u << s;
     }
-    bits = chain_bits(want);                    /* (a torn read while it changes, a repeated block, a chain past the
+    want_a = fx_p[FX_PAR][PAR_A] & used;        /* (an empty slot is in no path, one in both is in A) */
+    want_b = fx_p[FX_PAR][PAR_B] & used & ~want_a;
+    if (want_a != lane_a || want_b != lane_b)
+        same = 0;
+    bits = chain_bits(want, want_a | want_b);                    /* (a torn read while it changes, a repeated block, a chain past the
                                                  * pool: keep the old one) */
     same = same || !bits || chain_need(bits) > POOL_BYTES;
     if (!same && (s_order == 0.0f || !started)) {
         lay_out(bits & ~1u);
         for (s = 0; s < FX_SLOTS; s++)
             order[s] = (uint8_t)want[s];
+        lane_a = (uint8_t)want_a;
+        lane_b = (uint8_t)want_b;
         same = 1;
     }
     ord_t = same ? 1.0f : 0.0f;
 
-    for (s = 0; s < FX_SLOTS; s++) {
-        uint32_t t0 = fx_ticks();
-        switch (order[s]) {
-        case FX_OD: overdrive(frames); break;
-        case FX_DLY: delay(frames); break;
-        case FX_RV: reverb(frames); break;
-        case FX_NAM: nam(frames); break;
-        case FX_PITCH: pitch(frames); break;
-        case 0: continue;                       /* empty */
-        default: mfx_block(order[s], buf_l, buf_r, frames, &stereo); break;
-        }
-        fx_block_ticks[order[s]] += fx_ticks() - t0;
+    if (!(lane_a | lane_b))
+        run_slots((1u << FX_SLOTS) - 1u, frames);
+    else {
+        uint32_t first = 0, last = FX_SLOTS - 1u, in_it;
+        while (!((lane_a | lane_b) >> first & 1u)) first++;
+        while (!((lane_a | lane_b) >> last & 1u)) last--;
+        in_it = (2u << last) - (1u << first);
+        run_slots((1u << first) - 1u, frames);
+        parallel(in_it & ~(uint32_t)lane_b, lane_b, frames);
+        run_slots(((1u << FX_SLOTS) - 1u) & ~((2u << last) - 1u), frames);
     }
     started = 1;
 

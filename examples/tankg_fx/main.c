@@ -720,6 +720,10 @@ static void app_status(void)
         *c++ = s + 1u < FX_SLOTS ? '.' : ' ';
     }
     *c = 0;
+    if (fx_p[FX_PAR][PAR_A] | fx_p[FX_PAR][PAR_B]) {   /* the slots in each parallel path */
+        gx_putd("par_a=", fx_p[FX_PAR][PAR_A]);
+        gx_putd("par_b=", fx_p[FX_PAR][PAR_B]);
+    }
     if (!fx_ok)
         gx_puts("fx: POOL SIZE MISMATCH ");
     gx_puts("chain=");

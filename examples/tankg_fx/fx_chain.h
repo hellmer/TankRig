@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* The Tank-G effects chain: up to eight blocks in any order, then the master volume. A block out of the chain
+/* The Tank-G effects chain: up to eight blocks in any order, in series or with a stretch of it split in two
+ * parallel paths, then the master volume. A block out of the chain
  * holds no memory (fx_chain.c).
  *
  * Float, in the audio interrupt only: the main loop writes integer parameters (0..1023) in fx_p, and fx_process
@@ -16,6 +17,10 @@
  *   block 4 NAM: 0 on, 1 input (0..1023: -12..+24 dB), 2 output (-30..+12 dB), 3 a model is loaded (read only),
  *                4 run it at 48 kHz (resampled: for a capture trained at 48 kHz)
  *   block 5 pitch: 0 on, 1 semitones (0..48: -24..+24), 2 cents (0..200: -100..+100), 3 mix
+ *   block 9 the parallel paths (not a block of the chain: it has no slot): 0 the slots in path A and 1 those in
+ *                   path B (bit s: slot s + 1; both 0: all in series), 2 level of A and 3 of B (0 silent, 1..120:
+ *                   -47.5..+12 dB in half dB), 4 B's polarity inverted. The signal splits at the first slot in either
+ *                   and the paths are added after the last; a path with no blocks carries the signal as it was there
  *   blocks 16..20, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
  *     20 resonance remover (fx_m_dereso.c); the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c) */
@@ -23,8 +28,8 @@
 #include <stdint.h>
 
 /* (9..15 were GalaxiaSDK's chorus, flanger, phaser, tremolo, tape echo, ping-pong and plate, taken out 2026-12-22:
- * their numbers stay unused, so presets and the editor keep the others' numbers) */
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
+ * 9 is the parallel paths now, 10..15 stay unused, so presets and the editor keep the others' numbers) */
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
 #define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
 #define FX_PARAMS 13u
@@ -35,6 +40,9 @@ enum { DLY_TIME = 1, DLY_REPEATS, DLY_MIX, DLY_TONE, DLY_N };
 enum { RV_DECAY = 1, RV_TONE, RV_MIX, RV_PREDELAY, RV_SIZE, RV_N };
 enum { NAM_IN = 1, NAM_OUT, NAM_LOADED, NAM_RATE48, NAM_N };
 enum { PS_SEMI = 1, PS_CENTS, PS_MIX, PS_N };     /* (presets of older versions may hold a 4 and a 5: ignored) */
+enum { PAR_A, PAR_B, PAR_LEVEL_A, PAR_LEVEL_B, PAR_INVERT, PAR_N };
+#define PAR_LEVEL 84u                           /* the levels' default, -6 dB: two equal paths add up to the signal */
+#define PAR_LEVEL_MAX 120u
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
 #define EQ_N 12u                                /* the equaliser: on and its eleven (fx_m_eq.c), no mix */
 
@@ -51,7 +59,8 @@ extern volatile uint32_t fx_block_ticks[FX_BLOCKS];
 uint32_t fx_ticks(void);                    /* the firmware provides it (TIMER4, 24 MHz) */
 uint32_t fx_bytes(uint32_t block);          /* 0 while the block is out of the chain */
 int fx_set(uint32_t block, uint32_t param, uint32_t v);   /* from the main loop; 0: no such parameter */
-int fx_set_chain(const uint8_t *slot);              /* all FX_SLOTS slots at once; 0: not a chain, or it does not fit */
+/* all FX_SLOTS slots and the slots in each path (PAR_A, PAR_B) at once; 0: not a chain, or it does not fit */
+int fx_set_chain(const uint8_t *slot, uint32_t a, uint32_t b);
 void fx_poll(uint32_t now_ms);                       /* the main loop: the detectors, the NAM model's state */
 /* in: interleaved signed 24-bit, the left input feeds the chain (mono); out: both outputs */
 void fx_process(const int32_t *in, int32_t *out, uint32_t frames);

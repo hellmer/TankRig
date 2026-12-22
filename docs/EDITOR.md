@@ -19,6 +19,19 @@ arriba o abajo (con Mayús, más fino), con las flechas del teclado o, tras toca
 Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
 encender vuelve el último preset cargado o guardado.
 
+## Dos caminos en paralelo
+
+La cadena puede ir en serie o partirse en dos caminos, A y B, que se mezclan después; por ejemplo, la octava con fuzz por
+uno y NAM limpio por el otro. **Dividir en paralelo** manda el bloque elegido por el camino A y deja el B con la señal
+limpia. Los bloques se reparten arrastrándolos o con los botones **Antes · A · B · Después** de su panel: los de «Antes» y
+«Después» siguen en serie. Cada camino tiene su nivel (−47,5 a +12 dB; de fábrica −6 dB, así dos caminos iguales suman lo mismo
+que uno) y el B se puede invertir de fase, por si los dos se restan. Cada bloque existe una sola vez, así que está en
+un camino o en el otro. Dividir solo cuesta la mezcla y 3 KiB de la reserva. Los presets lo guardan.
+
+NAM y el fuzz contestan un poco tarde (hasta 1,1 ms y 0,4 ms), y mezclados con el otro camino borrarían algunas frecuencias: el
+pedal retrasa lo justo el camino que va por delante (`tests/parallel_test.c` mide los retardos). El pitch no se iguala: a
++12 llega unos 16 ms después, un retardo que cambia todo el rato, y toca otra nota, así que no se borra con la original.
+
 ## Bluetooth
 
 El pedal se anuncia como «Tank-G FX» con el servicio estándar de MIDI por Bluetooth LE y lleva los mismos mensajes que el
@@ -190,6 +203,7 @@ página muestre el que vale).
 | Bloque | Parámetros (0..1023 salvo que se diga) |
 |---|---|
 | 0 general | 0 volumen; 1 mute (0/1); 2 afinador (0/1, silencia la salida); 3 segundo núcleo para NAM (0/1); 4 a 11 el bloque en la posición 1 a 8 de la cadena (número de bloque; 0 vacía); 12 quitar el zumbido en silencio (0/1; 1 de fábrica; no va en los presets, se guarda con los pedales) |
+| 9 caminos en paralelo | 0 posiciones del camino A (bit s: la posición s + 1) y 1 las del B; las dos a 0, todo en serie. 2 nivel de A y 3 de B (0 nada; 1..120: −47,5 a +12 dB en medios dB); 4 invertir la fase de B (0/1). La señal se divide en la primera posición de un camino y se mezcla tras la última; en medio, una posición de ninguno (o de los dos) va por A; las vacías no cuentan. Un camino sin bloques lleva la señal tal cual. Un firmware anterior no manda este bloque, y el editor no enseña los caminos |
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
@@ -204,6 +218,6 @@ página muestre el que vale).
 Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
 0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de
 audio que llegaron tarde desde el arranque; 5 segundo núcleo (0 apagado, 1 funcionando, 2 retirado: un núcleo); 6
-memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16), en milésimas;
+memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16; b = 9, dividir y mezclar los caminos), en milésimas;
 25 + b su memoria, en KiB. Y el afinador, en cuanto tiene una lectura nueva: 42 y 43 la frecuencia en centésimas de
 hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido). 47 y 48: la CPU de los bloques 17 y 18; 49 y 50: su memoria; 51 y 52: la CPU de los bloques 19 y 20; 53 y 54: su memoria.

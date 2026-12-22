@@ -498,6 +498,7 @@ static void a_job_run(uint32_t arg)
 static uint8_t use_cpu1, two, cpu1_state;
 void nam_cpu1(int on) { use_cpu1 = (uint8_t)on; }
 int nam_cpu1_state(void) { return cpu1_state; }
+uint32_t nam_late(void) { return two ? SUB : 0u; }
 
 static void run(float *x, uint32_t frames, float in_gain, float out_gain)
 {

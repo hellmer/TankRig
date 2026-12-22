@@ -84,6 +84,15 @@
   .flow { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-bottom: 6px; }
   .chain { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
   @container (min-width: 1080px) { .chain { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+  .flow button { padding: 3px 10px; font-size: 12px; margin-left: 10px; }
+  .split { border: 1px solid var(--line); border-radius: 11px; margin-bottom: 16px; }
+  .path { padding: 10px 12px 12px; } .path + .path { border-top: 1px dashed var(--line); }
+  .path .chain { margin-bottom: 0; }
+  .path-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 9px; font-size: 12.5px; color: var(--dim); }
+  .path-head b { color: var(--text); font-size: 14px; flex: 1 1 auto; } .path-head label { display: flex; align-items: center; gap: 8px; }
+  .path-head input { width: 130px; } .path-head output { color: var(--text); min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+  .path-head .toggle { padding: 2px 9px; font-size: 12px; }
+  .split .note { padding: 0 12px 10px; margin: 0; font-size: 12px; color: var(--dim); }
   .block, .hole { min-height: 92px; border-radius: 9px; position: relative; }
   .hole { border: 1px dashed var(--line); display: grid; place-items: center; text-align: center; color: var(--dim); font-size: 12px; }
   .block { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--c); padding: 7px 10px 9px; cursor: grab; user-select: none; display: flex; flex-direction: column; }
@@ -198,8 +207,8 @@
   <section id="s-chain">
     <div class="library"><div id="library"></div><div class="pool" id="pool"></div></div>
     <div class="work">
-      <div class="flow"><span>Entrada</span><span id="chain-count"></span><span>Salida</span></div>
-      <div class="chain" id="chain"></div>
+      <div class="flow"><span>Entrada</span><span><span id="chain-count"></span><button id="split" hidden></button></span><span>Salida</span></div>
+      <div id="chain"></div>
       <div class="panel" id="panel"></div>
     </div>
   </section>
@@ -252,6 +261,10 @@ const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5,
 const GESTURES = ["Toque", "Doble toque", "Pulsación larga"], SW_LONG = 12, SW_DOUBLE = 13;
 // block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
 const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4, G_HUM = 12;
+// block 9, the parallel paths: 0 and 1 the slots in path A and in B (bit s: slot s; null: a firmware without them), 2 and 3
+// their levels (0 silent, then half dB up to +12), 4 B's polarity inverted
+const PAR = 9, PAR_A = 0, PAR_B = 1, PAR_LEVEL = 2, PAR_INVERT = 4;
+const parDb = (v) => v ? db((v - 96) / 2) : "Nada";
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
 const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 55 };
 const BLOCK_IDS = [17, 18, 19, 20, 1, 2, 3, 4, 5, 16];
@@ -324,6 +337,7 @@ function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
                 4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
+                [PAR]: [null, null, 84, 84, 0],
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023] };
@@ -608,13 +622,33 @@ function setParam(b, p, v) { state[b][p] = v; send(b, p, v); }
 
 // the chain: the blocks in it, in order (the firmware's slots, without the empty ones: 0 is an empty slot)
 const chainList = () => state[0].slice(G_SLOT1, G_SLOT1 + SLOTS).filter(id => BLOCKS[id]);
-function setChain(list) {
-  const cur = state[0].slice(G_SLOT1, G_SLOT1 + SLOTS);
+// the same in four groups: before the split, path A, path B and after the mix (in series: all in the first)
+const GROUPS = ["Antes de dividir", "Camino A", "Camino B", "Después de mezclar"];
+function groups() {
+  const g = [[], [], [], []], at = [];
+  for (let s = 0; s < SLOTS; s++) {
+    const id = state[0][G_SLOT1 + s];
+    if (BLOCKS[id]) at.push([id, state[PAR][PAR_A] >> s & 1 ? 1 : state[PAR][PAR_B] >> s & 1 ? 2 : 0]);
+  }
+  const first = at.findIndex(x => x[1]), last = at.findLastIndex(x => x[1]);
+  at.forEach(([id, lane], k) => g[first < 0 || k < first ? 0 : k > last ? 3 : lane || 1].push(id));   // (as the firmware: in neither, inside, is A)
+  return g;
+}
+const isSplit = (g) => g[1].length + g[2].length > 0;
+const groupOf = (g, id) => g.findIndex(l => l.includes(id));
+function setGroups(g) {
+  const list = g.flat(), a = g[0].length, b = a + g[1].length, bits = (from, n) => ((1 << n) - 1) << from;
+  setChain(list, isSplit(g) ? [bits(a, g[1].length), bits(b, g[2].length)] : [0, 0]);
+}
+function setChain(list, paths) {
+  const cur = state[0].slice(G_SLOT1, G_SLOT1 + SLOTS), was = state[PAR].slice(0, 2);
   const put = (s, id) => {                                  // as the firmware: a block that is in another slot swaps
     const t = id ? cur.indexOf(id) : -1;
     if (t >= 0) cur[t] = cur[s];
     cur[s] = id; sendNow(0, G_SLOT1 + s, id);
   };
+  const putPaths = () => { if (was[0] !== null) paths.forEach((v, k) => { if (v !== was[k]) sendNow(PAR, k, v); was[k] = state[PAR][k] = v; }); };
+  if (!paths[0] && !paths[1]) putPaths();                   // (back in series: first, it gives its memory back)
   // first empty the slots whose block leaves the chain (its memory comes free: a chain that fits never passes through
   // one that does not) and give the new ones an empty slot (put over another block they would throw it out, with its
   // tails); then the slots front to back: each one swaps into place, and the empty ones go last
@@ -622,18 +656,33 @@ function setChain(list) {
   for (const id of list) if (!cur.includes(id)) put(cur.findIndex(x => !BLOCKS[x]), id);
   for (let s = 0; s < SLOTS; s++) put(s, list[s] || 0);
   for (let s = 0; s < SLOTS; s++) state[0][G_SLOT1 + s] = list[s] || 0;
+  putPaths();
   render();
 }
-function moveBlock(id, to) {
-  const order = chainList(), from = order.indexOf(id);
-  if (from < 0 || to < 0 || to >= order.length || from === to) return;
-  order.splice(from, 1); order.splice(to, 0, id);
-  setChain(order);
+// a block of the chain, or a new one, to a place of a group
+function placeBlock(id, to, at) {
+  const g = groups(), from = groupOf(g, id);
+  if (from < 0 && whyNot(id)) return;
+  if (from >= 0) g[from].splice(g[from].indexOf(id), 1);
+  g[to].splice(Math.min(at, g[to].length), 0, id);
+  if (!isSplit(g)) { g[0].push(...g[3]); g[3] = []; }
+  if (from < 0) selected = id;
+  setGroups(g);
+}
+function moveBlock(id, by) { const g = groups(), k = groupOf(g, id); placeBlock(id, k, g[k].indexOf(id) + by); }
+// to another group; the first one that goes in a path splits the chain where it is
+function toGroup(id, to) {
+  const g = groups();
+  if (to && !isSplit(g)) {
+    const k = g[0].indexOf(id);
+    g[3] = g[0].slice(k + 1); g[0] = g[0].slice(0, k); g[to] = [id];
+    setGroups(g);
+  } else placeBlock(id, to, to === 3 ? 0 : SLOTS);
 }
 function removeBlock(id) {
   const l = chainList(), k = l.indexOf(id);
   if (selected === id) selected = l[k + 1] || l[k - 1] || 0;
-  setChain(l.filter(x => x !== id));
+  setGroups(groups().map(x => x.filter(y => y !== id)));
 }
 // why a block cannot be added now ("" if it can)
 function whyNot(id) {
@@ -641,13 +690,9 @@ function whyNot(id) {
   if (statsSeen && blockKiB[id] && S6free() + 1 < blockKiB[id]) return "No cabe: " + blockKiB[id] + " KiB";
   return "";
 }
-function addBlock(id, at) {
-  const l = chainList();
-  if (l.includes(id) || whyNot(id)) return;
-  l.splice(at ?? l.length, 0, id);
-  selected = id;
-  setChain(l);
-}
+// at the end of the chain; with paths, at the end of the group the chosen block is in
+const addTo = (g) => isSplit(g) ? Math.max(0, groupOf(g, selected)) : 0;
+function addBlock(id) { if (!chainList().includes(id)) placeBlock(id, addTo(groups()), SLOTS); }
 // dragging: a block from the list or from the chain, onto a place of the chain
 let dragged = 0;
 function dragFrom(el, id) {
@@ -655,27 +700,28 @@ function dragFrom(el, id) {
   el.addEventListener("dragstart", (e) => { dragged = id; e.dataTransfer.setData("text/plain", String(id)); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); });
   el.addEventListener("dragend", () => { dragged = 0; el.classList.remove("dragging"); scheduleRender(); });
 }
-function dropOn(el, place) {
+function dropOn(el, group, place) {
   el.addEventListener("dragover", (e) => { if (dragged) { e.preventDefault(); el.classList.add("over"); } });
   el.addEventListener("dragleave", () => el.classList.remove("over"));
   el.addEventListener("drop", (e) => {
     e.preventDefault();
-    const id = dragged, l = chainList();
+    const id = dragged;
     dragged = 0; el.classList.remove("over");
-    if (l.includes(id)) moveBlock(id, Math.min(place, l.length - 1)); else if (BLOCKS[id]) addBlock(id, Math.min(place, l.length));
+    if (BLOCKS[id]) placeBlock(id, group, place);
   });
 }
 
 // every block there is, by what it does, in the chain or not
 const LIBRARY = [["Dinámica", [17]], ["Distorsión y ampli", [1, 18, 16, 4]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
 function renderLibrary() {
-  const list = chainList(), el = document.getElementById("library");
+  const list = chainList(), g = groups(), el = document.getElementById("library"), end = isSplit(g) ? GROUPS[addTo(g)] : "";
+  const tag = (id) => { const k = groupOf(g, id); return k === 1 ? "A" : k === 2 ? "B" : list.indexOf(id) + 1; };
   if (dragged) return;                                      // (redrawn, the drag would end)
   if (setHtml(el, LIBRARY.map(([name, ids]) => `<h3>${name}</h3>` + ids.map(id => {
     const B = BLOCKS[id], at = list.indexOf(id), no = at < 0 ? whyNot(id) : "";
     return `<button class="lib${at >= 0 ? " in" : ""}" data-lib="${id}" style="--c:${B.color}"${no ? ` aria-disabled="true"` : ""}
-      title="${at >= 0 ? "En la cadena: ver sus controles" : no ? no : "Añadir al final de la cadena"}"><i></i><span class="t">${B.name}<small>${no || B.about}</small></span>
-      ${at >= 0 ? `<span class="at">${at + 1}</span>` : `<span class="add">+</span>`}</button>`; }).join("")).join("")))
+      title="${at >= 0 ? "En la cadena: ver sus controles" : no ? no : end ? "Añadir: " + end.toLowerCase().replace(/ [ab]$/, x => x.toUpperCase()) : "Añadir al final de la cadena"}"><i></i><span class="t">${B.name}<small>${no || B.about}</small></span>
+      ${at >= 0 ? `<span class="at">${tag(id)}</span>` : `<span class="add">+</span>`}</button>`; }).join("")).join("")))
     for (const b of el.querySelectorAll(".lib")) {
       const id = Number(b.dataset.lib);
       b.onclick = () => { if (chainList().includes(id)) { selected = id; render(); } else addBlock(id); };
@@ -687,18 +733,40 @@ function renderLibrary() {
 
 function renderChain() {
   if (dragged) return;
-  const chain = document.getElementById("chain"), list = chainList();
+  const chain = document.getElementById("chain"), list = chainList(), g = groups(), split = isSplit(g), button = document.getElementById("split");
   document.getElementById("chain-count").textContent = list.length ? list.length + " de " + SLOTS + " bloques" : "Cadena vacía: la señal pasa limpia";
-  const html = list.map((id, k) => {
+  button.hidden = state[PAR][PAR_A] === null || !list.length;
+  button.textContent = split ? "Volver a serie" : "Dividir en paralelo";
+  button.title = split ? "Todos los bloques, uno detrás de otro" : "El bloque elegido va por el camino A y la señal limpia por el B; luego se mezclan";
+  button.disabled = !split && statsSeen && S6free() < 4;
+  button.onclick = () => { if (split) setGroups([g.flat(), [], [], []]); else toGroup(selected || list[0], 1); };
+  const card = (id) => {
     const B = BLOCKS[id], on = !!state[id][0];
     const sub = B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin captura") : switchFor(id);
     return `<div class="block ${on ? "on" : "off"}${selected === id ? " sel" : ""}" data-id="${id}" tabindex="0" style="--c:${B.color}">
       <div class="name">${B.name}</div><div class="sub">${esc(sub)}</div><button class="rm" title="Quitar de la cadena" aria-label="Quitar ${B.name}">×</button>
       <div class="foot"><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button><span class="cpu"></span></div></div>`;
-  }).join("") + Array.from({ length: SLOTS - list.length }, (_, k) => `<div class="hole">${k === 0 ? "Añade o arrastra<br>un bloque" : ""}</div>`).join("");
-  if (!setHtml(chain, html)) return;
-  [...chain.children].forEach((el, place) => {
-    dropOn(el, place);
+  };
+  const row = (k, holes, text) => `<div class="chain" data-g="${k}">${g[k].map(card).join("")}${Array.from({ length: holes }, (_, n) => `<div class="hole">${n ? "" : text}</div>`).join("")}</div>`;
+  const more = list.length < SLOTS ? 1 : 0;
+  const path = (k) => `<div class="path"><div class="path-head"><b>${GROUPS[k]}</b>
+      ${k === 2 ? `<button class="toggle inv${state[PAR][PAR_INVERT] ? " on" : ""}" aria-pressed="${!!state[PAR][PAR_INVERT]}" title="Prueba las dos posiciones y quédate con la que tenga más cuerpo">Invertir fase</button>` : ""}
+      <label>Nivel <input type="range" min="0" max="120" data-level="${k}" aria-label="Nivel del ${GROUPS[k].toLowerCase()}"><output></output></label></div>
+      ${row(k, g[k].length ? more : 1, g[k].length ? "Arrastra aquí<br>un bloque" : "Señal limpia")}</div>`;
+  const late = split && [1, 2].some(k => g[k].includes(5));
+  const html = !split ? row(0, SLOTS - list.length, "Añade o arrastra<br>un bloque")
+    : row(0, more, GROUPS[0]) + `<div class="split">${path(1)}${path(2)}${late ? `<p class="note">El pitch llega unos 16 ms después que el otro camino. El retardo de NAM y del fuzz sí se iguala solo.</p>` : ""}</div>` + row(3, more, GROUPS[3]);
+  const fresh = setHtml(chain, html);
+  for (const r of chain.querySelectorAll("[data-level]")) {
+    const p = PAR_LEVEL + Number(r.dataset.level) - 1, show = () => { r.nextElementSibling.textContent = parDb(Number(r.value)); r.setAttribute("aria-valuetext", parDb(Number(r.value))); };
+    if (sliding !== r) { r.value = state[PAR][p]; show(); }
+    if (fresh) { r.oninput = () => { setParam(PAR, p, Number(r.value)); show(); }; r.ondblclick = () => { r.value = DEFAULTS[PAR][p]; r.oninput(); }; }
+  }
+  if (!fresh) return;
+  const inv = chain.querySelector(".inv");
+  if (inv) inv.onclick = () => { setParam(PAR, PAR_INVERT, state[PAR][PAR_INVERT] ? 0 : 1); render(); };
+  for (const box of chain.querySelectorAll(".chain")) [...box.children].forEach((el, place) => {
+    dropOn(el, Number(box.dataset.g), place);
     const id = Number(el.dataset.id);
     if (!id) return;
     dragFrom(el, id);
@@ -779,8 +847,8 @@ function renderPanel() {
     return;
   }
   if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
-  const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], k = list.indexOf(id);
-  const key = JSON.stringify([id, on, k, list.length, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]]]);
+  const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], g = groups(), split = isSplit(g), at = groupOf(g, id), k = g[at].indexOf(id);
+  const key = JSON.stringify([id, on, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]]]);
   if (panel.lastKey === key) {
     for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
     for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
@@ -791,10 +859,12 @@ function renderPanel() {
   const head = document.createElement("div");
   head.className = "panel-head"; head.style.setProperty("--c", B.color);
   head.innerHTML = `<div class="title"><b>${B.name}</b><span class="dim">${B.about}</span></div>
-    <button title="Antes en la cadena" aria-label="Mover antes"${k === 0 ? " disabled" : ""}>◀</button><button title="Después en la cadena" aria-label="Mover después"${k === list.length - 1 ? " disabled" : ""}>▶</button>
+    <button title="Antes en la cadena" aria-label="Mover antes"${k === 0 ? " disabled" : ""}>◀</button><button title="Después en la cadena" aria-label="Mover después"${k === g[at].length - 1 ? " disabled" : ""}>▶</button>
+    ${state[PAR][PAR_A] === null ? "" : `<div class="seg where" role="group" aria-label="Camino">${(split ? ["Antes", "A", "B", "Después"] : ["En serie", "A", "B"]).map((t, n) => `<button class="toggle${n === at ? " on" : ""}" aria-pressed="${n === at}" title="${split || n ? GROUPS[n] : "Toda la señal pasa por el bloque"}">${t}</button>`).join("")}</div>`}
     <button>Quitar</button><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button>`;
-  const [before, after, rm, tog] = head.querySelectorAll("button");
-  before.onclick = () => moveBlock(id, k - 1); after.onclick = () => moveBlock(id, k + 1); rm.onclick = () => removeBlock(id);
+  const [before, after, rm, tog] = head.querySelectorAll(":scope > button");
+  head.querySelectorAll(".where button").forEach((b, n) => { b.onclick = () => { if (n !== at) toGroup(id, n); }; });
+  before.onclick = () => moveBlock(id, -1); after.onclick = () => moveBlock(id, 1); rm.onclick = () => removeBlock(id);
   tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
   panel.append(head);
   if (B.nam) panel.append(namPicker());
@@ -1221,7 +1291,7 @@ function renderMeters() {   // the footer's two bars and the chain's CPU always;
       Un bloque apagado casi no gasta CPU; fuera de la cadena no gasta ni CPU ni memoria.</p>
     <table class="blocks"><tr><th>Bloque</th><th>CPU</th><th>Memoria</th></tr>${chainList().map(id => { const cpu = S[cpuAt(id)];
       return `<tr style="--c:${BLOCKS[id].color}"><td>${BLOCKS[id].name}${state[id][0] ? "" : ` <span class="dim">(apagado)</span>`}</td>
-      <td>${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td><td>${S[memAt(id)]} KiB</td></tr>`; }).join("")}</table>`);
+      <td>${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td><td>${S[memAt(id)]} KiB</td></tr>`; }).join("")}${isSplit(groups()) ? `<tr style="--c:var(--dim)"><td>Dividir y mezclar los caminos</td><td>${pm(S[cpuAt(PAR)])}<span class="mini"><i style="width:${Math.min(100, S[cpuAt(PAR)] / 10)}%"></i></span></td><td>${S[memAt(PAR)]} KiB</td></tr>` : ""}</table>`);
 }
 
 // ---- presets ----

@@ -16,7 +16,8 @@
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
 /* a preset (TGP6; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
- * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16; 9..15 unused now) [13][6] u16, 196 the footswitches' 12
+ * 24 model, 25 the 8 slots, 40 the parameters of the 13 blocks (1..5, 9..16; 9 the parallel paths, erased (0xFFFF) in
+ * presets from before them; 10..15 unused now) [13][6] u16, 196 the footswitches' 12
  * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, (erased to 256), 256 those of blocks 19 (unused
  * since TGP6) and 20, 280 the equaliser's 12 u16; two pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
  * equaliser had three bands): the blocks they do not hold come in off. */
@@ -136,11 +137,18 @@ static int preset_valid(const uint8_t *b)
 static void preset_apply(const uint8_t *b)
 {
     uint32_t blk, p, ver = preset_version(b);
-    uint16_t a[FS_SWITCHES * FG_N];
+    uint16_t a[FS_SWITCHES * FG_N], par[PAR_N];
     uint8_t slots[FX_SLOTS];
     for (p = 0; p < FX_SLOTS; p++)              /* (a block taken out of the firmware since: an empty slot) */
         slots[p] = FX_IS_BLOCK(b[P_SLOTS + p]) ? b[P_SLOTS + p] : 0u;
-    fx_set_chain(slots);                        /* (all at once: a chain that fits may pass through one that does not) */
+    for (p = 0; p < PAR_N; p++) {               /* the parallel paths (until TGP6 this was the chorus; then, erased) */
+        const uint8_t *v = b + p_off(FX_PAR, p);
+        par[p] = (uint16_t)(v[0] | v[1] << 8);
+        if (ver < 6u || par[p] > fx_pmax[FX_PAR][p])
+            par[p] = p == PAR_LEVEL_A || p == PAR_LEVEL_B ? PAR_LEVEL : 0u;
+        if (p > PAR_B) fx_set(FX_PAR, p, par[p]);
+    }
+    fx_set_chain(slots, par[PAR_A], par[PAR_B]);    /* (all at once: a chain that fits may pass through one that does not) */
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
         if (!FX_IS_BLOCK(blk))
             continue;
@@ -172,7 +180,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
     for (i = P_SLOTS; i < P_PARAMS; i++)
         b[i] = i < P_SLOTS + FX_SLOTS ? (uint8_t)fx_p[FX_GLOBAL][G_SLOT1 + i - P_SLOTS] : 0u;
     for (blk = FX_OD; blk < FX_BLOCKS; blk++) {
-        if (!FX_IS_BLOCK(blk))
+        if (!FX_IS_BLOCK(blk) && blk != FX_PAR)
             continue;
         for (p = 0; p < kept(blk); p++) {
             uint32_t v = p < fx_nparams[blk] ? fx_p[blk][p] : 0u, o = p_off(blk, p);

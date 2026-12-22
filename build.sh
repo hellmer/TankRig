@@ -7,6 +7,7 @@
 # Files named fx_*.c (the DSP) are compiled for speed (-O2), the rest for size (-Os).
 # After felucca-bsp's examples/hwtest/build.sh (Leo Kuroshita, Hügelton Instruments).
 set -e
+export LC_ALL=C                                 # (the order the files are linked in: the same binary in any language)
 NAME="${1:?usage: build.sh <example>   (examples/: $(ls "$(dirname "$0")/examples" | tr '\n' ' '))}"
 TC="${JIELI_TOOLCHAIN:?JIELI_TOOLCHAIN must point at the JieLi Linux toolchain}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"

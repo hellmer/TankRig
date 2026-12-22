@@ -56,7 +56,8 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Ecualizador | Hecho | `fx_m_eq.c` (CPU: plano 3 ‰, cada banda movida unos 4 ‰ más, las cuatro 19 ‰), paramétrico: estante de graves (30–500 Hz), dos campanas (40 Hz–10 kHz, Q 0,3–8) y estante de agudos (1–12 kHz), ±15 dB, y nivel de salida. En el editor se arrastran los cuatro puntos sobre la curva | Sin oír |
 | Antirresonancias (quitar fizz y pitidos, como hacen plugins tipo OffFizzer) | Hecho | `fx_m_dereso.c`, diseño propio: cada 11,6 ms mira el espectro (FFT de 256), busca hasta 4 picos estrechos que sobresalen de lo que tienen alrededor y los corta con filtros estrechos mientras están | Sin oír |
 | Wah, Whammy, compresor | Falta | | — |
-| Cadenas en paralelo A/B, L/R «Wide» | Falta | la cadena es en serie | — |
+| Cadenas en paralelo A/B | Hecho | un tramo de la cadena se divide en dos caminos con nivel cada uno, y fase invertible en el B; los retardos de NAM y del fuzz se igualan para que no se borren frecuencias; 3 KiB de la reserva, solo al dividir. En serie, salida idéntica bit a bit a la de antes | Instalado: 1,3 % de CPU al dividir (pitch en A, NAM en B: 57,0 → 58,5 % en total); sin oír |
+| L/R «Wide» | Falta | los dos caminos se suman; no van uno a cada salida | — |
 | Herramientas de bajo (EQ 6 bandas, crossover) | Falta | (el Tank-B no es nuestro objetivo; el afinador sí llega al Si grave) | — |
 | Optimización de CPU y memoria | Hecho, regla fija | docs/OPTIMIZACION.md; medidores por bloque en el editor | Sin medir los nuevos |
 

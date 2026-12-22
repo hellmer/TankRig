@@ -18,8 +18,10 @@ function fakePedal() {
   // the chain as the firmware keeps it: a block that is in another slot swaps, 0 empties
   const slots = pedal.slots = [17, 5, 18, 4, 0, 0, 0, 0], rx = [0, 0, 0];
   pedal.thrown = [];                                         // blocks another one was put over
+  pedal.par = [0, 0, 84, 84, 0];                             // the parallel paths, block 9
   output.send = (m) => {
     pedal.sent.push(m.join(" "));
+    if (m[1] === 38 && rx[0] === 9) pedal.par[rx[1]] = rx[2] << 7 | m[2];
     if (m[1] === 99) rx[0] = m[2]; else if (m[1] === 98) rx[1] = m[2]; else if (m[1] === 6) rx[2] = m[2];
     else if (m[1] === 38 && rx[0] === 0 && rx[1] >= 4) {
       const s = rx[1] - 4, id = rx[2] << 7 | m[2], t = id ? slots.indexOf(id) : -1;
@@ -32,6 +34,7 @@ function fakePedal() {
       tell(118, 4);
       slots.forEach((id, s) => param(0, 4 + s, id));
       param(5, 0, 1); param(5, 1, 36);
+      if (!pedal.old) pedal.par.forEach((v, p) => param(9, p, v));
       [612, 745, 410, 432, 0, 1, pedal.used || 118, 392].forEach((v, p) => param(6, p, v));
       [[17, 47, 4], [5, 13, 98], [18, 48, 31], [4, 12, 455]].forEach(([, p, v]) => param(6, p, v));
       tell(24, 0); for (const c of "Octava") tell(25, c.charCodeAt(0)); tell(26, 1);
@@ -62,6 +65,7 @@ function fakePedal() {
     await app.context().addInitScript(fakePedal);
     await page.reload();
     await status(/estado leído/);
+    await page.waitForFunction(() => document.querySelector('.block[data-id="17"]'));   // (drawn on the next frame)
     assert.deepEqual(await page.$$eval(".block .name", (n) => n.map((x) => x.textContent)), ["Puerta de ruido", "Pitch", "Fuzz", "NAM"]);
     assert.match(await page.textContent("#preset-bar"), /1 · Octava/);
     if (shot) await page.screenshot({ path: shot });
@@ -86,6 +90,33 @@ function fakePedal() {
     assert.equal(await chain(), "4 17 5 18 1 0 0 0");
     assert.deepEqual(await page.evaluate(() => pedal.thrown), []);
     console.log("blocks go in by a click or a drag, move and come out");
+
+    // the parallel paths: the pedal gets the slots in each
+    const par = () => page.evaluate(() => pedal.par.join(" "));
+    await page.click('.block[data-id="5"] .name');
+    await page.click("#split");
+    assert.equal(await chain() + " / " + await par(), "4 17 5 18 1 0 0 0 / 4 0 84 84 0");
+    await page.click('.block[data-id="18"] .name');
+    await page.click('.where button:text-is("B")');
+    assert.equal(await chain() + " / " + await par(), "4 17 5 18 1 0 0 0 / 4 8 84 84 0");
+    await page.dragAndDrop('.block[data-id="4"]', '.block[data-id="18"]');
+    assert.equal(await chain() + " / " + await par(), "17 5 4 18 1 0 0 0 / 2 12 84 84 0");
+    await page.dragAndDrop('.lib[data-lib="19"]', '.chain[data-g="1"] .hole');
+    assert.equal(await chain() + " / " + await par(), "17 5 19 4 18 1 0 0 / 6 24 84 84 0");
+    await page.click(".inv");
+    await page.focus('[data-level="1"]'); await page.keyboard.press("ArrowUp");
+    await page.waitForFunction(() => pedal.par.join(" ") === "6 24 85 84 1");
+    if (shot) await page.screenshot({ path: shot.replace(/(\.png)?$/, "-paralelo.png") });
+    await page.click('.block[data-id="19"] .rm');
+    await page.click('.block[data-id="4"] .name');
+    await page.click('.where button:text-is("Antes")');
+    assert.equal(await chain() + " / " + await par(), "17 4 5 18 1 0 0 0 / 4 8 85 84 1");
+    await page.click("#split");
+    assert.equal(await chain() + " / " + await par(), "17 4 5 18 1 0 0 0 / 0 0 85 84 1");
+    await page.dragAndDrop('.block[data-id="4"]', '.block[data-id="17"]');
+    assert.equal(await chain(), "4 17 5 18 1 0 0 0");
+    assert.deepEqual(await page.evaluate(() => pedal.thrown), []);
+    console.log("the chain splits in two paths and comes back to one");
 
     // a knob: the arrow keys, and a drag
     await page.click('.block[data-id="5"] .name');

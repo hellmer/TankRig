@@ -178,7 +178,7 @@ python3 tools/gx_softkey.py
 python3 tools/gx_flash.py install build/tankg_fx/tankg_fx.bin ~/Descargas/backup_20261217_115324/flash_full_1MiB.bin
 ```
 
-Antes de instalar, cierra el editor (su pestaña del navegador): mientras está abierto tiene ocupado el MIDI del pedal
+Antes de instalar, pulsa «Desconectar» en el editor (o ciérralo): mientras está conectado tiene ocupado el MIDI del pedal
 y `gx_softkey.py` no puede mandar la soft key (ahora lo dice y sale). `gx_flash.py` necesita el módulo `sg` de Linux
 (`sudo modprobe sg`; para que se cargue siempre: `echo sg | sudo tee /etc/modules-load.d/sg.conf`).
 

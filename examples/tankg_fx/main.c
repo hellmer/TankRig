@@ -507,18 +507,25 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
 
 void fs_mark(uint32_t block, uint32_t param) { ed_mark(block, param); }
 
-/* ---- the tuner on the pedal, as the stock firmware shows it: the note on the display (a dot for a sharp), the knob
- * LEDs as the needle (29 steps over +-50 cents: an even step one LED, an odd one the two beside it; in tune: the
- * middle one), the indicator of bit 28 on. A dash with no note. Integers only. ---- */
+/* ---- the tuner on the pedal: the note on the display (a dot for a sharp); the knob LEDs all lit, red out of tune and
+ * green in tune, but for the needle, which is dark (29 steps over +-50 cents: an even step one LED, an odd one the two
+ * beside it; in tune: the middle one). In tune within 3 cents, and until it is more than 5 off. With no note, a dash
+ * and the knob LEDs dark. Integers only. ---- */
+#define TUNE_IN 3
+#define TUNE_OUT 5
+#define KNOB_LEDS 0x7FFFu
 static const uint8_t tg_note_seg[12] = {0x77, 0xF7, 0x7C, 0x39, 0xB9, 0x5E, 0xDE, 0x79, 0x71, 0xF1, 0x3D, 0xBD};  /* A..G# */
 static const uint32_t tg_note_chz[12] = {44000, 46616, 49388, 52325, 55437, 58733, 62225, 65926, 69846, 73999,
                                          78399, 83061};   /* A4..G#5, hundredths of a hertz */
 static uint32_t tuner_panel_word(uint32_t f)
 {
+    static uint32_t in_tune;
     uint32_t k, best = 0;
     int32_t c, bc = 1000, p;
-    if (!f)
-        return 0x10000000u | 0x40u << 16;
+    if (!f) {
+        in_tune = 0;
+        return 0x40u << 16;
+    }
     while (f < 42747u) f *= 2u;                 /* into the octave A4 - 50 cents .. A5 - 50 cents */
     while (f >= 85494u) f /= 2u;
     for (k = 0; k < 12u; k++) {                 /* cents = 1200 log2(f / fk) ~ 3462 (f - fk) / (f + fk) */
@@ -528,17 +535,21 @@ static uint32_t tuner_panel_word(uint32_t f)
     p = 14 + (bc * 14 + (bc < 0 ? -25 : 25)) / 50;   /* step 0..28 */
     if (p < 0) p = 0;
     if (p > 28) p = 28;
-    return 0x10000000u | (uint32_t)tg_note_seg[best] << 16 | ((p & 1) ? 3u << ((p - 1) / 2) : 1u << (p / 2));
+    c = bc < 0 ? -bc : bc;
+    in_tune = c <= (in_tune ? TUNE_OUT : TUNE_IN);
+    if (in_tune) p = 14;
+    return (in_tune ? TG_PANEL_GREEN : TG_PANEL_RED) | (uint32_t)tg_note_seg[best] << 16 |
+           (KNOB_LEDS & ~((p & 1) ? 3u << ((p - 1) / 2) : 1u << (p / 2)));
 }
 
 /* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none; the
- * knob LEDs and the indicators as the stock start leaves them */
+ * knob LEDs dark */
 static const uint8_t tg_digit_seg[16] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F,
                                          0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71};   /* 0..9, A b C d E F */
 static uint32_t preset_panel_word(void)
 {
-    const uint32_t p = st_cur_preset, seg = p < ST_PRESETS ? tg_digit_seg[p + 1u] : 0x40u;
-    return (TG_PANEL_BOOT & ~(0xFFu << 16)) | seg << 16;
+    const uint32_t p = st_cur_preset;
+    return (uint32_t)(p < ST_PRESETS ? tg_digit_seg[p + 1u] : 0x40u) << 16;
 }
 
 static void panel_poll(void)

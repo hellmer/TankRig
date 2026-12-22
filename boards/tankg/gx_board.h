@@ -12,10 +12,11 @@
  *              (PB1), 8..15 into channel 8 (PC9). gx_in.knob[k] is knob k+1, left to right, top to bottom
  *   switches   footswitches A PA10, B PH9, C PH7, D PH6: low while pressed, pulled up
  *   panel      the 7-segment display and the 15 knob LEDs: one 29-bit shift register, bit-banged (stock firmware
- *              099, read from its code, 2026-12-21; not yet checked on a unit): PA0 select (low while sending),
- *              PA2 clock (rises with the data set), PA3 data, bit 28 first; PA1 low. Bits 0..14 the knob LEDs,
- *              16..22 segments a..g, 23 the dot, 27 and 28 two indicators (the stock tuner lights 28), 24..26
- *              unknown. gx_panel(word) sends one word (about 0.1 ms, main loop)
+ *              099, read from its code, 2026-12-21): PA0 select (low while sending), PA2 clock (rises with the data
+ *              set), PA3 data, active low (a 1 in the word is sent as a low), bit 28 first; PA1 low. Bits 0..14 the
+ *              knob LEDs, 27 and 28 their colour (red, green: the stock LED test goes through each LED with one,
+ *              then the other; which is which deduced, not yet checked on a unit), 16..22 segments a..g, 23 the
+ *              dot, 24..26 unknown. gx_panel(word) sends one word, 1 = lit (about 0.1 ms, main loop)
  *   LEDs       the footswitch RGB LEDs: 12, three a switch (switch * 3 + 0..2), WS2812-type on PC10 through SPI1 with
  *              DMA, as the stock firmware 099 drives them (read from its code, not yet checked on a unit): IOMAP_CON1
  *              |= 0x10, SPI1 CON 0x4021, BAUD 9, one SPI byte a bit (0x60 a 0, 0x7E a 1), 36 zero bytes (the reset)
@@ -122,7 +123,9 @@ static int tg_leds(const uint8_t *rgb)
 }
 
 #define TG_PANEL_BITS 29u
-#define TG_PANEL_BOOT 0x1FFFFFFFu                  /* what gx_board_init leaves in it (29 ones, as the stock start) */
+#define TG_PANEL_BOOT 0u                           /* what gx_board_init leaves in it (29 highs: all dark) */
+#define TG_PANEL_RED (1u << 27)                    /* the colour of the knob LEDs that are lit */
+#define TG_PANEL_GREEN (1u << 28)
 static void gx_panel(uint32_t word)
 {
     uint32_t i;
@@ -130,7 +133,7 @@ static void gx_panel(uint32_t word)
     fm1_delay_us(1);
     for (i = TG_PANEL_BITS; i-- > 0u;) {
         FM1_PR(FM1_PA, FM1_OUT) &= ~4u;            /* clock low, then the data, then the clock up */
-        if (word >> i & 1u) FM1_PR(FM1_PA, FM1_OUT) |= 8u; else FM1_PR(FM1_PA, FM1_OUT) &= ~8u;
+        if (word >> i & 1u) FM1_PR(FM1_PA, FM1_OUT) &= ~8u; else FM1_PR(FM1_PA, FM1_OUT) |= 8u;   /* (active low) */
         fm1_delay_us(1);
         FM1_PR(FM1_PA, FM1_OUT) |= 4u;
         fm1_delay_us(2);

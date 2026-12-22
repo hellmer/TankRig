@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Tank-G desktop editor** (`desktop/`): the `tankg_fx` editor as an application for Linux, Windows and macOS, which
+  connects to the pedal by itself and again when it comes back. The page has a «Desconectar» button that frees the MIDI.
 - **The Elemental Pro**: M-VAVE's Elemental Pro delay is the same hardware as the Galaxia, and Galaxia SDK firmware, the
   tools and the installer page work on it unchanged (README, `docs/HARDWARE.md`).
 - **Install over M-VAVE's firmware, and go back to it**: packages now carry a head built from JieLi's AC79 SDK

@@ -8,13 +8,21 @@ segundo núcleo para NAM, guardar presets y capturas NAM en el pedal y configura
 página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
 de UltraRig no permite reutilizar el suyo).
 
+Está separado en secciones: **Cadena** (la lista con todos los bloques a la izquierda; la cadena y los controles del bloque
+elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pedales**, **Afinador** y **Sistema** (volumen, segundo
+núcleo y carga). Arriba quedan siempre el preset en uso, el volumen y el mute; abajo, la conexión, la CPU y la memoria.
+
+Un bloque de la lista se añade al final con un clic, o en un sitio concreto arrastrándolo. Los mandos se giran arrastrando
+arriba o abajo (con Mayús, más fino), con las flechas del teclado o, tras tocarlos, con la rueda; doble clic, valor inicial.
+
 Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
 encender vuelve el último preset cargado o guardado.
 
 ## Afinador
 
-Botón **Afinador** (o un pedal con la acción «Afinador»). Mientras está encendido la salida queda en silencio, el
-pedal enseña la nota en su pantalla y usa los LED de los knobs como aguja (el del centro: afinado), y
+Sección **Afinador** (o un pedal con la acción «Afinador»). Mientras está encendido la salida queda en silencio, el
+pedal enseña la nota en su pantalla y enciende los LED de los knobs, en rojo si está lejos y en verde si está
+afinada, menos el de la posición actual, que queda apagado (el del centro: afinado), y
 manda la frecuencia de la nota cada 40 ms; la página la convierte en nota y cents (La4 = 440 Hz). Detecta de 30
 Hz (Si grave de un bajo de 5 cuerdas) a 1,4 kHz con YIN sobre la entrada a media frecuencia de muestreo. En el
 ordenador, con señales sintéticas: error de ±0,2 cents de 31 a 660 Hz, −1,8 cents a 1320 Hz.
@@ -31,7 +39,7 @@ sigue calculando un solo canal.
 
 ## Segundo núcleo
 
-El AC791N tiene dos núcleos. Con **Segundo núcleo para NAM** (en General) el bloque NAM reparte su trabajo: el segundo
+El AC791N tiene dos núcleos. Con **Segundo núcleo para NAM** (en Sistema) el bloque NAM reparte su trabajo: el segundo
 núcleo calcula la primera mitad de las capas de un trozo de 32 muestras mientras el primero calcula la segunda mitad
 del trozo anterior. La salida es idéntica bit a bit (comprobado en el ordenador, también con un hilo real haciendo de
 segundo núcleo). Cada bloque de audio termina el último trozo del anterior, así que los dos núcleos trabajan a la vez
@@ -42,7 +50,7 @@ compartida bajo carga: el firmware lo vigila y, si falla, lo retira y sigue con 
 
 ## NAM
 
-Botón **Cargar modelo .nam…** en el bloque NAM. Vale un `.nam` de A2 (como los de TONE3000: lleva dentro A2 Lite y A2
+Botón **Cargar archivo .nam…** en la sección Capturas. Vale un `.nam` de A2 (como los de TONE3000: lleva dentro A2 Lite y A2
 Full, y se usa el Lite, de 3 canales) o un WaveNet suelto con la forma A2 Lite. La página comprueba la forma (23 capas,
 núcleos y dilataciones de A2, 1871 pesos) antes de enviarlo, y ajusta la salida para dejar el modelo a unos −18 dBFS
 según su `loudness`, como el normalizado del plugin de NAM.
@@ -73,7 +81,26 @@ A +12, los ataques salen unos 16 ms después en notas sueltas y unos 20 ms en qu
 
 **Bajo y octava a la vez**: Semitonos +12 y Mezcla al 50 %.
 
-## Abrirlo
+## Aplicación de escritorio
+
+La misma página, como aplicación para Linux, Windows y macOS (`desktop/`, Electron: lleva dentro el Chromium que hace
+falta para Web MIDI). Se conecta sola al abrirla y vuelve a conectarse si el pedal se desenchufa o se reinicia.
+**Desconectar** suelta el MIDI del pedal, para instalar un firmware sin cerrar la aplicación; después, **Conectar**.
+
+Los paquetes se crean a mano, cada uno en su sistema (abajo), y salen en `desktop/dist/`:
+
+- **Linux** (x86-64): el `.AppImage`. Dale permiso de ejecución (`chmod +x`) y ábrelo; no se instala nada.
+- **Windows** (x64): el instalador `.exe`; desde Linux se puede crear un `.zip` que se descomprime y se abre sin
+  instalar (`npx electron-builder --win zip`). No va firmado, así que SmartScreen avisa: «Más información», «Ejecutar de todas formas».
+  Allí el MIDI suele ser de un solo programa a la vez: cierra la pestaña del editor web u otro programa que lo use.
+- **macOS**: el `.dmg` (`arm64` para Apple silicon, `x64` para Intel). Sin firma de Apple: la primera vez macOS lo
+  bloquea; permítelo en Ajustes del Sistema, Privacidad y seguridad, «Abrir igualmente».
+
+Para trabajar en ella (Node 22): `cd desktop`, `npm ci` y `npm start`, que abre `tools/editor/index.html` tal cual está en
+el repo. `npm test` la prueba con un pedal simulado y `npm run dist` crea el instalador del sistema en el que estás
+(en `desktop/dist/`; el de macOS solo sale en un Mac). El número de versión está en `desktop/package.json`.
+
+## Abrirlo en el navegador
 
 Web MIDI solo funciona en Chrome, Chromium o Edge, y desde `localhost` o https. En la raíz del repo:
 
@@ -81,7 +108,7 @@ Web MIDI solo funciona en Chrome, Chromium o Edge, y desde `localhost` o https. 
 python3 -m http.server 8000 --bind 127.0.0.1 -d tools/editor
 ```
 
-y abre <http://localhost:8000/> en Chrome o Chromium. Pulsa **Conectar** y acepta el permiso de MIDI. Para instalar un firmware, cierra antes la pestaña del editor: tiene ocupado el MIDI del pedal.
+y abre <http://localhost:8000/> en Chrome o Chromium. Pulsa **Conectar** y acepta el permiso de MIDI. Para instalar un firmware, pulsa antes **Desconectar** o cierra la pestaña: el editor tiene ocupado el MIDI del pedal.
 
 ## Protocolo
 
@@ -130,9 +157,10 @@ ahora, con los tiempos, se guarda además en flash 1,5 s después del último ca
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
 reserva de RAM (392 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
-quepan (el editor desactiva «Añadir» de los que no caben). Un bloque que entra o cambia de sitio en la reserva
+quepan (el editor marca en la lista los que no caben). Un bloque que entra o cambia de sitio en la reserva
 empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
-bloques que salen (así una cadena que cabe no pasa por una que no) y luego la cadena entera de delante atrás. Un
+bloques que salen (así una cadena que cabe no pasa por una que no), pone los nuevos en posiciones vacías (encima de otro lo
+echarían, con sus colas) y luego la cadena entera de delante atrás. Un
 preset cambia las 8 posiciones de una vez.
 
 El pedal envía con el mismo formato cada parámetro que cambia (pedales, knobs o un valor que rechaza, para que la

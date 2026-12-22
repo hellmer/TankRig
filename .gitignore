@@ -6,3 +6,6 @@ __pycache__/
 *.bin
 # update packages hold JieLi's cfg_tool.bin: build them, do not commit them
 *.fwsc
+# the desktop editor
+desktop/node_modules/
+desktop/dist/

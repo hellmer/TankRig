@@ -1,0 +1,70 @@
+{
+  "name": "tankg-fx-editor",
+  "productName": "Tank-G FX",
+  "version": "0.1.0",
+  "description": "Editor de escritorio del firmware tankg_fx",
+  "license": "MPL-2.0",
+  "author": "tankg-fw contributors",
+  "private": true,
+  "main": "main.js",
+  "desktopName": "tankg-fx-editor.desktop",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/app.test.js",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "fw.tankg.editor",
+    "publish": null,
+    "icon": "icon.png",
+    "files": [
+      "main.js",
+      "preload.js",
+      {
+        "from": "../tools/editor",
+        "to": "editor"
+      }
+    ],
+    "electronLanguages": [
+      "es",
+      "en-US",
+      "en"
+    ],
+    "artifactName": "TankG-FX-${version}-${os}-${arch}.${ext}",
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "AudioVideo",
+      "syncDesktopName": true,
+      "synopsis": "Editor del Tank-G con el firmware tankg_fx"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.music",
+      "identity": "-",
+      "hardenedRuntime": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

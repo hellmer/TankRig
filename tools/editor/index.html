@@ -10,137 +10,222 @@
 <title>Tank-G FX · editor</title>
 <style>
   :root {
-    --bg: #15171a; --panel: #1f2226; --panel2: #272b30; --line: #353a41; --text: #e8e6e3; --dim: #9aa0a6;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --ok: #4cc38a; --bad: #e05a4f;
+    color-scheme: dark;
+    --bg: #121416; --panel: #1b1e21; --panel2: #25292d; --line: #33383e; --text: #ebe9e5; --dim: #a0a5ab;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --ok: #4cc38a; --bad: #ec6a5e;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
-  #status { color: var(--dim); font-size: 13px; flex: 1; }
-  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
-  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
-           padding: 7px 14px; font: inherit; cursor: pointer; }
-  button:hover { border-color: var(--dim); }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif;
+         display: grid; grid-template: auto minmax(0, 1fr) auto / 96px minmax(0, 1fr); }
+  h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  h3 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
+  p { margin: 0; }
+  .dim { color: var(--dim); }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  button, select, input[type=text] { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+  button { padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--dim); }
+  button:disabled { opacity: .45; cursor: default; }
   button.primary { background: #2d6a4f; border-color: #2d6a4f; }
-  main { max-width: 960px; margin: 0 auto; padding: 20px; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 24px 0 10px; font-weight: 600; }
-  .chain { display: flex; align-items: center; gap: 0; background: var(--panel); border: 1px solid var(--line);
-           border-radius: 10px; padding: 18px; overflow-x: auto; }
-  .io { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; padding: 0 8px; }
-  .wire { flex: 0 0 18px; height: 2px; background: var(--line); }
-  .block { flex: 0 0 132px; min-width: 0; border: 2px solid var(--line); border-radius: 10px; background: var(--panel2);
-           padding: 12px; cursor: grab; user-select: none; position: relative; transition: border-color .15s, opacity .15s; }
-  .block.off { opacity: .55; }
-  .block.sel { box-shadow: 0 0 0 2px var(--text) inset; }
-  .block .name { font-weight: 600; }
-  .block .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
-  .block .led { position: absolute; top: 12px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: #444; }
-  .block.on .led { background: var(--c); box-shadow: 0 0 8px var(--c); }
-  .block.on { border-color: var(--c); }
-  .block .foot { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; }
-  .block .arrows { display: flex; flex-direction: column; gap: 3px; }
-  .block .arrows button { padding: 1px 7px; font-size: 11px; }
-  .block .foot .toggle { min-width: 0; flex: 1; margin-right: 6px; padding: 6px 8px; }
+  button.warn { border-color: var(--bad); color: var(--bad); }
+  button.toggle { min-width: 60px; }
+  button.toggle.on { background: var(--c, #2d6a4f); border-color: var(--c, #2d6a4f); color: #111; font-weight: 600; }
+  select { padding: 6px 8px; }
+  input[type=text] { padding: 7px 10px; }
+  input[type=range] { accent-color: var(--c, #ccc); }
+
+  /* the frame: the preset and the volume above, the sections on the left, the link and the load below */
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 14px 0 0; font-weight: 700; white-space: nowrap; }
+  header .preset { display: flex; gap: 6px; min-width: 0; }
+  header .preset select { width: 210px; min-width: 90px; font-weight: 600; }
+  header .gap { flex: 1; }
+  header .vol { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
+  header .vol input { width: 110px; }
+  nav { background: var(--panel); border-right: 1px solid var(--line); padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+  nav button { background: none; border: 0; border-radius: 8px; color: var(--dim); padding: 9px 4px 7px; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+  nav button:hover { color: var(--text); }
+  nav button[aria-current=page] { background: var(--panel2); color: var(--text); }
+  nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  nav button.live::after { content: ""; position: absolute; top: 7px; right: 20px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  main { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  footer { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; min-height: 36px; padding: 4px 16px; background: var(--panel); border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  #status { flex: 1; min-width: 0; }
+  #status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: currentColor; }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  #reload { padding: 2px 10px; font-size: 13px; }
+  .load { display: flex; align-items: center; gap: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .load .bar { width: 64px; height: 6px; }
+  #alert { background: #3a201d; color: #ffc9c2; padding: 9px 20px; }
+  section { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 28px; }
+  section > .intro { color: var(--dim); margin-bottom: 18px; max-width: 72ch; }
+  .panel { background: var(--panel); border-radius: 10px; padding: 16px 18px; }
+  .panel + .panel { margin-top: 14px; }
+
+  /* the chain's section: every block there is on the left, the chain and the chosen block on the right */
+  #s-chain { padding: 0; overflow: hidden; display: grid; grid-template-columns: 218px minmax(0, 1fr); }
+  .library { overflow-y: auto; padding: 16px 12px; border-right: 1px solid var(--line); }
+  .library h3 { margin: 14px 6px 5px; color: var(--dim); font-weight: 500; font-size: 12px; }
+  .library h3:first-child { margin-top: 0; }
+  .lib { width: 100%; display: flex; align-items: center; gap: 9px; padding: 6px 8px; margin-bottom: 3px; text-align: left; background: var(--panel); border-color: transparent; }
+  .lib i { flex: 0 0 10px; height: 10px; border-radius: 3px; background: var(--c); }
+  .lib .t { flex: 1; min-width: 0; line-height: 1.25; }
+  .lib small { display: block; color: var(--dim); font-size: 11.5px; }
+  .lib .add { font-size: 18px; line-height: 1; color: var(--c); }
+  .lib .at { font-size: 12px; color: #111; background: var(--c); border-radius: 9px; min-width: 18px; padding: 0 5px; text-align: center; font-weight: 600; }
+  .lib.in { background: var(--panel2); }
+  .lib[aria-disabled=true] { cursor: default; } .lib[aria-disabled=true] .t, .lib[aria-disabled=true] .add, .lib[aria-disabled=true] i { opacity: .5; }
+  .pool { margin: 14px 6px 0; font-size: 12px; color: var(--dim); }
+  .pool .bar { height: 6px; margin-top: 5px; }
+  .work { overflow-y: auto; padding: 16px 20px 28px; container-type: inline-size; }
+  .flow { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-bottom: 6px; }
+  .chain { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+  @container (min-width: 1080px) { .chain { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+  .block, .hole { min-height: 92px; border-radius: 9px; position: relative; }
+  .hole { border: 1px dashed var(--line); display: grid; place-items: center; text-align: center; color: var(--dim); font-size: 12px; }
+  .block { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--c); padding: 7px 10px 9px; cursor: grab; user-select: none; display: flex; flex-direction: column; }
+  .block.off { border-top-color: var(--line); } .block.off .name { color: var(--dim); }
+  .block.sel { background: var(--panel2); border-color: var(--text); border-top-color: var(--c); }
+  .block.off.sel { border-top-color: var(--dim); }
   .block.dragging { opacity: .3; }
-  .block .arrows .rm { margin-top: 2px; }
-  .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; color: var(--dim); font-size: 13px; }
-  .add button { border-color: var(--c); }
-  .chain .empty { color: var(--dim); font-size: 13px; padding: 0 12px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
-  .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-  .panel-head .title { font-size: 17px; font-weight: 600; flex: 1; }
-  .params { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px 24px; }
-  .param label { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-bottom: 4px; }
-  .param label b { color: var(--text); font-weight: 500; }
-  input[type=range] { width: 100%; accent-color: var(--c, #ccc); }
-  .global { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; }
-  .toggle { min-width: 92px; }
-  .toggle.on { background: var(--c, #2d6a4f); border-color: var(--c, #2d6a4f); color: #111; font-weight: 600; }
-  .hint { color: var(--dim); font-size: 13px; margin-top: 10px; }
-  .panel .hint { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
-  .file .btn { display: inline-block; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-               border-radius: 6px; padding: 7px 14px; cursor: pointer; }
-  .nam-state { color: var(--text); }
-  .meter { margin-bottom: 14px; }
-  .meter label { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-bottom: 5px; }
-  .meter label b { color: var(--text); font-weight: 500; }
-  .bar { position: relative; height: 10px; background: var(--panel2); border-radius: 5px; overflow: hidden; }
-  .bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--ok); border-radius: 5px; }
-  .bar .peak { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
-  .bar.warn .fill { background: #d4a23a; } .bar.bad .fill { background: var(--bad); }
-  table.blocks { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
-  table.blocks td { padding: 5px 0; border-top: 1px solid var(--line); }
-  table.blocks td.n { text-align: right; color: var(--text); width: 90px; white-space: nowrap; }
-  table.blocks td.n.cpu { width: 220px; }
-  table.blocks td.name { color: var(--dim); }
-  table.blocks .mini { display: inline-block; width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; position: relative; vertical-align: middle; margin-left: 10px; }
-  table.blocks .mini i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--c); }
-  .block .cpu { font-size: 11px; color: var(--dim); min-height: 15px; }
-  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
-  .slot { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line);
-          border-radius: 8px; padding: 6px 8px; font-size: 13px; }
-  .slot.cur { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
-  .slot .num { color: var(--dim); width: 20px; text-align: right; }
-  .slot .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .slot .nm.empty { color: var(--dim); font-style: italic; }
-  .slot button { padding: 3px 8px; font-size: 12px; }
-  .slot button.warn { border-color: var(--bad); color: var(--bad); }
-  .bar-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-  .bar-row input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-          border-radius: 6px; padding: 7px 10px; width: 200px; }
-  select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
-  #store-msg { color: var(--dim); font-size: 13px; }
-  .switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-  .sw { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-  .sw .letter { font-weight: 700; font-size: 18px; margin-bottom: 8px; }
-  .sw label { display: block; color: var(--dim); font-size: 12px; margin: 8px 0 3px; }
-  .sw select { width: 100%; }
-  .sw select:disabled { opacity: .4; }
-  .tuner { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0; }
-  .tuner .note { font-size: 44px; font-weight: 700; line-height: 1; min-height: 44px; }
-  .tuner .note small { font-size: 18px; color: var(--dim); margin-left: 2px; }
+  .block.over, .hole.over { box-shadow: 0 0 0 2px var(--text); }
+  .block .name { font-weight: 600; line-height: 1.2; padding-right: 20px; overflow-wrap: anywhere; }
+  .block .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .block .foot { margin-top: auto; padding-top: 7px; display: flex; justify-content: space-between; align-items: center; }
+  .block .foot .toggle { min-width: 50px; padding: 2px 8px; font-size: 12px; }
+  .block .cpu { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .block .rm { position: absolute; top: 3px; right: 3px; padding: 0; width: 22px; height: 22px; background: none; border: 0; color: var(--dim); font-size: 16px; line-height: 1; }
+  .block .rm:hover { color: var(--bad); }
+  .panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .panel-head .title { flex: 1 1 200px; } .panel-head .title b { font-size: 18px; font-weight: 600; color: var(--c); display: block; line-height: 1.25; }
+  .knobs { display: flex; flex-wrap: wrap; gap: 14px 10px; }
+  .groups { display: flex; flex-wrap: wrap; gap: 16px 26px; } .groups h3 { margin-bottom: 8px; color: var(--dim); font-weight: 500; }
+  .knob { width: 104px; text-align: center; font-size: 12.5px; }
+  .knob .dial { position: relative; width: 62px; height: 62px; margin: 0 auto 3px; cursor: ns-resize; touch-action: none; border-radius: 50%; }
+  .knob svg { width: 100%; height: 100%; display: block; }
+  .knob input { position: absolute; inset: 0; opacity: 0; pointer-events: none; margin: 0; }
+  .knob .dial:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
+  .knob .l { color: var(--dim); line-height: 1.25; } .knob .v { font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .choice { min-width: 104px; font-size: 12.5px; } .choice .l { color: var(--dim); margin-bottom: 8px; max-width: 200px; }
+  .seg { display: inline-flex; } .seg button { border-radius: 0; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+  .nam-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; } .nam-row select { min-width: 190px; }
+
+  .bar-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .slot { background: var(--panel); border: 1px solid transparent; border-radius: 9px; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .slot.cur { border-color: var(--ok); }
+  .slot .top { display: flex; gap: 9px; align-items: baseline; } .slot .num { color: var(--dim); min-width: 18px; font-variant-numeric: tabular-nums; }
+  .slot .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .slot .nm.empty { color: var(--dim); font-weight: 400; }
+  .slot .use-tag { color: var(--ok); font-size: 12px; }
+  .slot .acts { display: flex; gap: 6px; } .slot .acts button { padding: 3px 10px; font-size: 13px; }
+
+  .switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .sw { background: var(--panel); border-radius: 10px; padding: 14px; }
+  .sw .letter { font-weight: 700; font-size: 22px; line-height: 1; margin-bottom: 10px; }
+  .sw label { display: block; color: var(--dim); font-size: 12.5px; margin: 9px 0 3px; }
+  .sw select { width: 100%; } .sw select:disabled { opacity: .4; }
+  .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 28px; align-items: end; }
+  .param label { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); margin-bottom: 5px; } .param label b { color: var(--text); font-weight: 500; }
+  .param input[type=range] { width: 100%; }
+
+  #tuner { display: grid; place-items: center; min-height: min(420px, 60vh); }
+  .tuner { display: flex; flex-direction: column; align-items: center; gap: 18px; width: 100%; }
+  .tuner .note { font-size: 116px; font-weight: 700; line-height: 1; min-height: 116px; } .tuner .note small { font-size: 36px; color: var(--dim); margin-left: 4px; }
   .tuner.ok .note { color: var(--ok); }
-  .tuner .scale { position: relative; width: min(420px, 90%); height: 14px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); }
-  .tuner .scale i { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--dim); }
-  .tuner .scale b { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); transition: left 0.08s; }
+  .tuner .scale { position: relative; width: min(560px, 92%); height: 22px; border-radius: 11px; background: var(--panel2); }
+  .tuner .scale i { position: absolute; left: 50%; top: -6px; bottom: -6px; width: 2px; background: var(--dim); }
+  .tuner .scale b { position: absolute; top: 3px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--text); transition: left .08s; }
   .tuner.ok .scale b { background: var(--ok); }
-  .tuner .hz { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .tuner .hz { color: var(--dim); font-variant-numeric: tabular-nums; min-height: 1.5em; }
+
+  .bar { position: relative; height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--ok); border-radius: 5px; } .bar .peak { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
+  .bar.warn .fill { background: #d4a23a; } .bar.bad .fill { background: var(--bad); }
+  .meter { margin-bottom: 16px; } .meter label { display: flex; justify-content: space-between; color: var(--dim); margin-bottom: 5px; } .meter label b { color: var(--text); font-weight: 500; }
+  table.blocks { width: 100%; border-collapse: collapse; } table.blocks th { text-align: right; font-weight: 500; color: var(--dim); padding: 0 0 6px; } table.blocks th:first-child { text-align: left; }
+  table.blocks td { padding: 7px 0; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; } table.blocks td:first-child { text-align: left; }
+  table.blocks .mini { display: inline-block; width: 120px; height: 6px; background: var(--panel2); border-radius: 3px; position: relative; vertical-align: middle; margin-left: 10px; } table.blocks .mini i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--c); }
+
+  @media (max-width: 860px) {
+    body { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+    nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: 4px 8px; overflow-x: auto; }
+    nav button { flex: 1; padding: 6px 4px; white-space: nowrap; } nav svg { display: none; } nav button.live::after { top: 3px; right: 3px; }
+    header h1, header .vol { display: none; }
+    section { padding: 16px; }
+    #s-chain { grid-template-columns: minmax(0, 1fr); overflow-y: auto; align-content: start; }
+    .library { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+    #library { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 4px; } .library h3 { display: none; }
+    .work { overflow: visible; }
+    footer .ram { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Tank-G FX</h1>
-  <span id="status">Sin conectar</span>
-  <button id="reload" hidden>Leer del pedal</button>
+  <div class="preset" id="preset-bar"></div>
+  <span class="gap"></span>
+  <label class="vol">Volumen <input type="range" id="volume" min="0" max="1023"></label>
+  <button id="mute" class="toggle" style="--c:var(--bad)">Mute</button>
   <button id="connect" class="primary">Conectar</button>
 </header>
+<nav aria-label="Secciones">
+  <button data-tab="chain"><svg viewBox="0 0 24 24"><path d="M1 12h3M10 12h4M20 12h3"/><rect x="4" y="7" width="6" height="10" rx="1.5"/><rect x="14" y="7" width="6" height="10" rx="1.5"/></svg>Cadena</button>
+  <button data-tab="presets"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Presets</button>
+  <button data-tab="models"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="12" cy="14.5" r="3"/></svg>Capturas</button>
+  <button data-tab="switches"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/></svg>Pedales</button>
+  <button data-tab="tuner"><svg viewBox="0 0 24 24"><path d="M3 18a9 9 0 0 1 18 0M12 18l3-8"/></svg>Afinador</button>
+  <button data-tab="system"><svg viewBox="0 0 24 24"><path d="M4 20v-7M10 20V5M16 20v-9M22 20H2"/></svg>Sistema</button>
+</nav>
 <main>
-  <h2>Presets</h2>
-  <div class="panel" id="presets"></div>
-
-  <h2>Cadena</h2>
-  <div class="chain" id="chain"></div>
-  <div class="add" id="add"></div>
-  <p class="hint">Arrastra los bloques (o usa las flechas) para cambiar el orden. Haz clic en un bloque para ver sus
-    parámetros. Con × quitas un bloque de la cadena y deja libre su memoria; lo vuelves a poner con los botones de
-    «Añadir» (empieza en silencio: el delay y la reverb sin colas). Al cambiar la cadena hay un corte muy breve. Qué hace cada pedal del Tank-G se elige en «Pedales».</p>
-
-  <h2>Parámetros</h2>
-  <div class="panel" id="panel"></div>
-
-  <h2>Pedales</h2>
-  <div class="panel" id="switches"></div>
-
-  <h2>Afinador</h2>
-  <div class="panel" id="tuner"></div>
-
-  <h2>General</h2>
-  <div class="panel global" id="global"></div>
-
-  <h2>Carga del pedal</h2>
-  <div class="panel" id="meters"></div>
+  <div id="alert" role="alert" hidden></div>
+  <section id="s-chain">
+    <div class="library"><div id="library"></div><div class="pool" id="pool"></div></div>
+    <div class="work">
+      <div class="flow"><span>Entrada</span><span id="chain-count"></span><span>Salida</span></div>
+      <div class="chain" id="chain"></div>
+      <div class="panel" id="panel"></div>
+    </div>
+  </section>
+  <section id="s-presets" hidden>
+    <h2>Presets</h2>
+    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
+    <div class="bar-row"><label for="preset-name">Nombre al guardar</label><input type="text" id="preset-name" maxlength="16" placeholder="El que ya tiene"><span id="store-msg" class="dim" role="status"></span></div>
+    <div id="presets"></div>
+  </section>
+  <section id="s-models" hidden>
+    <h2>Capturas NAM</h2>
+    <p class="intro">Amplificadores capturados que usa el bloque NAM. Valen los archivos .nam de tipo A2; se guardan en el pedal con su nombre, su salida y su ajuste de 48 kHz.</p>
+    <div id="models"></div>
+  </section>
+  <section id="s-switches" hidden>
+    <h2>Pedales</h2>
+    <p class="intro">Qué hace cada pedal del Tank-G al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.</p>
+    <div id="switches"></div>
+  </section>
+  <section id="s-tuner" hidden>
+    <h2>Afinador</h2>
+    <p class="intro">Mientras está encendido, la salida queda en silencio. Cualquier pedal lo apaga.</p>
+    <div class="panel" id="tuner"></div>
+  </section>
+  <section id="s-system" hidden>
+    <h2>Sistema</h2>
+    <p class="intro">Ajustes generales y lo que está gastando el pedal.</p>
+    <div class="panel params" id="global"></div>
+    <div class="panel" id="meters"></div>
+  </section>
 </main>
+<footer>
+  <span id="status">Sin conectar</span>
+  <button id="reload" hidden>Leer del pedal</button>
+  <span class="load" id="load-cpu" hidden>CPU <span class="bar"><span class="fill"></span></span><b></b></span>
+  <span class="load ram" id="load-ram" hidden>Memoria de bloques <span class="bar"><span class="fill"></span></span><b></b></span>
+</footer>
 <script>
 "use strict";
 // ---- the model: the same numbers as the firmware (examples/tankg_fx/fx_chain.h) ----
@@ -164,48 +249,48 @@ const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : 32 + id, m
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
 const pct = (v) => Math.round(v / 10.23) + " %";
-const signedPct = (v) => { const x = Math.round((v / 1023 - 0.5) * 200); return (x > 0 ? "+" : "") + x + " %"; };
-const MIX = { p: 5, name: "Mezcla (seco · efecto)", fmt: v => v <= 512 ? "100 · " + Math.round(v / 5.12) + " %" : Math.round((1023 - v) / 5.11) + " · 100 %" };
+const MIX = { p: 5, name: "Seco · efecto", fmt: v => v <= 512 ? "100 · " + Math.round(v / 5.12) + " %" : Math.round((1023 - v) / 5.11) + " · 100 %" };
 const BLOCKS = {
-  1: { key: "od", name: "Overdrive", sub: "Pedal A", color: "var(--od)", params: [
+  1: { key: "od", name: "Overdrive", about: "Saturación suave", color: "var(--od)", params: [
         { p: 1, name: "Drive", fmt: v => pct(v) },
         { p: 2, name: "Tono", fmt: v => hz(expo(v / 1023, 600, 8000)) },
         { p: 3, name: "Nivel", fmt: v => pct(v) } ] },
-  2: { key: "dly", name: "Delay", sub: "Pedal B", color: "var(--dly)", params: [
+  2: { key: "dly", name: "Delay", about: "Repeticiones con tono", color: "var(--dly)", params: [
         { p: 1, name: "Tiempo", fmt: v => Math.round(40 + 1140 * (v / 1023) ** 2) + " ms" },
         { p: 2, name: "Repeticiones", fmt: v => pct(v) },
         { p: 3, name: "Mezcla", fmt: v => pct(v) },
         { p: 4, name: "Tono de las repeticiones", fmt: v => hz(expo(v / 1023, 800, 12000)) } ] },
-  3: { key: "rv", name: "Reverb", sub: "Pedal C", color: "var(--rv)", params: [
+  3: { key: "rv", name: "Reverb", about: "Sala, de corta a enorme", color: "var(--rv)", params: [
         { p: 1, name: "Decay", fmt: v => (0.3 + 11.7 * (v / 1023) ** 2).toFixed(1) + " s" },
         { p: 2, name: "Tono", fmt: v => hz(1500 * Math.exp(2.07944154 * v / 1023)) },
         { p: 3, name: "Mezcla", fmt: v => pct(v) },
         { p: 4, name: "Predelay", fmt: v => Math.round(v / 1023 * 120) + " ms" },
         { p: 5, name: "Tamaño", fmt: v => (((v * 9) >> 10) + 1) + " / 9" } ] },
-  4: { key: "nam", name: "NAM", sub: "Amplificador A2 Lite", color: "var(--nam)", nam: true, params: [
+  4: { key: "nam", name: "NAM", about: "Tu ampli capturado", color: "var(--nam)", nam: true, params: [
         { p: 1, name: "Entrada", fmt: v => db(-12 + 36 * v / 1023) },
         { p: 2, name: "Salida", fmt: v => db(-30 + 42 * v / 1023) },
-        { p: 4, name: "Correr a 48 kHz (capturas de 48 kHz)", toggle: true } ] },
-  5: { key: "ps", name: "Pitch", sub: "Pitch shifter", color: "var(--ps)", params: [
+        { p: 4, name: "Correr a 48 kHz", toggle: true } ] },
+  5: { key: "ps", name: "Pitch", about: "Octavas e intervalos", color: "var(--ps)", params: [
         { p: 1, name: "Semitonos", max: 48, fmt: v => (v > 24 ? "+" : "") + (v - 24) },
         { p: 2, name: "Cents", max: 200, fmt: v => (v > 100 ? "+" : "") + (v - 100) },
         { p: 3, name: "Mezcla", fmt: v => pct(v) } ] },
   // the effects with four knobs (GalaxiaSDK's lo-fi and ours): the knobs, then the mix (dry full up to noon, then the wet)
-  16: { key: "lof", name: "Lo-fi", sub: "GalaxiaSDK", color: "var(--lof)", params: [
+  16: { key: "lof", name: "Lo-fi", about: "Sonido roto y digital", color: "var(--lof)", params: [
         { p: 1, name: "Crush (frecuencia)", fmt: v => hz(expo(1 - v / 1023, 1500, 44118)) },
         { p: 2, name: "Bits", fmt: v => (15 - 13 * v / 1023 + 1).toFixed(1) },
         { p: 3, name: "Tono", fmt: v => hz(expo(v / 1023, 800, 16000)) },
         { p: 4, name: "Drive", fmt: v => pct(v) }, MIX ] },
-  17: { key: "gat", name: "Puerta de ruido", sub: "Mejor al principio", color: "var(--gat)", params: [
+  17: { key: "gat", name: "Puerta de ruido", about: "Silencio entre notas", color: "var(--gat)", params: [
         { p: 1, name: "Umbral", fmt: v => Math.round(-80 + 50 * v / 1023) + " dBFS" },
         { p: 2, name: "Cierre (release)", fmt: v => { const t = expo(v / 1023, 0.02, 0.8); return t < 1 ? Math.round(t * 1000) + " ms" : t.toFixed(2) + " s"; } },
         { p: 3, name: "Cuánto cierra", fmt: v => "-" + Math.round(10 + 80 * v / 1023) + " dB" }, MIX ] },
-  18: { key: "fuz", name: "Fuzz", sub: "Big Muff · Fuzz Face", color: "var(--fuz)", params: [
+  18: { key: "fuz", name: "Fuzz", about: "Big Muff o Fuzz Face", color: "var(--fuz)", params: [
         { p: 1, name: "Fuzz", fmt: v => pct(v) },
         { p: 2, name: "Tono", fmt: v => pct(v) },
         { p: 3, name: "Volumen", fmt: v => pct(v) },
-        { p: 4, name: "Tipo", fmt: v => v < 512 ? "Big Muff" : "Fuzz Face" }, MIX ] },
-  19: { key: "eq", name: "Ecualizador", sub: "Paramétrico", color: "var(--eq)", eqGraph: true, params: [
+        { p: 4, name: "Tipo", choices: [["Big Muff", 256], ["Fuzz Face", 768]] }, MIX ] },
+  19: { key: "eq", name: "Ecualizador", about: "Paramétrico, 4 bandas", color: "var(--eq)", eqGraph: true,
+        groups: [["Graves", [1, 2]], ["Campana 1", [3, 4, 5]], ["Campana 2", [6, 7, 8]], ["Agudos", [9, 10]], ["Salida", [11]]], params: [
         { p: 1, name: "Graves: frecuencia", fmt: v => hz(expo(v / 1023, 30, 500)) },
         { p: 2, name: "Graves: ganancia", fmt: v => db(30 * v / 1023 - 15) },
         { p: 3, name: "Campana 1: frecuencia", fmt: v => hz(expo(v / 1023, 40, 10000)) },
@@ -217,7 +302,7 @@ const BLOCKS = {
         { p: 9, name: "Agudos: frecuencia", fmt: v => hz(expo(v / 1023, 1000, 12000)) },
         { p: 10, name: "Agudos: ganancia", fmt: v => db(30 * v / 1023 - 15) },
         { p: 11, name: "Nivel de salida", fmt: v => db(30 * v / 1023 - 15) } ] },
-  20: { key: "res", name: "Antirresonancias", sub: "Quita picos y fizz", color: "var(--res)", params: [
+  20: { key: "res", name: "Antirresonancias", about: "Quita picos y fizz", color: "var(--res)", params: [
         { p: 1, name: "Sensibilidad", fmt: v => (12 - 9 * v / 1023).toFixed(1) + " dB sobre lo de alrededor" },
         { p: 2, name: "Profundidad", fmt: v => "hasta -" + (18 * v / 1023).toFixed(1) + " dB" },
         { p: 3, name: "Desde", fmt: v => hz(expo(v / 1023, 300, 4000)) },
@@ -231,10 +316,11 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0], 1: [0, 400, 600, 512
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023] };
+const DEFAULTS = JSON.parse(JSON.stringify(state));      // (a knob's double click)
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = "";
-let selected = 1, sliding = null;
+let selected = 0, sliding = null;
 // what the pedal keeps: names ("" empty, null not read yet), and what is in use
 const presets = new Array(N_PRESETS).fill(null), models = new Array(N_MODELS).fill(null);
 let curPreset = NONE, curModel = NONE, storeMsg = "", entry = null, storeSeen = false;
@@ -322,98 +408,184 @@ function onMidi(e) {
   else if (cc === CC.DUMP && v === 2) setStatus("Conectado al Tank-G: estado leído", "ok");
 }
 
-async function connect() {
-  if (!navigator.requestMIDIAccess) { setStatus("Este navegador no tiene Web MIDI: abre la página en Chrome o Edge, en localhost.", "bad"); return; }
-  let access;
-  try { access = await navigator.requestMIDIAccess(); }
-  catch (err) { setStatus("Sin permiso para MIDI: " + err.message, "bad"); return; }
-  const pick = (ports) => [...ports.values()].find(p => /tank-g/i.test(p.name));
-  out = pick(access.outputs); inp = pick(access.inputs);
-  if (!out || !inp) { out = inp = null; setStatus("No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.", "bad"); return; }
-  inp.onmidimessage = onMidi;
-  access.onstatechange = () => { if (out && out.state === "disconnected") { out = inp = null; setStatus("Pedal desconectado", "bad"); document.getElementById("reload").hidden = true; render(); } };
-  setStatus("Conectado a " + out.name + ", leyendo…");
-  document.getElementById("reload").hidden = false;
+// Web MIDI: the desktop app (desktop/, window.tankgDesktop) connects by itself, and again when the pedal comes back,
+// until «Desconectar»; the web page only connects on a click
+const DESKTOP = !!window.tankgDesktop;
+let access = null, wanted = DESKTOP, helloTimer = null;
+
+function showLink() {
+  document.getElementById("reload").hidden = !out;
+  const b = document.getElementById("connect");
+  b.textContent = out ? "Desconectar" : "Conectar";
+  b.className = out ? "" : "primary";
+}
+function dropPorts() {
+  if (inp) inp.onmidimessage = null;
+  for (const p of [inp, out]) if (p) p.close().catch(() => {});   // (closed: the pedal's MIDI is free for gx_softkey, gx_flash)
+  out = inp = null;
+  clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
+  protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
+  showLink(); render();
+}
+function onPorts() {
+  if (out && (out.state === "disconnected" || inp.state === "disconnected")) {
+    dropPorts();
+    setStatus("Pedal desconectado" + (wanted && DESKTOP ? ": en cuanto vuelva me conecto solo" : ""), "bad");
+  } else if (!out && wanted && DESKTOP) openPedal(true);
+}
+// asks for the state until the pedal answers: one that has just started may miss the first request
+function hello(tries) {
   requestDump();
+  helloTimer = setTimeout(() => {
+    if (!out || protoVersion) return;
+    if (tries > 1) hello(tries - 1);
+    else setStatus("El pedal no contesta: ¿tiene el firmware tankg_fx?", "bad");
+  }, 1500);
+}
+function openPedal(quiet) {
+  const pick = (ports) => [...ports.values()].find(p => p.state === "connected" && /tank-g/i.test(p.name));
+  const o = pick(access.outputs), i = pick(access.inputs);
+  if (!o || !i) { if (!quiet) setStatus("No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.", "bad"); return; }
+  out = o; inp = i;
+  inp.onmidimessage = onMidi;
+  setStatus("Conectado a " + out.name + ", leyendo…");
+  showLink(); render();
+  hello(4);
+}
+async function connect() {
+  if (out) { wanted = false; dropPorts(); setStatus("Desconectado: el MIDI del pedal está libre"); return; }
+  wanted = true;
+  if (!navigator.requestMIDIAccess) { setStatus("Este navegador no tiene Web MIDI: abre la página en Chrome o Edge, en localhost.", "bad"); return; }
+  if (!access) {
+    try { access = await navigator.requestMIDIAccess(); }
+    catch (err) { setStatus((DESKTOP ? "El sistema no da acceso a MIDI: " : "Sin permiso para MIDI: ") + err.message, "bad"); return; }
+    access.onstatechange = onPorts;
+  }
+  if (!out && wanted) openPedal();
 }
 
-// ---- the view ----
+// ---- the view: one section at a time (the others are drawn when they are opened) ----
+let tab = localStorage.getItem("tankg-tab") || "chain";
 let renderQueued = false;
 function scheduleRender() { if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; render(); }); } }
+function showTab(name) {
+  if (!document.getElementById("s-" + name)) name = "chain";
+  tab = name; localStorage.setItem("tankg-tab", name);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== "s-" + name;
+  for (const b of document.querySelectorAll("nav button")) b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  render();
+}
+// writes el's contents only if they change: a button waiting for its second click stays as it is
+function setHtml(el, html) { if (el.lastHtml === html) return false; el.innerHTML = html; el.lastHtml = html; return true; }
+const listOpen = (el) => el.contains(document.activeElement) && document.activeElement.tagName === "SELECT";
 
 function setParam(b, p, v) { state[b][p] = v; send(b, p, v); }
 
 // the chain: the blocks in it, in order (the firmware's slots, without the empty ones: 0 is an empty slot)
 const chainList = () => state[0].slice(G_SLOT1, G_SLOT1 + SLOTS).filter(id => BLOCKS[id]);
 function setChain(list) {
-  const old = state[0].slice(G_SLOT1, G_SLOT1 + SLOTS);
-  for (let s = 0; s < SLOTS; s++) state[0][G_SLOT1 + s] = list[s] || 0;
+  const cur = state[0].slice(G_SLOT1, G_SLOT1 + SLOTS);
+  const put = (s, id) => {                                  // as the firmware: a block that is in another slot swaps
+    const t = id ? cur.indexOf(id) : -1;
+    if (t >= 0) cur[t] = cur[s];
+    cur[s] = id; sendNow(0, G_SLOT1 + s, id);
+  };
   // first empty the slots whose block leaves the chain (its memory comes free: a chain that fits never passes through
-  // one that does not), then the slots front to back: the firmware swaps a block that is already in another slot,
-  // so each one lands, and the empty ones go last
-  for (let s = 0; s < SLOTS; s++) if (old[s] && !list.includes(old[s])) sendNow(0, G_SLOT1 + s, 0);
-  for (let s = 0; s < SLOTS; s++) sendNow(0, G_SLOT1 + s, list[s] || 0);
+  // one that does not) and give the new ones an empty slot (put over another block they would throw it out, with its
+  // tails); then the slots front to back: each one swaps into place, and the empty ones go last
+  for (let s = 0; s < SLOTS; s++) if (cur[s] && !list.includes(cur[s])) put(s, 0);
+  for (const id of list) if (!cur.includes(id)) put(cur.findIndex(x => !BLOCKS[x]), id);
+  for (let s = 0; s < SLOTS; s++) put(s, list[s] || 0);
+  for (let s = 0; s < SLOTS; s++) state[0][G_SLOT1 + s] = list[s] || 0;
   render();
 }
-function moveBlock(blockId, toSlot) {
-  const order = chainList(), from = order.indexOf(blockId);
-  if (from < 0 || toSlot < 0 || toSlot >= order.length || from === toSlot) return;
-  order.splice(from, 1); order.splice(toSlot, 0, blockId);
+function moveBlock(id, to) {
+  const order = chainList(), from = order.indexOf(id);
+  if (from < 0 || to < 0 || to >= order.length || from === to) return;
+  order.splice(from, 1); order.splice(to, 0, id);
   setChain(order);
 }
-function removeBlock(blockId) { setChain(chainList().filter(id => id !== blockId)); }
-function addBlock(blockId) { const l = chainList(); if (!l.includes(blockId) && l.length < SLOTS) setChain([...l, blockId]); }
-
-function renderChain() {
-  const chain = document.getElementById("chain");
-  chain.innerHTML = "";
-  const io = (t) => { const d = document.createElement("div"); d.className = "io"; d.textContent = t; return d; };
-  const wire = () => { const d = document.createElement("div"); d.className = "wire"; return d; };
-  chain.append(io("Entrada"));
-  const list = chainList();
-  if (!list.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Cadena vacía: la señal pasa limpia"; chain.append(wire(), e); }
-  list.forEach((id, slot) => {
-    const B = BLOCKS[id], on = !!state[id][0];
-    const el = document.createElement("div");
-    el.className = "block" + (on ? " on" : " off") + (selected === id ? " sel" : "");
-    el.style.setProperty("--c", B.color);
-    el.draggable = true;
-    el.dataset.id = id;
-    el.innerHTML = `<span class="led"></span><div class="name">${B.name}</div><div class="sub">${B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin modelo") : switchFor(id)}</div><div class="cpu"></div>
-      <div class="foot"><button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>
-      <span class="arrows"><button title="Antes">◀</button><button title="Después">▶</button><button class="rm" title="Quitar de la cadena">×</button></span></div>`;
-    el.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { selected = id; render(); } });
-    const [tog, left, right, rm] = el.querySelectorAll("button");
-    rm.onclick = () => removeBlock(id);
-    tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
-    left.onclick = () => moveBlock(id, slot - 1);
-    right.onclick = () => moveBlock(id, slot + 1);
-    el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", String(id)); el.classList.add("dragging"); });
-    el.addEventListener("dragend", () => el.classList.remove("dragging"));
-    el.addEventListener("dragover", (e) => e.preventDefault());
-    el.addEventListener("drop", (e) => { e.preventDefault(); moveBlock(Number(e.dataTransfer.getData("text/plain")), slot); });
-    chain.append(wire(), el);
+function removeBlock(id) {
+  const l = chainList(), k = l.indexOf(id);
+  if (selected === id) selected = l[k + 1] || l[k - 1] || 0;
+  setChain(l.filter(x => x !== id));
+}
+// why a block cannot be added now ("" if it can)
+function whyNot(id) {
+  if (chainList().length >= SLOTS) return "Cadena llena";
+  if (statsSeen && blockKiB[id] && S6free() + 1 < blockKiB[id]) return "No cabe: " + blockKiB[id] + " KiB";
+  return "";
+}
+function addBlock(id, at) {
+  const l = chainList();
+  if (l.includes(id) || whyNot(id)) return;
+  l.splice(at ?? l.length, 0, id);
+  selected = id;
+  setChain(l);
+}
+// dragging: a block from the list or from the chain, onto a place of the chain
+let dragged = 0;
+function dragFrom(el, id) {
+  el.draggable = true;
+  el.addEventListener("dragstart", (e) => { dragged = id; e.dataTransfer.setData("text/plain", String(id)); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); });
+  el.addEventListener("dragend", () => { dragged = 0; el.classList.remove("dragging"); scheduleRender(); });
+}
+function dropOn(el, place) {
+  el.addEventListener("dragover", (e) => { if (dragged) { e.preventDefault(); el.classList.add("over"); } });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const id = dragged, l = chainList();
+    dragged = 0; el.classList.remove("over");
+    if (l.includes(id)) moveBlock(id, Math.min(place, l.length - 1)); else if (BLOCKS[id]) addBlock(id, Math.min(place, l.length));
   });
-  chain.append(wire(), io("Salida"));
-  const add = document.getElementById("add"), out_ = BLOCK_IDS.filter(id => !list.includes(id));
-  add.innerHTML = "";
-  if (list.length >= SLOTS) add.append("La cadena está llena (" + SLOTS + " bloques): quita uno para añadir otro.");
-  else if (out_.length) {
-    add.append("Añadir a la cadena:");
-    for (const id of out_) {
-      const b = document.createElement("button");
-      b.textContent = "+ " + BLOCKS[id].name;
-      b.style.setProperty("--c", BLOCKS[id].color);
-      const kib = blockKiB[id];
-      if (statsSeen && kib && S6free() + 1 < kib) { b.disabled = true; b.title = "No cabe en la memoria con la cadena actual (" + kib + " KiB)"; }
-      else if (kib) b.title = kib + " KiB de memoria";
-      b.onclick = () => addBlock(id);
-      add.append(b);
-    }
-  }
 }
 
-// the memory each block takes while in the chain (KiB), for «Añadir»: what the firmware's pool lends it
+// every block there is, by what it does, in the chain or not
+const LIBRARY = [["Dinámica", [17]], ["Distorsión y ampli", [1, 18, 16, 4]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
+function renderLibrary() {
+  const list = chainList(), el = document.getElementById("library");
+  if (dragged) return;                                      // (redrawn, the drag would end)
+  if (setHtml(el, LIBRARY.map(([name, ids]) => `<h3>${name}</h3>` + ids.map(id => {
+    const B = BLOCKS[id], at = list.indexOf(id), no = at < 0 ? whyNot(id) : "";
+    return `<button class="lib${at >= 0 ? " in" : ""}" data-lib="${id}" style="--c:${B.color}"${no ? ` aria-disabled="true"` : ""}
+      title="${at >= 0 ? "En la cadena: ver sus controles" : no ? no : "Añadir al final de la cadena"}"><i></i><span class="t">${B.name}<small>${no || B.about}</small></span>
+      ${at >= 0 ? `<span class="at">${at + 1}</span>` : `<span class="add">+</span>`}</button>`; }).join("")).join("")))
+    for (const b of el.querySelectorAll(".lib")) {
+      const id = Number(b.dataset.lib);
+      b.onclick = () => { if (chainList().includes(id)) { selected = id; render(); } else addBlock(id); };
+      if (!b.hasAttribute("aria-disabled")) dragFrom(b, id);
+    }
+  const all = state[6][ST.POOL_ALL], used = state[6][ST.POOL];
+  setHtml(document.getElementById("pool"), statsSeen && all ? `Memoria libre: ${all - used} de ${all} KiB<div class="bar"><div class="fill" style="width:${100 * used / all}%"></div></div>` : "");
+}
+
+function renderChain() {
+  if (dragged) return;
+  const chain = document.getElementById("chain"), list = chainList();
+  document.getElementById("chain-count").textContent = list.length ? list.length + " de " + SLOTS + " bloques" : "Cadena vacía: la señal pasa limpia";
+  const html = list.map((id, k) => {
+    const B = BLOCKS[id], on = !!state[id][0];
+    const sub = B.nam ? (state[4][3] ? ((curModel < N_MODELS && models[curModel]) || namName || "Modelo cargado") : "Sin captura") : switchFor(id);
+    return `<div class="block ${on ? "on" : "off"}${selected === id ? " sel" : ""}" data-id="${id}" tabindex="0" style="--c:${B.color}">
+      <div class="name">${B.name}</div><div class="sub">${esc(sub)}</div><button class="rm" title="Quitar de la cadena" aria-label="Quitar ${B.name}">×</button>
+      <div class="foot"><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button><span class="cpu"></span></div></div>`;
+  }).join("") + Array.from({ length: SLOTS - list.length }, (_, k) => `<div class="hole">${k === 0 ? "Añade o arrastra<br>un bloque" : ""}</div>`).join("");
+  if (!setHtml(chain, html)) return;
+  [...chain.children].forEach((el, place) => {
+    dropOn(el, place);
+    const id = Number(el.dataset.id);
+    if (!id) return;
+    dragFrom(el, id);
+    const choose = () => { selected = id; render(); };
+    el.onclick = (e) => { if (e.target.tagName !== "BUTTON") choose(); };
+    el.onkeydown = (e) => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(); } };
+    el.querySelector(".rm").onclick = () => removeBlock(id);
+    el.querySelector(".toggle").onclick = () => { setParam(id, 0, state[id][0] ? 0 : 1); render(); };
+  });
+}
+
+// the memory each block takes while in the chain (KiB), for the list: what the firmware's pool lends it
 const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
@@ -421,42 +593,119 @@ function slider(label, value, fmt, color, oninput, max, min) {
   const d = document.createElement("div");
   d.className = "param";
   d.style.setProperty("--c", color);
-  d.innerHTML = `<label><span>${label}</span><b>${fmt(value)}</b></label><input type="range" min="${min || 0}" max="${max || 1023}" value="${value}">`;
+  d.innerHTML = `<label><span>${label}</span><b>${fmt(value)}</b></label><input type="range" aria-label="${label}" min="${min || 0}" max="${max || 1023}" value="${value}">`;
   const r = d.querySelector("input"), b = d.querySelector("b");
   r.addEventListener("input", () => { const v = Number(r.value); b.textContent = fmt(v); oninput(v); });
   return d;
 }
 
+// a knob: drag up or down (with Shift, fine), the arrow keys (a range input inside), the wheel once it has the focus (or
+// scrolling the page over it would change the sound), double click for the default
+function knob(label, value, fmt, color, oninput, max, def) {
+  const d = document.createElement("div"), R = 26, arc = 2 * Math.PI * R;
+  d.className = "knob";
+  d.innerHTML = `<div class="dial" title="Arrastra arriba o abajo (con Mayús, más fino). Doble clic: valor de fábrica">
+    <svg viewBox="0 0 62 62"><g transform="rotate(135 31 31)" fill="none" stroke-width="5" stroke-linecap="round">
+      <circle cx="31" cy="31" r="${R}" stroke="var(--line)" stroke-dasharray="${arc * .75} ${arc}"/><circle class="a" cx="31" cy="31" r="${R}" stroke="${color}"/></g>
+      <circle cx="31" cy="31" r="18" fill="var(--panel2)" stroke="var(--line)"/><path class="n" d="M31 16v8" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/></svg>
+    <input type="range" aria-label="${label}" min="0" max="${max}" value="${value}"></div><div class="v"></div><div class="l">${label}</div>`;
+  const dial = d.querySelector(".dial"), r = d.querySelector("input"), a = d.querySelector(".a");
+  const draw = () => {
+    const x = Number(r.value) / max;
+    a.setAttribute("stroke-dasharray", arc * .75 * x + " " + arc); a.style.visibility = x > 0 ? "" : "hidden";
+    d.querySelector(".n").setAttribute("transform", `rotate(${-135 + 270 * x} 31 31)`);
+    d.querySelector(".v").textContent = fmt(Number(r.value));
+    r.setAttribute("aria-valuetext", fmt(Number(r.value)));
+  };
+  const put = (v) => { v = Math.max(0, Math.min(max, Math.round(v))); if (v !== Number(r.value)) { r.value = v; draw(); oninput(v); } };
+  r.oninput = () => { draw(); oninput(Number(r.value)); };
+  let y = 0, at = 0;
+  dial.onpointerdown = (e) => { if (e.button) return; e.preventDefault(); r.focus({ focusVisible: false }); dial.setPointerCapture(e.pointerId); sliding = dial; y = e.clientY; at = Number(r.value); };
+  dial.onpointermove = (e) => { if (sliding !== dial) return; at = Math.max(0, Math.min(max, at + (y - e.clientY) * max / (e.shiftKey ? 900 : 180))); y = e.clientY; put(at); };
+  dial.onpointercancel = () => { sliding = null; scheduleRender(); };
+  dial.addEventListener("wheel", (e) => { if (document.activeElement !== r) return; e.preventDefault(); put(Number(r.value) - Math.sign(e.deltaY) * Math.max(1, Math.round(max / (e.shiftKey ? 500 : 50)))); }, { passive: false });
+  dial.ondblclick = () => put(def);
+  d.set = (v) => { r.value = v; draw(); };
+  draw();
+  return d;
+}
+function control(id, P, label) {
+  const B = BLOCKS[id], v = state[id][P.p];
+  if (!P.toggle && !P.choices) {
+    const k = knob(label || P.name, v, P.fmt, B.color, (x) => { setParam(id, P.p, x); for (const el of document.querySelectorAll("#panel [data-view]")) el.redraw(); }, P.max || 1023, DEFAULTS[id][P.p]);
+    k.dataset.p = P.p;
+    return k;
+  }
+  const d = document.createElement("div");
+  d.className = "choice"; d.style.setProperty("--c", B.color);
+  const opts = P.choices || [["OFF", 0], ["ON", 1]], now = P.choices ? (v < 512 ? 0 : 1) : v ? 1 : 0;
+  d.innerHTML = `<div class="l">${P.name}</div><div class="seg">${opts.map(([t], k) => `<button class="toggle${k === now ? " on" : ""}" aria-pressed="${k === now}">${t}</button>`).join("")}</div>`;
+  d.querySelectorAll("button").forEach((b, k) => { b.onclick = () => { setParam(id, P.p, opts[k][1]); render(); }; });
+  return d;
+}
+
+// the chosen block: its controls are built once and then only moved, so a knob keeps the focus and the drag
 function renderPanel() {
-  const panel = document.getElementById("panel"), B = BLOCKS[selected], on = !!state[selected][0];
-  if (sliding && panel.contains(sliding)) return;     // (a slider held: redraw when it is let go)
+  const panel = document.getElementById("panel"), list = chainList();
+  if (!list.includes(selected)) selected = list[0] || 0;
+  if (!selected) {
+    panel.lastKey = "";
+    panel.innerHTML = `<p class="dim">Elige un bloque de la lista para empezar la cadena.</p>`;
+    return;
+  }
+  if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
+  const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], k = list.indexOf(id);
+  const key = JSON.stringify([id, on, k, list.length, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]]]);
+  if (panel.lastKey === key) {
+    for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
+    for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
+    return;
+  }
+  panel.lastKey = key;
   panel.innerHTML = "";
   const head = document.createElement("div");
-  head.className = "panel-head";
-  head.innerHTML = `<span class="title" style="color:${B.color}">${B.name}</span>
-    <button class="toggle${on ? " on" : ""}" style="--c:${B.color}">${on ? "ON" : "OFF"}</button>`;
-  head.querySelector("button").onclick = () => { setParam(selected, 0, on ? 0 : 1); render(); };
-  const grid = document.createElement("div");
-  grid.className = "params";
-  for (const P of B.params) {
-    if (P.toggle) {
-      const d = document.createElement("div"), v = state[selected][P.p];
-      d.className = "param";
-      d.innerHTML = `<label><span>${P.name}</span></label>`;
-      const t = document.createElement("button");
-      t.className = "toggle" + (v ? " on" : ""); t.style.setProperty("--c", B.color); t.textContent = v ? "ON" : "OFF";
-      t.onclick = () => { setParam(selected, P.p, v ? 0 : 1); render(); };
-      d.append(t); grid.append(d);
-    } else
-      grid.append(slider(P.name, state[selected][P.p], P.fmt, B.color, (v) => setParam(selected, P.p, v), P.max));
-  }
+  head.className = "panel-head"; head.style.setProperty("--c", B.color);
+  head.innerHTML = `<div class="title"><b>${B.name}</b><span class="dim">${B.about}</span></div>
+    <button title="Antes en la cadena" aria-label="Mover antes"${k === 0 ? " disabled" : ""}>◀</button><button title="Después en la cadena" aria-label="Mover después"${k === list.length - 1 ? " disabled" : ""}>▶</button>
+    <button>Quitar</button><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button>`;
+  const [before, after, rm, tog] = head.querySelectorAll("button");
+  before.onclick = () => moveBlock(id, k - 1); after.onclick = () => moveBlock(id, k + 1); rm.onclick = () => removeBlock(id);
+  tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
   panel.append(head);
+  if (B.nam) panel.append(namPicker());
   if (B.eqGraph) panel.append(eqGraph());
-  if (selected === 20) panel.append(specGraph());
-  if (selected >= 17 && selected <= 20) panel.append(levelMeter());
-  panel.append(grid);
-  if (B.nam) panel.append(namLoader());
+  if (id === 20) panel.append(specGraph());
+  if (id >= 17 && id <= 20) panel.append(levelMeter());
+  const box = document.createElement("div");
+  if (B.groups) {
+    box.className = "groups";
+    for (const [name, ps] of B.groups) {
+      const g = document.createElement("div"), row = document.createElement("div");
+      g.innerHTML = `<h3>${name}</h3>`; row.className = "knobs";
+      for (const p of ps) { const P = B.params.find(x => x.p === p), t = P.name.split(": ").pop(); row.append(control(id, P, t[0].toUpperCase() + t.slice(1))); }
+      g.append(row); box.append(g);
+    }
+  } else {
+    box.className = "knobs";
+    for (const P of B.params) box.append(control(id, P));
+  }
+  panel.append(box);
 }
+
+// the NAM block's capture: any of the pedal's, and the way to load more
+function namPicker() {
+  const d = document.createElement("div");
+  d.className = "nam-row";
+  const known = curModel < N_MODELS && models[curModel];
+  d.innerHTML = `<label for="nam-pick" class="dim">Captura</label><select id="nam-pick">
+    ${known ? "" : `<option value="-1" selected>${state[4][3] ? esc(namName || "Sin guardar") : "Ninguna"}</option>`}
+    ${models.map((m, k) => m ? `<option value="${k}"${k === curModel ? " selected" : ""}>${k + 1} · ${esc(m)}</option>` : "").join("")}</select>
+    <button>Cargar o borrar capturas…</button><span class="nam-state dim">${esc(namMsg)}</span>`;
+  d.querySelector("select").onchange = (e) => { const k = Number(e.target.value); e.target.blur(); if (k >= 0) useModel(k); };
+  d.querySelector("button").onclick = () => showTab("models");
+  return d;
+}
+function useModel(k) { storeCmd(SC.MODEL_USE, k); namMsg = "Cargando " + models[k] + "…"; render(); }
 
 // ---- the equaliser's curve: four points to drag (frequency and gain), the wheel on a bell changes its width ----
 // the points: [frequency param, gain param, Q param or 0, filter kind (0 bell, 1 low shelf, 2 high shelf), lo, hi Hz]
@@ -484,7 +733,7 @@ function eqMag(fl, f) {   // dB of one filter at f
 function eqGraph() {
   const cv = document.createElement("canvas"), st = state[19], W = 720, H = 220;
   cv.width = W * 2; cv.height = H * 2;
-  cv.style.cssText = "width:100%;max-width:" + W + "px;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 16px;" +
+  cv.style.cssText = "width:100%;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 16px;" +
                      "background:var(--bg);border-radius:8px;touch-action:none;cursor:crosshair";
   const X = (f) => Math.log(f / EQ_LO) / Math.log(EQ_HI / EQ_LO) * W, F = (x) => EQ_LO * Math.pow(EQ_HI / EQ_LO, x / W);
   const Y = (d) => H / 2 - d / EQ_DB * (H / 2 - 12), D = (y) => (H / 2 - y) / (H / 2 - 12) * EQ_DB;
@@ -560,8 +809,8 @@ function gotView(r) {
 }
 function viewFresh(b) { return view && view.block === b && performance.now() - view.t < 1500; }
 setInterval(() => {
-  const want = out && protoVersion >= 4 && selected >= 17 && selected <= 20 ? selected : 0;
-  if (want || viewAsked) { out.send([0xB0 | CH, CC.VIEW, want]); viewAsked = want; }
+  const want = out && protoVersion >= 4 && tab === "chain" && selected >= 17 && selected <= 20 ? selected : 0;
+  if (out && (want || viewAsked)) { out.send([0xB0 | CH, CC.VIEW, want]); viewAsked = want; }
   if (!want) view = null;
   for (const el of document.querySelectorAll("[data-view]")) el.redraw();   // (a view that went stale fades)
 }, 1000);
@@ -582,7 +831,7 @@ function drawSpectrum(g, W, H, X, col) {
 function specGraph() {   // the resonance remover: what it took out shows between the two
   const cv = document.createElement("canvas"), W = 720, H = 160;
   cv.width = W * 2; cv.height = H * 2;
-  cv.style.cssText = "width:100%;max-width:" + W + "px;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 8px;background:var(--bg);border-radius:8px";
+  cv.style.cssText = "width:100%;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 8px;background:var(--bg);border-radius:8px";
   const X = (f) => Math.log(f / EQ_LO) / Math.log(EQ_HI / EQ_LO) * W;
   const draw = () => {
     const g = cv.getContext("2d"), col = getComputedStyle(cv).getPropertyValue("--res").trim() || "#6ad0c9";
@@ -600,7 +849,7 @@ function specGraph() {   // the resonance remover: what it took out shows betwee
 function levelMeter() {   // the level going in (peak, and RMS darker), coming out, and for the gate its threshold
   const cv = document.createElement("canvas"), W = 720, H = 54, B = BLOCKS[selected], lo = -90;
   cv.width = W * 2; cv.height = H * 2;
-  cv.style.cssText = "width:100%;max-width:" + W + "px;aspect-ratio:" + W + "/" + H + ";display:block;margin:0 0 16px";
+  cv.style.cssText = "width:100%;aspect-ratio:" + W + "/" + H + ";display:block;margin:0 0 16px";
   const X = (d) => (Math.max(lo, Math.min(0, d)) - lo) / -lo * W;
   const draw = () => {
     const g = cv.getContext("2d"), col = getComputedStyle(cv).getPropertyValue(B.color.slice(4, -1)).trim() || "#9c9";
@@ -664,53 +913,38 @@ async function sendModel(weights, onProgress) {
     for (let c = 0; c < 5; c++) { const v = (w >>> (7 * c)) & 0x7F; sum += v; msgs.push([0xB0 | CH, CC.NAM_DATA, v]); }
   msgs.push([0xB0 | CH, CC.NAM_END, sum & 0x7F]);
   for (let i = 0; i < msgs.length; i += 200) {
+    if (!out) throw new Error("el pedal se ha desconectado");
     for (const m of msgs.slice(i, i + 200)) out.send(m);
     onProgress(Math.min(1, (i + 200) / msgs.length));
     await new Promise(r => setTimeout(r, 15));
   }
 }
 
-function namLoader() {
-  const d = document.createElement("div");
-  d.className = "hint";
-  const firstFree = models.findIndex(m => m === "");
-  const pick = namSlotChosen ? namSlot : firstFree >= 0 ? firstFree : 0;
-  const opts = models.map((m, k) => `<option value="${k}"${k === pick ? " selected" : ""}>Hueco ${k + 1}: ${m === null ? "…" : m ? esc(m) + " (se sustituye)" : "vacío"}</option>`).join("");
-  d.innerHTML = `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <span class="file"><span class="btn">Cargar modelo .nam…</span></span>
-    <span>y guardarlo en</span><select class="slot-sel">${opts}</select>
-    <span class="nam-state"></span></div>
-    <div class="slots" style="margin-top:12px">${models.map((m, k) => `<div class="slot${k === curModel ? " cur" : ""}" data-k="${k}">
-      <span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : "vacío"}</span>
-      ${m ? `<button class="use">Usar</button><button class="del">Borrar</button>` : ""}</div>`).join("")}</div>
-    <div style="margin-top:8px">Captura NAM A2 (se usa su versión Lite, la de 3 canales). Se guarda en el hueco elegido del
-    pedal (16 huecos) con su nombre, su salida y su ajuste de 48 kHz; «Usar» la vuelve a cargar. Un preset recuerda la
-    captura que usa. Mientras carga una captura el bloque NAM se calla un momento. El pedal funciona a 44,1 kHz; una captura de 48 kHz corrida tal cual suena con su ecualización un 8 % más
-    grave, así que «Correr a 48 kHz» la remuestrea (gasta algo más de CPU) y suena como en el plugin. Se activa solo al
-    cargar una captura de 48 kHz.</div>`;
-  const st = d.querySelector(".nam-state");
-  const curName = curModel < N_MODELS && models[curModel] ? models[curModel] : namName;
-  st.textContent = namMsg || (state[4][3] ? "En uso: " + (curName || "un modelo") + (curModel < N_MODELS ? " (hueco " + (curModel + 1) + ")" : " (sin guardar)") : "Ningún modelo cargado");
-  d.querySelector(".slot-sel").onchange = (e) => { namSlot = Number(e.target.value); namSlotChosen = true; };
-  if (!out) {                                   // (not connected: nothing would reach the pedal)
-    const btn = d.querySelector(".btn");
-    btn.classList.add("disabled"); btn.style.opacity = "0.45"; btn.style.cursor = "not-allowed";
-    st.innerHTML = `<b style="color:var(--bad)">Pulsa «Conectar» (arriba) para poder cargar modelos</b>`;
-  } else
-  d.querySelector(".btn").onclick = () => { namSlot = Number(d.querySelector(".slot-sel").value); namFile.value = ""; namFile.click(); };
-  for (const el of d.querySelectorAll(".slot")) {
-    const k = Number(el.dataset.k), use = el.querySelector(".use"), del = el.querySelector(".del");
-    if (use) use.onclick = () => { storeCmd(SC.MODEL_USE, k); namMsg = "Cargando " + models[k] + "…"; render(); };
+// the captures' section: the 16 places in the pedal, each to use, to load a file into or to empty
+function renderModels() {
+  const el = document.getElementById("models");
+  if (!storeSeen || !out) { setHtml(el, `<p class="dim">Conecta el pedal para ver sus capturas y cargar otras.</p>`); return; }
+  const now = namMsg || (state[4][3] ? "En uso: " + ((curModel < N_MODELS && models[curModel]) || namName || "un modelo") + (curModel < N_MODELS ? "" : " (sin guardar)") : "Ninguna captura en uso");
+  const free = models.findIndex(m => m === "");
+  if (!setHtml(el, `<div class="bar-row"><button class="primary load-free"${free < 0 ? " disabled" : ""}>Cargar archivo .nam…</button><span class="nam-state" role="status">${esc(now)}</span></div>
+    <div class="slots">${models.map((m, k) => `<div class="slot${k === curModel ? " cur" : ""}" data-k="${k}">
+      <div class="top"><span class="num">${k + 1}</span><span class="nm${m ? "" : " empty"}">${m === null ? "…" : m ? esc(m) : "Vacío"}</span>${k === curModel ? `<span class="use-tag">En uso</span>` : ""}</div>
+      <div class="acts">${m ? `<button class="use">Usar</button><button class="put">Sustituir</button><button class="del">Borrar</button>` : `<button class="put">Cargar aquí</button>`}</div></div>`).join("")}</div>`)) return;
+  const pick = (k) => { namSlot = k; namFile.value = ""; namFile.click(); };
+  el.querySelector(".load-free").onclick = () => pick(models.findIndex(m => m === ""));
+  for (const row of el.querySelectorAll(".slot")) {
+    const k = Number(row.dataset.k), use = row.querySelector(".use"), del = row.querySelector(".del");
+    row.querySelector(".put").onclick = () => pick(k);
+    if (use) use.onclick = () => useModel(k);
     if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.MODEL_DELETE, k));
   }
-  return d;
 }
 
 // the .nam file picker: one input for the page (the panel is redrawn while the file dialog is open, so an input
 // inside it could be gone by the time a file is chosen), and the loader's messages in namMsg (kept across redraws)
 const namFile = Object.assign(document.createElement("input"), { type: "file", accept: ".nam,application/json", hidden: true });
 document.body.append(namFile);
-let namSlot = 0, namSlotChosen = false;
+let namSlot = 0;
 function namSay(t) { namMsg = t; for (const el of document.querySelectorAll(".nam-state")) el.textContent = t; }
 namFile.onchange = async (e) => {
   try {
@@ -746,17 +980,36 @@ namFile.onchange = async (e) => {
     } catch (err) { namSay("Error al leer o enviar el modelo: " + err.message); console.error(err); }
 };
 
+// the bar above: the preset in use, the volume and the mute
+function renderBar() {
+  const el = document.getElementById("preset-bar"), vol = document.getElementById("volume"), mute = document.getElementById("mute"), m = !!state[0][G_MUTE];
+  if (sliding !== vol) vol.value = state[0][0];
+  mute.classList.toggle("on", m); mute.setAttribute("aria-pressed", m);
+  document.querySelector('nav [data-tab="tuner"]').classList.toggle("live", !!state[0][G_TUNER]);
+  if (listOpen(el)) return;
+  const have = presets.map((p, i) => p ? i : -1).filter(i => i >= 0), cur = have.includes(curPreset);
+  if (!setHtml(el, `<button title="Preset anterior" aria-label="Preset anterior"${have.length ? "" : " disabled"}>‹</button>
+    <select aria-label="Preset"${have.length ? "" : " disabled"}>${cur ? "" : `<option value="-1" selected>${storeSeen ? "Sin preset" : "—"}</option>`}
+    ${have.map(i => `<option value="${i}"${i === curPreset ? " selected" : ""}>${i + 1} · ${esc(presets[i])}</option>`).join("")}</select>
+    <button title="Preset siguiente" aria-label="Preset siguiente"${have.length ? "" : " disabled"}>›</button>
+    <button${cur ? ` title="Guardar los cambios en este preset"` : " disabled"}>Guardar</button>`)) return;
+  const [prev, next, save] = el.querySelectorAll("button"), sel = el.querySelector("select");
+  const step = (d) => {
+    const list = presets.map((p, i) => p ? i : -1).filter(i => i >= 0), k = list.indexOf(curPreset);
+    if (list.length) storeCmd(SC.PRESET_LOAD, list[k < 0 ? 0 : (k + d + list.length) % list.length]);
+  };
+  prev.onclick = () => step(-1); next.onclick = () => step(1);
+  sel.onchange = () => { const i = Number(sel.value); sel.blur(); el.lastHtml = ""; if (i >= 0) storeCmd(SC.PRESET_LOAD, i); };
+  confirmClick(save, "¿Sustituir?", () => { sendName(presets[curPreset]); storeCmd(SC.PRESET_SAVE, curPreset); });
+}
+document.getElementById("volume").oninput = (e) => setParam(0, 0, Number(e.target.value));
+document.getElementById("mute").onclick = () => { setParam(0, G_MUTE, state[0][G_MUTE] ? 0 : 1); render(); };
+
 function renderGlobal() {
-  const g = document.getElementById("global"), mute = !!state[0][G_MUTE];
+  const g = document.getElementById("global");
   if (sliding && g.contains(sliding)) return;
   g.innerHTML = "";
   g.append(slider("Volumen general (knob 1)", state[0][0], v => v >= 1015 ? "100 %" : pct(v), "#ccc", (v) => setParam(0, 0, v)));
-  const m = document.createElement("button");
-  m.className = "toggle" + (mute ? " on" : "");
-  m.style.setProperty("--c", "var(--bad)");
-  m.textContent = mute ? "MUTE" : "Mute";
-  m.onclick = () => { setParam(0, G_MUTE, mute ? 0 : 1); render(); };
-  g.append(m);
   const c1 = !!state[0][G_CPU1], st1 = state[6][ST.CPU1];
   const c = document.createElement("div");
   c.className = "param";
@@ -787,12 +1040,11 @@ function renderTuner() {
   }
   if (el.dataset.on !== String(on)) {           // (built once per state: the readings only update it, so a click lands)
     el.dataset.on = String(on);
-    el.innerHTML = `<div class="tuner"><div class="note"></div><div class="scale"><i></i><b></b></div><div class="hz"></div></div>
-      <div class="hint">Con el afinador encendido la salida queda en silencio. También puedes asignarlo a un pedal en «Pedales». Con el afinador encendido, cualquier pedal lo apaga (y no hace nada más).</div>`;
+    el.innerHTML = `<div class="tuner"><div class="note"></div><div class="scale"><i></i><b></b></div><div class="hz"></div></div>`;
     const b = document.createElement("button");
-    b.className = "toggle" + (on ? " on" : ""); b.style.setProperty("--c", "var(--ok)"); b.textContent = on ? "AFINADOR ON" : "Afinador";
+    b.className = "toggle" + (on ? " on" : ""); b.style.setProperty("--c", "var(--ok)"); b.textContent = on ? "Apagar el afinador" : "Encender el afinador";
     b.onclick = () => { setParam(0, G_TUNER, on ? 0 : 1); if (on) tuner.seen = false; render(); };
-    el.querySelector(".tuner").prepend(b);
+    el.querySelector(".tuner").append(b);
   }
   el.querySelector(".tuner").classList.toggle("ok", ok);
   el.querySelector(".note").innerHTML = big;
@@ -806,35 +1058,37 @@ let metersQueued = false;
 function scheduleMeters() { if (!metersQueued) { metersQueued = true; requestAnimationFrame(() => { metersQueued = false; renderMeters(); }); } }
 const pm = (v) => (v / 10).toFixed(1) + " %";
 
-function renderMeters() {
-  const m = document.getElementById("meters"), S = state[6];
-  for (const el of document.querySelectorAll(".block"))
-    el.querySelector(".cpu").textContent = statsSeen ? "CPU " + pm(S[cpuAt(Number(el.dataset.id))]) : "";
-  if (!statsSeen) { m.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx con medidores) para ver la carga.</div>`; return; }
-  const level = (v) => v >= 900 ? " bad" : v >= 700 ? " warn" : "";
-  const ramPct = S[3] ? 1000 * S[2] / S[3] : 0;
-  let rows = "";
-  for (const id of chainList()) {
-    const B = BLOCKS[id], cpu = S[cpuAt(id)], kib = S[memAt(id)];
-    const inChain = true;
-    rows += `<tr style="--c:${B.color}"><td class="name">${B.name}${!inChain ? " (fuera de la cadena)" : state[id][0] ? "" : " (apagado)"}</td>
-      <td class="n cpu">${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td>
-      <td class="n">${kib} KiB</td></tr>`;
-  }
-  const warn = (S[ST.OVERLOAD] ? `<div class="hint" style="margin:0 0 8px;color:var(--bad);border-color:var(--bad)"><b>Sin CPU:</b> el pedal se quedaba sin tiempo para procesar el audio y apagó ${S[ST.OVERLOAD] > 1 ? S[ST.OVERLOAD] + " veces " : ""}NAM (o todos los bloques) para no colgarse. Quita bloques o apaga «Correr a 48 kHz».</div>` : "")
-             + (S[ST.WDT_BOOT] ? `<div class="hint" style="margin:0 0 8px;color:var(--bad);border-color:var(--bad)">El pedal se había colgado y se reinició: ha arrancado con NAM apagado.</div>` : "");
-  m.innerHTML = warn + `
+function renderMeters() {   // the footer's two bars and the chain's CPU always; the rest in its section
+  const S = state[6], level = (v) => v >= 900 ? " bad" : v >= 700 ? " warn" : "";
+  const small = (id, x, cls, text) => {
+    const el = document.getElementById(id);
+    el.hidden = !statsSeen;
+    el.querySelector(".bar").className = "bar" + cls; el.querySelector(".fill").style.width = Math.min(100, x) + "%"; el.querySelector("b").textContent = text;
+  };
+  const pool = S[ST.POOL_ALL] ? 100 * S[ST.POOL] / S[ST.POOL_ALL] : 0;
+  small("load-cpu", S[0] / 10, level(S[1]), pm(S[0])); small("load-ram", pool, "", Math.round(pool) + " %");
+  for (const el of document.querySelectorAll(".block")) el.querySelector(".cpu").textContent = statsSeen ? pm(S[cpuAt(Number(el.dataset.id))]) : "";
+  const alert = document.getElementById("alert");
+  const bad = !statsSeen ? "" : S[ST.OVERLOAD] ? `El pedal se quedaba sin CPU y apagó ${S[ST.OVERLOAD] > 1 ? S[ST.OVERLOAD] + " veces " : ""}NAM o todos los bloques. Quita bloques o apaga «Correr a 48 kHz».`
+            : S[ST.WDT_BOOT] ? "El pedal se había colgado y se reinició: ha arrancado con NAM apagado." : "";
+  alert.hidden = !bad; if (alert.textContent !== bad) alert.textContent = bad;
+  if (tab !== "system") return;
+  const m = document.getElementById("meters");
+  if (!statsSeen) { setHtml(m, `<p class="dim">Conecta el pedal para ver la carga.</p>`); return; }
+  const ram = S[3] ? 1000 * S[2] / S[3] : 0;
+  setHtml(m, `
     <div class="meter"><label><span>CPU de la cadena (media · pico)</span><b>${pm(S[0])} · ${pm(S[1])}</b></label>
       <div class="bar${level(S[1])}"><div class="fill" style="width:${Math.min(100, S[0] / 10)}%"></div>
       <div class="peak" style="left:${Math.min(99.6, S[1] / 10)}%"></div></div></div>
-    <div class="meter"><label><span>Memoria (RAM)</span><b>${S[2]} de ${S[3]} KiB</b></label>
-      <div class="bar${ramPct >= 985 ? " bad" : ramPct >= 900 ? " warn" : ""}"><div class="fill" style="width:${Math.min(100, ramPct / 10)}%"></div></div></div>
     <div class="meter"><label><span>Memoria para los bloques</span><b>${S[ST.POOL]} de ${S[ST.POOL_ALL]} KiB</b></label>
-      <div class="bar"><div class="fill" style="width:${S[ST.POOL_ALL] ? Math.min(100, 100 * S[ST.POOL] / S[ST.POOL_ALL]) : 0}%"></div></div></div>
-    <div class="hint" style="margin:0 0 4px">Segundo núcleo: <b>${!state[0][G_CPU1] ? "apagado" : S[ST.CPU1] === 1 ? "funcionando (NAM repartido entre los dos)" : "no disponible en este pedal: todo va en uno"}</b>.
-      Bloques de audio que llegaron tarde (cortes) desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>.
-      El pico tiene que quedar por debajo del 100 %. Un bloque apagado casi no gasta CPU (los ecos y las reverbs, cuando se apaga su cola); uno fuera de la cadena no gasta ni CPU ni memoria.</div>
-    <table class="blocks">${rows}</table>`;
+      <div class="bar"><div class="fill" style="width:${pool}%"></div></div></div>
+    <div class="meter"><label><span>Memoria total (RAM)</span><b>${S[2]} de ${S[3]} KiB</b></label>
+      <div class="bar${ram >= 985 ? " bad" : ram >= 900 ? " warn" : ""}"><div class="fill" style="width:${Math.min(100, ram / 10)}%"></div></div></div>
+    <p class="dim" style="margin-bottom:16px">Cortes de audio desde el arranque: <b style="color:${S[4] ? "var(--bad)" : "var(--text)"}">${S[4]}</b>. El pico de CPU tiene que quedar por debajo del 100 %.
+      Un bloque apagado casi no gasta CPU; fuera de la cadena no gasta ni CPU ni memoria.</p>
+    <table class="blocks"><tr><th>Bloque</th><th>CPU</th><th>Memoria</th></tr>${chainList().map(id => { const cpu = S[cpuAt(id)];
+      return `<tr style="--c:${BLOCKS[id].color}"><td>${BLOCKS[id].name}${state[id][0] ? "" : ` <span class="dim">(apagado)</span>`}</td>
+      <td>${pm(cpu)}<span class="mini"><i style="width:${Math.min(100, cpu / 10)}%"></i></span></td><td>${S[memAt(id)]} KiB</td></tr>`; }).join("")}</table>`);
 }
 
 // ---- presets ----
@@ -848,23 +1102,18 @@ function confirmClick(btn, ask, fn) {
     setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = was; btn.classList.remove("warn"); } }, 3000);
   };
 }
-let presetName = "";
 function renderPresets() {
   const el = document.getElementById("presets");
-  if (el.contains(document.activeElement) && document.activeElement.type === "text") return;   // (typing a name)
-  if (!storeSeen) { el.innerHTML = `<div class="hint" style="margin:0">Conecta el pedal (firmware tankg_fx v4 o posterior) para ver sus presets.</div>`; return; }
-  el.innerHTML = `<div class="bar-row"><input type="text" maxlength="16" placeholder="Nombre del preset" value="${esc(presetName)}">
-    <span class="hint" style="margin:0;border:0;padding:0">«Guardar» guarda en ese hueco la cadena, los parámetros de cada bloque, la captura NAM en uso y los pedales. El último preset cargado o guardado vuelve al encender.</span>
-    <span id="store-msg">${esc(storeMsg)}</span></div>
-    <div class="slots">${presets.map((p, i) => `<div class="slot${i === curPreset ? " cur" : ""}" data-i="${i}">
-      <span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : "vacío"}</span>
-      ${p ? `<button class="load">Cargar</button>` : ""}<button class="save">Guardar</button>${p ? `<button class="del">Borrar</button>` : ""}</div>`).join("")}</div>`;
-  const nameIn = el.querySelector("input");
-  nameIn.oninput = () => { presetName = nameIn.value; };
+  document.getElementById("store-msg").textContent = storeMsg;
+  if (!storeSeen) { setHtml(el, `<p class="dim">Conecta el pedal para ver sus presets.</p>`); return; }
+  if (!setHtml(el, `<div class="slots">${presets.map((p, i) => `<div class="slot${i === curPreset ? " cur" : ""}" data-i="${i}">
+      <div class="top"><span class="num">${i + 1}</span><span class="nm${p ? "" : " empty"}">${p === null ? "…" : p ? esc(p) : "Vacío"}</span>${i === curPreset ? `<span class="use-tag">En uso</span>` : ""}</div>
+      <div class="acts">${p ? `<button class="get">Cargar</button>` : ""}<button class="save">${p ? "Guardar" : "Guardar aquí"}</button>${p ? `<button class="del">Borrar</button>` : ""}</div></div>`).join("")}</div>`)) return;
+  const nameIn = document.getElementById("preset-name");
   for (const row of el.querySelectorAll(".slot")) {
-    const i = Number(row.dataset.i), load = row.querySelector(".load"), save = row.querySelector(".save"), del = row.querySelector(".del");
+    const i = Number(row.dataset.i), load = row.querySelector(".get"), save = row.querySelector(".save"), del = row.querySelector(".del");
     if (load) load.onclick = () => storeCmd(SC.PRESET_LOAD, i);
-    const doSave = () => { sendName(presetName || presets[i] || "Preset " + (i + 1)); storeCmd(SC.PRESET_SAVE, i); };
+    const doSave = () => { sendName(nameIn.value || presets[i] || "Preset " + (i + 1)); storeCmd(SC.PRESET_SAVE, i); nameIn.value = ""; };
     if (presets[i]) confirmClick(save, "¿Sustituir?", doSave); else save.onclick = doSave;
     if (del) confirmClick(del, "¿Borrar?", () => storeCmd(SC.PRESET_DELETE, i));
   }
@@ -890,12 +1139,9 @@ function renderSwitches() {
   el.innerHTML = `<div class="switches">${["A", "B", "C", "D"].map((L, s) => `<div class="sw"><div class="letter">${L}</div>
     ${GESTURES.map((g, k) => `<label>${g}</label><select data-p="${s * 3 + k}"${k && isMom(S[s * 3]) ? " disabled" : ""}>
       ${actions(k).map(([v, t]) => `<option value="${v}"${v === S[s * 3 + k] ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`).join("")}
-    </div>`).join("")}</div><div class="params" style="margin-top:14px"></div>
-    <div class="hint">El toque actúa al pisar si ese pedal no tiene doble toque ni pulsación larga. Con pulsación larga actúa al
-    soltar; con doble toque espera la ventana de doble toque por si llega la segunda pisada. Un momentáneo dura lo que
-    lo pisas y deja ese pedal sin doble toque ni pulsación larga. Cada preset guarda sus pedales al pulsar «Guardar» en
-    Presets. Las acciones de cambiar de preset (siguiente, anterior o un preset fijo) son iguales en todos los presets,
-    para que siempre puedas salir de uno con los pies.</div>`;
+    </div>`).join("")}</div><div class="panel params"></div>
+    <p class="dim" style="margin-top:14px;max-width:80ch">El toque actúa al pisar. Si ese pedal tiene también pulsación larga, actúa al soltar; si tiene doble
+    toque, espera por si llega la segunda pisada. Un momentáneo dura mientras lo pisas y deja ese pedal sin doble toque ni pulsación larga.</p>`;
   for (const sel of el.querySelectorAll("select"))
     sel.onchange = () => { const p = Number(sel.dataset.p), v = Number(sel.value);
       state[SWB][p] = v;
@@ -915,14 +1161,18 @@ function switchFor(id) {
   return hit.length ? "Pedal " + hit.join(", ") : "Sin pedal";
 }
 
-function render() { renderPresets(); renderSwitches(); renderChain(); renderPanel(); renderTuner(); renderGlobal(); renderMeters(); }
+const SECTIONS = { chain: () => { renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels,
+                   switches: renderSwitches, tuner: renderTuner, system: renderGlobal };
+function render() { renderBar(); SECTIONS[tab](); renderMeters(); }
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => showTab(b.dataset.tab);
 
 document.getElementById("connect").onclick = connect;
 document.getElementById("reload").onclick = requestDump;
 // sliding: the slider under the pointer, while held
 document.addEventListener("pointerdown", (e) => { if (e.target.type === "range") sliding = e.target; });
 window.addEventListener("pointerup", () => { if (sliding) { sliding = null; scheduleRender(); } });
-render();
+showTab(tab);
+if (DESKTOP) connect();
 </script>
 </body>
 </html>

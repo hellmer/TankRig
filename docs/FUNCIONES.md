@@ -74,8 +74,8 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales | Sin probar |
 | Colores de los LED de los pedales | Hecho | 3 LED por pedal: el color del bloque que enciende su toque (fuerte encendido, tenue apagado), rojo el mute, blanco los cambios de preset, amarillo el tap tempo, cian el afinador; apagados al afinar | Sin ver: el orden de colores (verde, rojo, azul) y qué grupo es cada pedal están deducidos |
 | Tap tempo | Hecho | el delay | Sin probar |
-| Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, como el de fábrica: la nota en la pantalla (punto = sostenido) y los LED de los knobs como aguja (29 pasos) | Sin probar |
-| Pantalla y LED de los knobs | Parcial | registro de 29 bits, leído del firmware de fábrica; el afinador y el número de preset; los LED de los knobs, encendidos como en el arranque de fábrica | Sin ver |
+| Afinador | Hecho | YIN, 30 Hz a 1,4 kHz, ±0,2 cents en el ordenador; silencia la salida; botón y acción de pedal; en el pedal, la nota en la pantalla (punto = sostenido); los LED de los knobs, en rojo si está lejos y en verde a ±3 cents, con la posición de la aguja apagada (29 pasos) | Sin probar tras corregirlo |
+| Pantalla y LED de los knobs | Parcial | registro de 29 bits, leído del firmware de fábrica; el afinador y el número de preset; los LED de los knobs, apagados fuera del afinador. Los datos van invertidos (nivel bajo = encendido); hasta el 22 dic se enviaban al revés | Sin ver |
 | Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, siempre en alta calidad y con los graves cuidados (bajo) | Sin oír |
 | Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
 | Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
@@ -98,6 +98,8 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
 | Editor en el ordenador | Hecho | página web (Chrome/Chromium) servida en localhost; Linux, Windows y macOS | Probado con un pedal simulado |
+| Aplicación de escritorio | Hecho | `desktop/` (Electron) para Linux, Windows y macOS: el mismo editor, se conecta y reconecta solo | Probada con un pedal simulado |
+| Interfaz por secciones | Hecho | Cadena, Presets, Capturas, Pedales, Afinador y Sistema; lista fija con los 10 bloques, para añadir con un clic o arrastrando | Probada con un pedal simulado |
 | Medidores de CPU y memoria | Hecho | por bloque, reserva de memoria, segundo núcleo | Sin probar la v4 |
 | Español | Hecho | (inglés no) | — |
 | App móvil por Bluetooth | Falta | | — |

@@ -182,6 +182,40 @@ Antes de instalar, pulsa «Desconectar» en el editor (o ciérralo): mientras es
 y `gx_softkey.py` no puede mandar la soft key (ahora lo dice y sale). `gx_flash.py` necesita el módulo `sg` de Linux
 (`sudo modprobe sg`; para que se cargue siempre: `echo sg | sudo tee /etc/modules-load.d/sg.conf`).
 
+### Bluetooth
+
+`tankg_fx` arranca la radio antes que el audio y empieza a anunciarse en la primera vuelta del bucle principal
+(`runtime/gx_ble.c`). Prioridades: audio 3, Bluetooth 4, tick y USB 5. En la línea de estado:
+
+| Campo | Qué es |
+|---|---|
+| `ble` | 0 apagado, 1 anunciándose, 2 conectado, 3 conectado y el editor escucha, 9 la radio no arrancó |
+| `ble_start_us` | lo que tardó en arrancar la radio |
+| `ble_cal` | calibración de la radio: 0 bien |
+| `ble_uid` | 1: la dirección sale del número único de la flash |
+| `ble_mtu`, `ble_iv` | con conexión: tamaño de paquete e intervalo (× 1,25 ms) |
+| `ble_lost` | mensajes perdidos por llegar con el anillo lleno: debe ser 0 |
+| `vdc14_boot`, `sysvdd_boot` | niveles de tensión al empezar el firmware (en este pedal, 7 y 15 también tras cortar la corriente) |
+| `supply_ok` | 1: las tensiones están como las pone la fábrica (7 y 15); si es 0, la radio no arranca |
+| `isr_stack_free` | bytes de la pila de interrupciones que nunca se han usado |
+
+`b` + Intro apaga o enciende el Bluetooth hasta el próximo arranque (para comparar ruido y carga). Si la radio falla al
+arrancar, el pedal se reinicia y arranca sin Bluetooth hasta que se corte la alimentación o se instale otra versión.
+
+**Alimentación.** El primer intento en el pedal (22 dic 2026) falló en la calibración de la radio, con el contador de
+programa corrompido. fm1-base documenta el mismo fallo en un FM-1, con las tensiones que deja allí el gestor de arranque (VDC14
+1,40 V, SYSVDD 1,26 V). `gx_supply` pone las del firmware de fábrica 099 de este pedal
+(desensamblado, `0x200ec7c`–`0x200ed66`): DC-DC encendido y LDO de 1,3 V apagado, `P3_ANA_CON6` nivel 7 (1,60 V), `P3_ANA_CON9`
+nivel 15 (1,38 V), `ANA_CON7` 0xA5, `ANA_CON8` 0x96, `WLDO12_AUTO` 0xC0. Con esto
+arranca, pero la causa no está demostrada: este pedal ya trae 7 y 15 al empezar, también tras 13 s sin corriente, así que lo que
+cambia respecto al primer intento es el DC-DC y sus ajustes, o el fallo no salía siempre.
+
+**Medido** (22 dic 2026, una unidad, NAM con dos núcleos; milésimas de carga media / pico): Bluetooth apagado 600 / 665, anunciándose
+601 / 672, conectado 602 / 720. Sin bloques tarde nuevos en 10 minutos, 6 de 6 reinicios en caliente con la radio en marcha, 6 de 6 conexiones
+desde un PC (MTU 247, 30 ms), el estado entero en 0,27 s, `ble_lost` 0, `isr_stack_free` 5656 como mínimo. Sin diferencia clara en el ruido digital
+de entrada. Tras cortar la corriente también arranca, y con un
+dispositivo Bluetooth externo conectado: 612 / 698, sin bloques tarde nuevos. Falta medir el ruido en la salida analógica.
+
 ## Flash de tankg_fx: presets y capturas NAM
 
 `examples/tankg_fx` guarda en 0x81000..0x82FFF y 0x86000..0xB5FFF, zonas que el firmware de fábrica deja en blanco y que

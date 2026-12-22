@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0
      Copyright (C) 2026 tankg-fw contributors
      The Tank-G FX editor: presets, the effects chain and its parameters, the NAM models kept in the pedal, over
-     Web MIDI (protocol: docs/EDITOR.md). -->
+     Web MIDI, or over Bluetooth LE with Web Bluetooth (protocol: docs/EDITOR.md). -->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -162,6 +162,16 @@
     .work { overflow: visible; }
     footer .ram { display: none; }
   }
+  @media (max-width: 520px) {
+    header { padding: 8px 10px; gap: 6px; flex-wrap: wrap; } header .preset { flex: 1 1 100%; } header .preset select { flex: 1; width: auto; }
+    header #connect, header #connect-ble { flex: 1; }
+    .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hole { min-height: 44px; }
+    #library { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lib small { display: none; }
+    section, .work { padding: 12px 12px 24px; } .panel { padding: 14px 12px; } .knobs { justify-content: space-around; }
+    footer { padding: 4px 10px; gap: 10px; } .load .bar { display: none; }
+    .tuner .note { font-size: 96px; }
+  }
+  @media (pointer: coarse) { select, input[type=text] { font-size: 16px; } .block .rm { width: 34px; height: 34px; } }   /* (iOS zooms into smaller ones) */
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -173,6 +183,7 @@
   <label class="vol">Volumen <input type="range" id="volume" min="0" max="1023"></label>
   <button id="mute" class="toggle" style="--c:var(--bad)">Mute</button>
   <button id="connect" class="primary">Conectar</button>
+  <button id="connect-ble" hidden>Bluetooth</button>
 </header>
 <nav aria-label="Secciones">
   <button data-tab="chain"><svg viewBox="0 0 24 24"><path d="M1 12h3M10 12h4M20 12h3"/><rect x="4" y="7" width="6" height="10" rx="1.5"/><rect x="14" y="7" width="6" height="10" rx="1.5"/></svg>Cadena</button>
@@ -232,7 +243,7 @@
 const CH = 15;                                        // MIDI channel 16
 const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
              ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31,
-             VIEW: 32, VIEW_DATA: 33 };
+             VIEW: 32, VIEW_DATA: 33, PACKET: 34 };
 // block 7: the pedal's store (presets and NAM models in its flash)
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5 };
 const N_PRESETS = 15, N_MODELS = 16, NONE = 127;
@@ -387,7 +398,8 @@ function onMidi(e) {
       scheduleRender();
     }
     entry = null;
-  } else if (cc === CC.VIEW) viewRx = { block: v, d: [] };
+  } else if (cc === CC.PACKET) { if (out && out.ble) out.max = Math.max(20, 2 * v); }
+  else if (cc === CC.VIEW) viewRx = { block: v, d: [] };
   else if (cc === CC.VIEW_DATA) {
     if (viewRx && viewRx.d.push(v) === VIEW_LEN) { gotView(viewRx); viewRx = null; }
   } else if (cc === CC.CUR_PRESET) { curPreset = v; storeSeen = true; scheduleRender(); }
@@ -408,20 +420,118 @@ function onMidi(e) {
   else if (cc === CC.DUMP && v === 2) setStatus("Conectado al Tank-G: estado leído", "ok");
 }
 
+// ---- Bluetooth LE: the pedal's BLE-MIDI service, as a pair of ports like Web MIDI's ----
+const BLE_SERVICE = "03b80e5a-ede8-4b33-a751-6ce34ec4c700", BLE_IO = "7772e5db-3868-4112-a1a9-f2669d106bf3";
+// as many of the messages (three bytes each) as a packet of max bytes takes: the header, a timestamp, then each
+// message, without its status when it repeats -> [packet, how many went in]
+function blePacket(msgs, max, ms) {
+  const lo = 0x80 | ms & 0x7F, d = [0x80 | ms >> 7 & 0x3F];
+  let n = 0, st = 0;
+  for (const m of msgs) {
+    const add = m[0] === st ? [m[1], m[2]] : [lo, m[0], m[1], m[2]];
+    if (d.length + add.length > max) break;
+    d.push(...add); st = m[0]; n++;
+  }
+  return [new Uint8Array(d), n];
+}
+// the channel messages in a packet, each to fn as [status, data, data]
+function bleUnpack(d, fn) {
+  if (d.length < 3 || !(d[0] & 0x80)) return;
+  let i = 1, st = 0;
+  while (i < d.length) {
+    if (d[i] & 0x80) { i++; if (d[i] & 0x80) st = d[i++]; }   // (a timestamp, and a status unless it repeats)
+    if (st < 0x80 || st >= 0xF0) return;
+    const n = (st & 0xE0) === 0xC0 ? 1 : 2;
+    if (i + n > d.length) return;
+    fn(n === 1 ? [st, d[i]] : [st, d[i], d[i + 1]]);
+    i += n;
+  }
+}
+class BlePort {
+  constructor(device, io) {
+    this.ble = true; this.device = device; this.io = io; this.name = device.name || "Tank-G"; this.state = "connected";
+    this.max = 20;                                        // (what any link takes, until the pedal says: CC 34)
+    this.queue = []; this.pumping = null; this.onmidimessage = null;
+    this.onvalue = (e) => { const v = e.target.value; if (v) bleUnpack(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), (data) => { if (this.onmidimessage) this.onmidimessage({ data }); }); };
+    this.ongone = () => this.gone();
+    io.addEventListener("characteristicvaluechanged", this.onvalue);
+    device.addEventListener("gattserverdisconnected", this.ongone);
+  }
+  send(m) { if (this.state !== "connected") return; this.queue.push(m); if (!this.pumping) this.pumping = this.pump(); }
+  // one packet after another, each once the pedal has the one before: nothing gets lost
+  async pump() {
+    await null;                                             // (the messages of one call go together)
+    try {
+      while (this.queue.length && this.state === "connected") {
+        const [d, n] = blePacket(this.queue, this.max, Math.floor(performance.now()) & 0x1FFF);
+        this.queue.splice(0, n);
+        if (this.io.writeValueWithResponse) await this.io.writeValueWithResponse(d); else await this.io.writeValue(d);
+      }
+    } catch (err) { console.error(err); this.gone(); }
+    this.pumping = null;
+  }
+  async drain() { while (this.pumping) await this.pumping; }
+  gone() {
+    if (this.state !== "connected") return;
+    this.close(); onPorts();
+  }
+  async close() {
+    this.state = "disconnected"; this.queue = [];
+    this.io.removeEventListener("characteristicvaluechanged", this.onvalue);
+    this.device.removeEventListener("gattserverdisconnected", this.ongone);
+    if (this.device.gatt.connected) this.device.gatt.disconnect();
+  }
+}
+let bleDevice = null, bleBusy = false;
+async function openBle(tries) {                             // -> true once connected
+  bleBusy = true; showLink();
+  try {
+    for (let k = 0; k < tries && wanted && !out; k++) {
+      if (k) await new Promise(r => setTimeout(r, 1500));
+      if (!wanted || out) break;
+      setStatus(k ? "Bluetooth: reintentando…" : "Conectando por Bluetooth…");
+      try {
+        const io = await (await (await bleDevice.gatt.connect()).getPrimaryService(BLE_SERVICE)).getCharacteristic(BLE_IO);
+        const port = new BlePort(bleDevice, io);
+        await io.startNotifications();
+        if (!wanted) { port.close(); break; }
+        if (port.state !== "connected") continue;
+        use(port, port);
+        return true;
+      } catch (err) { console.error(err); if (bleDevice.gatt.connected) bleDevice.gatt.disconnect(); }
+    }
+  } finally { bleBusy = false; showLink(); }
+  if (wanted) setStatus("No he podido conectar por Bluetooth: acércate al pedal, comprueba que está encendido y pulsa «Conectar».", "bad");
+  return false;
+}
+async function connectBle() {
+  if (out || bleBusy) { disconnect(); return; }
+  wanted = true;
+  try { bleDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [BLE_SERVICE] }] }); }
+  catch (err) { setStatus(err.name === "NotFoundError" ? "No has elegido ningún pedal" : "Bluetooth no disponible: " + err.message, "bad"); return; }
+  await openBle(3);
+}
+// a phone that was locked or in another app comes back to a dead link
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && wanted && !out && bleDevice && !bleBusy) openBle(3);
+});
+
 // Web MIDI: the desktop app (desktop/, window.tankgDesktop) connects by itself, and again when the pedal comes back,
 // until «Desconectar»; the web page only connects on a click
 const DESKTOP = !!window.tankgDesktop;
+const HAS_MIDI = !!navigator.requestMIDIAccess, HAS_BLE = !!navigator.bluetooth && !DESKTOP;
 let access = null, wanted = DESKTOP, helloTimer = null;
 
 function showLink() {
   document.getElementById("reload").hidden = !out;
   const b = document.getElementById("connect");
-  b.textContent = out ? "Desconectar" : "Conectar";
+  b.textContent = bleBusy && !out ? "Cancelar" : out ? "Desconectar" : "Conectar";
   b.className = out ? "" : "primary";
+  document.getElementById("connect-ble").hidden = !HAS_BLE || !HAS_MIDI || !!out || bleBusy;   // (with no Web MIDI, «Conectar» is Bluetooth)
 }
 function dropPorts() {
   if (inp) inp.onmidimessage = null;
-  for (const p of [inp, out]) if (p) p.close().catch(() => {});   // (closed: the pedal's MIDI is free for gx_softkey, gx_flash)
+  for (const p of new Set([inp, out])) if (p) p.close().catch(() => {});   // (closed: the pedal's MIDI is free for gx_softkey, gx_flash)
   out = inp = null;
   clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
   protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
@@ -429,7 +539,9 @@ function dropPorts() {
 }
 function onPorts() {
   if (out && (out.state === "disconnected" || inp.state === "disconnected")) {
+    const ble = out.ble;
     dropPorts();
+    if (ble && wanted) { setStatus("Se ha cortado el Bluetooth", "bad"); if (!document.hidden && !bleBusy) openBle(5); return; }
     setStatus("Pedal desconectado" + (wanted && DESKTOP ? ": en cuanto vuelva me conecto solo" : ""), "bad");
   } else if (!out && wanted && DESKTOP) openPedal(true);
 }
@@ -446,16 +558,29 @@ function openPedal(quiet) {
   const pick = (ports) => [...ports.values()].find(p => p.state === "connected" && /tank-g/i.test(p.name));
   const o = pick(access.outputs), i = pick(access.inputs);
   if (!o || !i) { if (!quiet) setStatus("No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.", "bad"); return; }
+  use(o, i);
+}
+function use(o, i) {
   out = o; inp = i;
   inp.onmidimessage = onMidi;
   setStatus("Conectado a " + out.name + ", leyendo…");
   showLink(); render();
   hello(4);
 }
+function disconnect() {
+  wanted = false; dropPorts(); setStatus("Desconectado: el pedal está libre");
+}
 async function connect() {
-  if (out) { wanted = false; dropPorts(); setStatus("Desconectado: el MIDI del pedal está libre"); return; }
+  if (out || bleBusy) { disconnect(); return; }
+  if (!HAS_MIDI && HAS_BLE) { connectBle(); return; }
   wanted = true;
-  if (!navigator.requestMIDIAccess) { setStatus("Este navegador no tiene Web MIDI: abre la página en Chrome o Edge, en localhost.", "bad"); return; }
+  if (!HAS_MIDI) {
+    setStatus(/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
+      ? "Safari y Chrome no pueden usar Bluetooth en iOS: abre esta página en la app Bluefy (gratis en la App Store)."
+      : "Este navegador no tiene Web MIDI ni Bluetooth: abre la página en Chrome o Edge, en localhost o https.", "bad");
+    return;
+  }
+  bleDevice = null;
   if (!access) {
     try { access = await navigator.requestMIDIAccess(); }
     catch (err) { setStatus((DESKTOP ? "El sistema no da acceso a MIDI: " : "Sin permiso para MIDI: ") + err.message, "bad"); return; }
@@ -915,8 +1040,8 @@ async function sendModel(weights, onProgress) {
   for (let i = 0; i < msgs.length; i += 200) {
     if (!out) throw new Error("el pedal se ha desconectado");
     for (const m of msgs.slice(i, i + 200)) out.send(m);
+    if (out.drain) await out.drain(); else await new Promise(r => setTimeout(r, 15));
     onProgress(Math.min(1, (i + 200) / msgs.length));
-    await new Promise(r => setTimeout(r, 15));
   }
 }
 
@@ -1167,6 +1292,8 @@ function render() { renderBar(); SECTIONS[tab](); renderMeters(); }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => showTab(b.dataset.tab);
 
 document.getElementById("connect").onclick = connect;
+document.getElementById("connect-ble").onclick = connectBle;
+showLink();
 document.getElementById("reload").onclick = requestDump;
 // sliding: the slider under the pointer, while held
 document.addEventListener("pointerdown", (e) => { if (e.target.type === "range") sliding = e.target; });

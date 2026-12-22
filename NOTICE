@@ -16,7 +16,13 @@ felucca-bsp (bsp/, a git submodule; MPL-2.0)
   console here are theirs, and the update protocol and loader (chip/ota.c, loader/ldr_core.c) that
   loader/gx_loader.c and tools/gx_update.py use. runtime/gx_runtime.c, runtime/app.ld and build.sh
   follow its examples/hwtest. felucca-bsp also holds two Apache-2.0 files from JieLi's AC79 SDK
-  (chip/ble_rf_tables_v15.h, chip/fm1_rf_cal.h, for the radio); the Galaxia SDK does not use them.
+  (chip/ble_rf_tables_v15.h, chip/fm1_rf_cal.h, for the radio). A firmware with Bluetooth (GX_BLE 1:
+  examples/tankg_fx) includes them; the licence's text is bsp/LICENSES/Apache-2.0.txt.
+
+Bluetooth LE stack (bt/ble; GPL-3.0-only OR MPL-2.0, used here under the MPL-2.0)
+  https://github.com/w0ts/optimist, through https://github.com/charlesvestal/fm1-base (f5a9d4f, bt/ble)
+  Henri David. runtime/gx_ble.c starts it as fm1-base's device/bt_own.c does (Charles Vestal, MPL-2.0).
+  One change, in ble_att.c: bt/README.md.
 
 jl-uboot-tool (tools/jl-uboot-tool, a git submodule; MIT)
   https://github.com/kagaimiq/jl-uboot-tool
@@ -37,7 +43,8 @@ FM-1-RE (WTFPL)
   The reverse engineering of the FM-1, the sister device this work started from.
 
 The Galaxia's pin map and audio set-up were worked out on a real pedal, from its behaviour and from
-the register sequences its stock firmware uses. No M-VAVE or JieLi code or firmware is included.
+the register sequences its stock firmware uses. No M-VAVE code or
+firmware is included, and of JieLi's only the two Apache-2.0 files named above.
 
 The MIT licence of the works above, as their notices require:
 

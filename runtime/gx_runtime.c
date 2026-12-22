@@ -119,6 +119,22 @@
 #endif
 #define FL_RANGE_OK(off, n) ((GX_MIDI_UPDATE && FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)) || \
                              (GX_SETTINGS && FL_IN(off, n, GX_SET_LO, GX_SET_HI)))
+/* GX_BLE 1: Bluetooth LE MIDI too (gx_ble.c); its interrupts go between the audio (3) and the tick, one up */
+#ifndef GX_BLE
+#define GX_BLE 0
+#endif
+#if GX_BLE
+#define FL_UID 1
+#ifndef GX_STOCK_SUPPLY
+#define GX_STOCK_SUPPLY 1                       /* the radio needs it (gx_supply) */
+#endif
+#define GX_TICK_PRIO 5
+#else
+#define GX_TICK_PRIO 4
+#endif
+#ifndef GX_STOCK_SUPPLY
+#define GX_STOCK_SUPPLY 0
+#endif
 #include "fm1_flash.h"
 #include "libc.c"
 #define FELUCCA_UAC_RING_ATTR __attribute__((section(".bss.ram3")))    /* (app.ld) */
@@ -272,6 +288,63 @@ static void gx_puthex(const char *k, uint32_t v)
     gx_putc(' ');
 }
 
+#if GX_BLE || GX_CPU1
+/* this build's id, from when it was compiled: what a failure of another build left in .noinit does not count */
+static uint32_t gx_build_id(void)
+{
+    static const char when[] = __DATE__ " " __TIME__;
+    uint32_t id = 2166136261u, i;
+    for (i = 0; when[i]; i++)
+        id = (id ^ (uint8_t)when[i]) * 16777619u;
+    return id;
+}
+#endif
+
+#if GX_STOCK_SUPPLY
+/* The core's supplies as M-VAVE's firmware sets them at its start: VDC14 1.60 V, SYSVDD 1.38 V, the 1.3 V supply on
+ * the DC-DC (fm1_sys.h). On an FM-1 the boot loader leaves 1.40 V and 1.26 V, where
+ * the radio's calibration corrupts what the CPU fetches from the flash (fm1-base). A Tank-G's first start with Bluetooth
+ * crashed in that calibration (2026-12-22) and with this it runs, but there both rails were already up: which of these
+ * settings matters is not known. The Tank-G's own firmware (099) writes these same values (docs/TANKG.md). */
+static uint8_t gx_supply_boot[2];                /* the levels found at the start: VDC14, SYSVDD */
+static uint8_t gx_supply_now;                    /* 1: both read back as set */
+static void gx_supply(void)
+{
+    uint32_t n;
+    gx_supply_boot[0] = (uint8_t)fm1_vdc14();
+    gx_supply_boot[1] = (uint8_t)fm1_sysvdd();
+    for (n = 0; n < 3u && (fm1_vdc14() != 7u || fm1_sysvdd() != 15u); n++) {   /* (read back: tried again) */
+        fm1_vdc14_raise(7);
+        fm1_sysvdd_raise(15);
+    }
+    fm1_power_stock();
+    gx_supply_now = fm1_vdc14() == 7u && fm1_sysvdd() == 15u;
+}
+#endif
+
+#if GX_BLE
+#include "gx_ble.c"
+#endif
+
+/* the interrupts' stack: how much of it was never used (painted before they start) */
+#define GX_PAINT 0x5AC35AC3u
+extern char _sstack_lo[], _sstack_top[];
+static void gx_stack_paint(void)
+{
+    volatile uint32_t *p = (uint32_t *)_sstack_lo;
+    if (fm1_sp_in_isr())
+        return;
+    while (p < (uint32_t *)_sstack_top)
+        *p++ = GX_PAINT;
+}
+static uint32_t gx_stack_free(void)
+{
+    const volatile uint32_t *p = (uint32_t *)_sstack_lo;
+    while (p < (uint32_t *)_sstack_top && *p == GX_PAINT)
+        p++;
+    return (uint32_t)((const char *)p - _sstack_lo);
+}
+
 /* saved settings (gx_settings_save, below) */
 #define GX_SET_SLOT 32u
 #define GX_SET_SLOTS 120u                       /* 0x000..0xEFF of each sector */
@@ -320,6 +393,15 @@ static void status(void)
     gx_putd("cpu1_jobs=", fm1_cpu1_mb.jobs);
     gx_putd("cpu1_rejected=", fm1_cpu1_mb.rejected);
     gx_putd("cpu1_faults=", fm1_cpu1_fault.count);
+#endif
+    gx_putd("isr_stack_free=", gx_stack_free());
+#if GX_STOCK_SUPPLY
+    gx_putd("vdc14_boot=", gx_supply_boot[0]);
+    gx_putd("sysvdd_boot=", gx_supply_boot[1]);
+    gx_putd("supply_ok=", (uint32_t)gx_supply_now);
+#endif
+#if GX_BLE
+    gx_ble_status();
 #endif
     app_status();
     gx_puts("\r\n");
@@ -689,6 +771,9 @@ static void app_main(void)
 {
     uint32_t last_status = 0;
     stage(20);
+#if GX_STOCK_SUPPLY
+    gx_supply();                                /* before anything loads it */
+#endif
     gx_board_init();
 #if GX_SETTINGS
     gx_settings_boot();
@@ -701,21 +786,19 @@ static void app_main(void)
 #endif
     stage(21);
 #if GX_CPU1
-    {   /* a bar set by another build is lifted (fm1_cpu1.h): this build's id, from when it was compiled */
-        static const char when[] = __DATE__ " " __TIME__;
-        uint32_t id = 2166136261u, i;
-        for (i = 0; when[i]; i++)
-            id = (id ^ (uint8_t)when[i]) * 16777619u;
-        fm1_cpu1_bar_build(id);
-    }
+    fm1_cpu1_bar_build(gx_build_id());          /* a bar set by another build is lifted (fm1_cpu1.h) */
     fm1_cpu1_start();                           /* before the audio and the timers, interrupts off (fm1_cpu1.h) */
+#endif
+    gx_stack_paint();
+#if GX_BLE
+    gx_ble_start();                             /* before the audio, as the stock firmware does */
 #endif
     app_init();
     usb_start();
     stage(22);
-    fm1_timer5_start(isr_timer5, 4);
+    fm1_timer5_start(isr_timer5, GX_TICK_PRIO);
     stage(23);
-    gx_audio_init(tx_buf, rx_buf, HALF_WORDS, isr_alnk0, 3);   /* below TIMER5 (4): its USB service nests in
+    gx_audio_init(tx_buf, rx_buf, HALF_WORDS, isr_alnk0, 3);   /* below TIMER5: its USB service nests in
                                                                 * the render, or a long effect starves the USB
                                                                 * audio input of packets (as Felucca does) */
     stage(24);

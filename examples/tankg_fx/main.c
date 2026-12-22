@@ -12,14 +12,16 @@
  *   footswitches       set in the editor (fx_switch.c: tap, double tap, long press, momentary); by default
  *                      A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
  * A knob takes over its parameter when it is turned: until then the editor's value stays.
+ * The editor can be on USB or on Bluetooth LE (runtime/gx_ble.c; from a phone, docs/EDITOR.md).
  * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows the chain and the input and
- * output peaks (0..8388607, full scale) since the last line.
+ * output peaks (0..8388607, full scale) since the last line; 'b' + Enter: Bluetooth off / on until the next start.
  * Start with the amplifier or headphones turned down. */
 #define GX_USB_PRODUCT "Tank-G FX"
 #define GX_MIDI_UPDATE 0                    /* installs go through tools/gx_flash.py only */
 #define GX_SETTINGS 0                       /* the runtime's settings sectors are the stock firmware's data here */
 #define GX_UPDATE_ID "SDK-TankG_902"
 #define GX_CPU1 1                           /* the second core, for NAM (a unit whose CPU1 misreads: one core) */
+#define GX_BLE 1                            /* the editor over Bluetooth LE too (gx_ble.c) */
 #include "gx_runtime.c"
 #include "fx_view.h"
 #include "fx_chain.h"
@@ -139,16 +141,22 @@ void st_hw_sync(void)                           /* right after an audio block: t
 enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO = 118, CC_DUMP = 119,
        CC_NAM_BEGIN = 20, CC_NAM_DATA = 21, CC_NAM_END = 22, CC_NAM_RESULT = 23,
        CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
-       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33 };
+       CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33, CC_PACKET = 34 };
 /* CC 32 (editor): watch block v (0 none), asked again every second while it looks; CC 33 (pedal): a view frame,
- * VIEW_LEN values one after another, after a CC 32 with the block (fx_view.h) */
+ * VIEW_LEN values one after another, after a CC 32 with the block (fx_view.h).
+ * CC 34 (pedal, over Bluetooth, after the hello): half the largest BLE-MIDI packet the link takes */
 /* block 7: the store's commands (NRPN writes, value = preset or model number) */
 #define FX_STORE 7u
 #define FX_SWITCHES_BLOCK 8u                    /* block 8: the footswitches' settings (fx_switch.h) */
 enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET };
 
 static uint16_t ed_dirty[FX_BLOCKS];        /* bit p: parameter p to send */
-static uint8_t ed_hello, ed_dump_end, ed_block, ed_param, ed_msb;
+static uint8_t ed_hello, ed_dump_end;
+/* the two ways in: each reads its own messages, and the answers go to the one used last */
+enum { L_USB, L_BLE, LINKS };
+static struct { uint8_t block, param, msb; } ed_rx[LINKS];
+static uint8_t ed_link;
+static uint32_t ed_room(void) { return ed_link == L_BLE ? gx_ble_room() : midi_out_room(); }
 static uint32_t ed_now_ms;
 /* the meters, block 6 (read only, every 0.5 s once the editor has asked for the state):
  *   0 CPU average and 1 peak (per mille of the audio block), 2 RAM used and 3 RAM in all (KiB), 4 late blocks,
@@ -248,7 +256,8 @@ static void store_cmd(uint32_t cmd, uint32_t v)
 
 static int ed_cc(uint32_t cc, uint32_t v)
 {
-    return midi_out_try(0x0Bu | (0xB0u | ED_CH) << 8 | (cc & 0x7Fu) << 16 | (v & 0x7Fu) << 24);
+    uint32_t pkt = 0x0Bu | (0xB0u | ED_CH) << 8 | (cc & 0x7Fu) << 16 | (v & 0x7Fu) << 24;
+    return ed_link == L_BLE ? gx_ble_send(pkt) : midi_out_try(pkt);
 }
 
 static void ed_stat(uint32_t p)             /* (room for 4) */
@@ -263,15 +272,17 @@ static void ed_stat(uint32_t p)             /* (room for 4) */
 static void ed_send(void)                   /* a few messages a call, while the out ring has room */
 {
     uint32_t b, p;
-    if (midi_out_room() < 8u)
+    if (ed_room() < 8u)
         return;
     if (ed_hello) {
         ed_cc(CC_HELLO, ED_VERSION);
+        if (ed_link == L_BLE)
+            ed_cc(CC_PACKET, gx_ble_packet_max() / 2u);
         ed_hello = 0;
         return;
     }
     if (stats_dirty & TUNER_BITS) {   /* a tuner reading, whole and before all the rest */
-        if (midi_out_room() < 12u)
+        if (ed_room() < 12u)
             return;
         for (p = ST_TUNER; p < ST_TUNER + 3u; p++) ed_stat(p);
         return;
@@ -299,7 +310,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
     if (st_dir_dirty) {                         /* a directory entry: CC 24 id, CC 25 its name's characters, CC 26 */
         static char name[ST_NAME];
         static uint8_t id, at, live;
-        if (midi_out_room() < 24u)
+        if (ed_room() < 24u)
             return;
         if (!live) {
             uint32_t bit = 0;
@@ -309,7 +320,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
             at = 0;
             ed_cc(CC_ENTRY, id);
         }
-        while (live == 2u && at < ST_NAME && name[at] && midi_out_room() >= 2u)
+        while (live == 2u && at < ST_NAME && name[at] && ed_room() >= 2u)
             ed_cc(CC_CHAR, (uint32_t)name[at++]);
         if (live == 1u || at >= ST_NAME || !name[at]) {
             ed_cc(CC_ENTRY_END, live - 1u);
@@ -346,7 +357,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         uint32_t len = view_frame(&f);
         if (len) {
             if (at == 0u) ed_cc(CC_VIEW, view_block);   /* (again if the ring filled before the first value: harmless) */
-            while (at < len && midi_out_room() >= 2u) ed_cc(CC_VIEW_DATA, f[at++]);
+            while (at < len && ed_room() >= 2u) ed_cc(CC_VIEW_DATA, f[at++]);
             if (at >= len) { at = 0; view_sent(); }
             return;
         }
@@ -356,7 +367,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         ed_dump_end = 0;
         return;
     }
-    for (p = 0; p < STATS_N && midi_out_room() >= 24u; p++)   /* the meters, leaving room for what matters more */
+    for (p = 0; p < STATS_N && ed_room() >= 24u; p++)   /* the meters, leaving room for what matters more */
         if (stats_dirty >> p & 1u) ed_stat(p);
 }
 
@@ -409,44 +420,63 @@ static void stats_update(uint32_t now_ms)
         stats_dirty |= ((1ull << STATS_N) - 1u) & ~TUNER_BITS;
 }
 
+static void ed_message(uint32_t link, uint32_t pkt)
+{
+    uint32_t st = (pkt >> 8) & 0xFFu, cc = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
+    if (st != (0xB0u | ED_CH))
+        return;
+    if (link != ed_link) {
+        if (cc == CC_VIEW)                      /* (asked again every second by an open page: not a use of it) */
+            return;
+        ed_link = (uint8_t)link;                /* the other editor from now on: with the state as it is */
+        ed_dump();
+    }
+    switch (cc) {
+    case CC_NAM_BEGIN: case CC_NAM_DATA: case CC_NAM_END: nam_rx(cc, v); break;
+    case CC_BLOCK: ed_rx[link].block = (uint8_t)v; break;
+    case CC_PARAM: ed_rx[link].param = (uint8_t)v; break;
+    case CC_DATA_MSB: ed_rx[link].msb = (uint8_t)v; break;
+    case CC_CHAR: st_name_char(v); break;
+    case CC_NAME_CLEAR: st_name_clear(); break;
+    case CC_DATA_LSB: {
+        const uint32_t block = ed_rx[link].block, param = ed_rx[link].param, val = (uint32_t)ed_rx[link].msb << 7 | v;
+        if (block == FX_STORE) {
+            store_cmd(param, val);
+            break;
+        }
+        if (block == FX_SWITCHES_BLOCK) {
+            if (!fs_set(param, val) && param < FS_PARAMS)
+                fs_dirty |= (uint16_t)(1u << param);    /* refused: the value that stands */
+            break;
+        }
+        if (fx_set(block, param, val)) {
+            if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS)
+                ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
+        } else if (block < FX_BLOCKS && param < fx_nparams[block]) {
+            ed_mark(block, param);              /* refused: tell the editor the value that stands */
+        }
+        break;
+    }
+    case CC_DUMP:
+        if (v == 1u) ed_dump();
+        break;
+    case CC_VIEW: view_watch(v, ed_now_ms); break;
+    }
+}
+
 static void ed_receive(void)
 {
+    uint32_t pkt;
     while (mi_r != mi_w) {
-        uint32_t pkt = midi_in_q[mi_r % MQ], st = (pkt >> 8) & 0xFFu, cc = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
+        pkt = midi_in_q[mi_r % MQ];
         RING_PUBLISH();
         mi_r++;
-        if (st != (0xB0u | ED_CH))
-            continue;
-        switch (cc) {
-        case CC_NAM_BEGIN: case CC_NAM_DATA: case CC_NAM_END: nam_rx(cc, v); break;
-        case CC_BLOCK: ed_block = (uint8_t)v; break;
-        case CC_PARAM: ed_param = (uint8_t)v; break;
-        case CC_DATA_MSB: ed_msb = (uint8_t)v; break;
-        case CC_CHAR: st_name_char(v); break;
-        case CC_NAME_CLEAR: st_name_clear(); break;
-        case CC_DATA_LSB:
-            if (ed_block == FX_STORE) {
-                store_cmd(ed_param, (uint32_t)ed_msb << 7 | v);
-                break;
-            }
-            if (ed_block == FX_SWITCHES_BLOCK) {
-                if (!fs_set(ed_param, (uint32_t)ed_msb << 7 | v) && ed_param < FS_PARAMS)
-                    fs_dirty |= (uint16_t)(1u << ed_param);   /* refused: the value that stands */
-                break;
-            }
-            if (fx_set(ed_block, ed_param, (uint32_t)ed_msb << 7 | v)) {
-                if (ed_block == FX_GLOBAL && ed_param >= G_SLOT1 && ed_param < G_SLOT1 + FX_SLOTS)
-                    ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
-            } else if (ed_block < FX_BLOCKS && ed_param < fx_nparams[ed_block]) {
-                ed_mark(ed_block, ed_param);    /* refused: tell the editor the value that stands */
-            }
-            break;
-        case CC_DUMP:
-            if (v == 1u) ed_dump();
-            break;
-        case CC_VIEW: view_watch(v, ed_now_ms); break;
-        }
+        ed_message(L_USB, pkt);
     }
+    while (gx_ble_receive(&pkt))
+        ed_message(L_BLE, pkt);
+    if (ed_link == L_BLE && !gx_ble_connected())
+        ed_link = L_USB;                        /* the phone left */
 }
 
 /* ---- knobs, footswitches ---- */
@@ -655,6 +685,7 @@ static void app_poll(uint32_t now_ms)
     leds_poll();
     stats_update(now_ms);
     ed_now_ms = now_ms;
+    gx_ble_poll();
     view_poll(now_ms);
     ed_receive();
     ed_send();
@@ -664,10 +695,11 @@ static void app_poll(uint32_t now_ms)
 static int app_command(const char *line, uint32_t n)
 {
     if (line[0] == 'h' && n == 1u) {
-        gx_puts("tankg_fx: q status line off / on\r\n");
+        gx_puts("tankg_fx: q status line off / on, b Bluetooth off / on\r\n");
         return 0;
     }
     if (n == 1u && line[0] == 'q') { gx_quiet ^= 1; return 1; }
+    if (n == 1u && line[0] == 'b') { gx_ble_on(gx_ble.state == GB_UP); return 1; }
     return 0;
 }
 

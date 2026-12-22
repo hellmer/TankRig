@@ -43,12 +43,12 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
 | Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
-| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 392 KiB de memoria | Sin probar |
+| Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 384 KiB de memoria | Sin probar |
 | Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
 | Efectos disponibles | Parcial | 10: overdrive, delay, reverb, NAM, pitch shifter, lo-fi, puerta de ruido, fuzz, ecualizador, antirresonancias (UltraRig: 40). Chorus, flanger, phaser, trémolo, eco de cinta, ping-pong y plate se quitaron el 2026-12-22 (siguen en la historia de git) | Sin oír los nuevos |
 | Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Parcial | un overdrive genérico y un fuzz con dos tipos, Big Muff y Fuzz Face (`fx_m_fuzz.c`: sobremuestreo 2x y recorte antialiasing); TS9, Klon y RAT faltan | Sin oír |
 | Puerta de ruido | Hecho | `fx_m_gate.c`: umbral, cierre y cuánto cierra; histéresis de 6 dB y 40 ms de espera, sin cortar un si grave que se apaga | Sin oír |
-| Vista en el editor | Hecho | con el panel del bloque abierto: el ecualizador muestra detrás de la curva el espectro de lo que entra (línea) y lo que sale (relleno); el antirresonancias, lo mismo en su propia gráfica; la puerta, el fuzz y el antirresonancias, un medidor de entrada (pico y RMS) y salida; la puerta con su umbral y si está abierta. En el pedal, unos 2 ‰ y 12 KiB de la reserva de bloques (392 KiB ahora) | Sin ver con señal |
+| Vista en el editor | Hecho | con el panel del bloque abierto: el ecualizador muestra detrás de la curva el espectro de lo que entra (línea) y lo que sale (relleno); el antirresonancias, lo mismo en su propia gráfica; la puerta, el fuzz y el antirresonancias, un medidor de entrada (pico y RMS) y salida; la puerta con su umbral y si está abierta. En el pedal, unos 2 ‰ y 12 KiB de la reserva de bloques (384 KiB ahora) | Sin ver con señal |
 | Limitador de salida | Hecho | la salida nunca pasa de −0,2 dBFS: un pico por encima baja la ganancia al momento (los dos lados igual) y vuelve en unos 50 ms; sin latencia añadida; 2 ‰ | Sin oír |
 | Sin clics al cambiar | Hecho | NAM y el pitch se funden en 12 ms al encender y apagar; NAM arranca desde silencio (no con lo que oyó la última vez); al cambiar de captura la anterior se funde a silencio antes de cargar la nueva, y la carga no deja pasar la señal seca; cambiar 44,1/48 kHz se funde y arranca de nuevo; un orden nuevo de la cadena se funde 12 ms en cada sentido | Sin oír |
 | Ecualizador | Hecho | `fx_m_eq.c` (CPU: plano 3 ‰, cada banda movida unos 4 ‰ más, las cuatro 19 ‰), paramétrico: estante de graves (30–500 Hz), dos campanas (40 Hz–10 kHz, Q 0,3–8) y estante de agudos (1–12 kHz), ±15 dB, y nivel de salida. En el editor se arrastran los cuatro puntos sobre la curva | Sin oír |
@@ -89,7 +89,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 |---|---|---|---|
 | MIDI USB para el editor | Hecho | NRPN canal 16 (docs/EDITOR.md) | Sin probar |
 | Cambiar presets desde un DAW o controlador MIDI (Program Change) | Falta | fácil: Program Change → cargar preset | — |
-| MIDI por Bluetooth | Falta | el Bluetooth del chip está sin tocar | — |
+| MIDI por Bluetooth | Hecho | servicio estándar BLE-MIDI con una pila abierta (`bt/ble`, de Optimist, y la radio de felucca-bsp), `runtime/gx_ble.c`; de momento solo lleva los mensajes del editor; sin clave; unos 30 KB de flash y 8 KiB de la reserva de bloques | Funciona (22 dic); arranca tras cortar la corriente, 10 minutos sin fallos |
 | Interfaz de audio USB (procesado, procesado + seco) | Falta | el runtime de GalaxiaSDK tiene audio USB; hay que activarlo y elegir los modos | — |
 | Música por Bluetooth | Falta | | — |
 
@@ -102,7 +102,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Interfaz por secciones | Hecho | Cadena, Presets, Capturas, Pedales, Afinador y Sistema; lista fija con los 10 bloques, para añadir con un clic o arrastrando | Probada con un pedal simulado |
 | Medidores de CPU y memoria | Hecho | por bloque, reserva de memoria, segundo núcleo | Sin probar la v4 |
 | Español | Hecho | (inglés no) | — |
-| App móvil por Bluetooth | Falta | | — |
+| Editor en el móvil por Bluetooth | Hecho | la misma página, adaptada a pantallas pequeñas; en iPhone, con la app gratuita Bluefy y la página en una dirección `https://` (docs/EDITOR.md) | Funciona (22 dic) |
 | Exportar / importar presets y bancos a archivos | Falta | el editor podría guardar un `.json` con la cadena, los parámetros y la captura | — |
 | Cargar varios `.nam` / `.wav` arrastrando | Parcial | un `.nam` cada vez | — |
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Bluetooth LE MIDI** (tried on a Tank-G): `#define GX_BLE 1` before including the runtime adds it (`runtime/gx_ble.c`, on
+  the open stack in `bt/ble`). `tankg_fx` uses it for its editor, whose page now also connects over Web Bluetooth and
+  fits a phone's screen; on an iPhone it needs the Bluefy browser (`docs/EDITOR.md`). The status line shows
+  `isr_stack_free`.
 - **Tank-G desktop editor** (`desktop/`): the `tankg_fx` editor as an application for Linux, Windows and macOS, which
   connects to the pedal by itself and again when it comes back. The page has a «Desconectar» button that frees the MIDI.
 - **The Elemental Pro**: M-VAVE's Elemental Pro delay is the same hardware as the Galaxia, and Galaxia SDK firmware, the

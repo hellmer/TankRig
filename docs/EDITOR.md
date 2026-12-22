@@ -1,6 +1,7 @@
 # Editor de la cadena de efectos
 
-`tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI). Sirve para:
+`tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI)
+o por Bluetooth (Web Bluetooth, también desde un móvil: ver [Bluetooth](#bluetooth)). Sirve para:
 montar la cadena (hasta 8 bloques de 10: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive,
 delay, reverb, NAM, pitch shifter y el lo-fi de GalaxiaSDK), ordenarla arrastrando o con las flechas,
 encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
@@ -17,6 +18,25 @@ arriba o abajo (con Mayús, más fino), con las flechas del teclado o, tras toca
 
 Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
 encender vuelve el último preset cargado o guardado.
+
+## Bluetooth
+
+El pedal se anuncia como «Tank-G FX» con el servicio estándar de MIDI por Bluetooth LE y lleva los mismos mensajes que el
+USB. Probado en un pedal el 22 de diciembre de 2026; cargar capturas NAM por Bluetooth solo se ha
+probado con un pedal simulado.
+
+- **iPhone o iPad**: Safari no tiene Web Bluetooth. Instala [Bluefy](https://apps.apple.com/app/id1492822055) (gratis) y abre
+  en ella la página desde una dirección `https://`; una copia abierta como archivo o desde un `http://` de la red de casa
+  no puede usar Bluetooth. Pulsa **Conectar por Bluetooth** y elige «Tank-G FX». No hay que enlazarlo antes en Ajustes.
+- **Dirección `https://`**: vale cualquier alojamiento de páginas estáticas; solo hace falta `index.html`. Para probar,
+  [Cloudflare Drop](https://cloudflare.com/drop) (se suelta un `.zip` con `index.html`; dura una hora sin cuenta y se queda
+  fija al reclamarla con una cuenta gratuita).
+- **Android y ordenador**: Chrome o Edge, igual, si el equipo tiene Bluetooth. La aplicación de escritorio sigue solo por USB.
+- La página vuelve a conectar sola si se corta. Cargar una captura NAM es más lento que por USB.
+- **Sin clave**: quien esté cerca y conozca la página puede conectarse, de uno en uno. En la consola, `b` + Intro apaga o
+  enciende el Bluetooth hasta el próximo arranque.
+- **USB y Bluetooth a la vez**: el pedal contesta al último editor que ha enviado algo, y al cambiar le manda el estado
+  entero. El otro no se entera de los cambios hasta que se usa.
 
 ## Afinador
 
@@ -135,6 +155,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
 | 32 | (del editor) mirar el bloque `v` (17..20; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
 | 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia |
+| 34 | (del pedal, solo por Bluetooth, tras el 118) la mitad del paquete BLE-MIDI más grande que admite la conexión, para que el editor llene los suyos |
 
 Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
 escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor. 0 cargar preset; 1 guardar preset
@@ -156,7 +177,7 @@ ahora, con los tiempos, se guarda además en flash 1,5 s después del último ca
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
-reserva de RAM (392 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
+reserva de RAM (384 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
 quepan (el editor marca en la lista los que no caben). Un bloque que entra o cambia de sitio en la reserva
 empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
 bloques que salen (así una cadena que cabe no pasa por una que no), pone los nuevos en posiciones vacías (encima de otro lo

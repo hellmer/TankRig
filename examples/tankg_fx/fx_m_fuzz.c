@@ -21,6 +21,8 @@ struct side {
 };
 struct state {
     struct side s[2];
+    float gain;                                 /* the volume it is at: 0 for a moment while the kind changes */
+    uint8_t kind;                               /* 1 Big Muff, 2 Fuzz Face, 0 not yet */
 };
 _Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "fuzz: more than the arena");
 
@@ -133,12 +135,30 @@ INLINE void one(struct side *s, float *x, uint32_t frames, int is_face, float g,
 static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
 {
     struct state *s = p;
-    const int is_face = k->c >= 0.5f;
-    const float g = is_face ? mfx_expo(k->main, 2.0f, 200.0f) : mfx_expo(k->main, 4.0f, 400.0f), vol = k->b * k->b;
-    uint32_t i;
-    for (i = 0; i < (r == l ? 1u : 2u); i++)
-        if (is_face) one(&s->s[i], i ? r : l, frames, 1, g, k->a, vol);
-        else one(&s->s[i], i ? r : l, frames, 0, g, k->a, vol);
+    const uint8_t want = k->c >= 0.5f ? 2 : 1;
+    if (!s->kind) s->kind = want;
+    /* another kind: it fades out in this block, and the new one, from silence, in in the next */
+    const int is_face = s->kind == 2, leaving = s->kind != want;
+    const float g = is_face ? mfx_expo(k->main, 2.0f, 200.0f) : mfx_expo(k->main, 4.0f, 400.0f), vol = leaving ? 0.0f : k->b * k->b;
+    const float d = vol - s->gain, v = d == 0.0f ? vol : 1.0f;
+    uint32_t i, n;
+    for (i = 0; i < (r == l ? 1u : 2u); i++) {
+        float *x = i ? r : l, a = s->gain;
+        if (is_face) one(&s->s[i], x, frames, 1, g, k->a, v);
+        else one(&s->s[i], x, frames, 0, g, k->a, v);
+        if (d != 0.0f)                          /* the volume moves: a step a sample */
+            for (n = 0; n < frames; n++) {
+                a += d * (1.0f / (float)frames);
+                x[n] *= a;
+            }
+        if (leaving) {
+            struct side *z = &s->s[i];
+            z->c1 = z->c2 = z->dc_x = z->dc_y = z->lo = z->hi = z->t1 = z->t2 = 0.0f;
+            z->x1[0] = z->x1[1] = z->f1[0] = z->f1[1] = 0.0f;
+        }
+    }
+    s->gain = vol;
+    s->kind = want;
 }
 
 const struct mfx_effect mfx_fuzz = {"Fuzz", sizeof(struct state), process};

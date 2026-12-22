@@ -6,6 +6,7 @@
 #include "fx_nam.h"
 #include "fx_ir.h"
 #include "fx_switch.h"
+#include "fx_scene.h"
 
 #define SECTOR 0x1000u
 #define USABLE 0xF00u                           /* the last 256 bytes of a sector stay erased */
@@ -17,12 +18,13 @@
 #define M_HDR 32u
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
-/* a preset (TGP6; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
+/* a preset (TGP7; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
  * 24 model, 25 the 8 slots, 33 the IR + 1 (0: none, as in presets from before them), 40 the parameters of the 13 blocks (1..5, 9..16; 9 the parallel paths, erased (0xFFFF) in
  * presets from before them; 10 the cabinet, erased likewise; 11..15 unused now) [13][6] u16, 196 the footswitches' 12
  * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, (erased to 256), 256 those of blocks 19 (unused
- * since TGP6) and 20, 280 the equaliser's 12 u16; two pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
- * equaliser had three bands): the blocks they do not hold come in off. */
+ * since TGP6) and 20, 280 the equaliser's 12 u16, 304 how many scenes, (erased to 308), 308 the scenes after the first,
+ * room for three, SCENE_N u16 each (fx_scene.h; the first is the parameters above); three pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
+ * equaliser had three bands) and TGP6 at 304 (one scene): the blocks they do not hold come in off. */
 #define P_SLOTS 25u
 #define P_IR 33u
 #define P_PARAMS 40u
@@ -33,14 +35,17 @@
 #define P_V4 (P_V3 + 2u * P_PER * 2u)
 #define P_V5 PAGE
 #define P_V6 (P_V5 + 2u * P_PER * 2u)
-#define P_BYTES (P_V6 + EQ_N * 2u)
+#define P_SCENES (P_V6 + EQ_N * 2u)             /* (TGP6 ends here) */
+#define P_SCENE(s) (P_SCENES + 4u + ((s) - 1u) * SCENE_N * 2u)
+#define P_BYTES P_SCENE(SCENES)
+#define P_PAGES ((P_BYTES + PAGE - 1u) / PAGE)
 #define LOG_ENTRY 8u
 #define CHUNK 64u
 #define M_CHUNK PAGE                            /* a capture's load: 30 reads, one after each audio block (90 ms) */
 #define QLEN 4u
 #define MAX_STEPS 4000u                         /* one erase or program: far more than any part takes */
 
-typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 <= PAGE && P_BYTES <= 2u * PAGE &&
+typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 <= PAGE && P_PAGES <= 3u &&
                               P_SLOTS + FX_SLOTS <= P_IR && FS_SWITCHES * FG_N * 2u == 24u) ? 1 : -1];
 /* where a block's parameter p is in a preset (blocks 1..5, then 9..16, after the footswitches 17..18, then on the
  * second page 19..20) */
@@ -72,7 +77,7 @@ static struct {                                 /* the job running: q[0] */
     uint32_t idx, steps, crc, word, have;
     uint8_t started, in_op;
 } run;
-static uint8_t page[2u * PAGE];                 /* (a preset takes two) */
+static uint8_t page[P_PAGES * PAGE] __attribute__((section(".bss.ram3")));     /* (a preset; the rest takes two) */
 static uint8_t cfg_blob[ST_CFG_MAX], cfg_len, cfg_queued, cfg_sector;
 static uint32_t cfg_pos, cfg_seq;
 uint8_t st_cfg_flags;
@@ -102,7 +107,7 @@ static void bytes_cpy(void *d, const void *s, uint32_t n) { uint8_t *a = d; cons
 static int is_magic(const uint8_t *p, char c3) { return p[0] == 'T' && p[1] == 'G' && p[2] == (uint8_t)c3 && p[3] == '1'; }
 static uint32_t preset_version(const uint8_t *p)
 {
-    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && p[3] >= '3' && p[3] <= '6' ? (uint32_t)(p[3] - '0') : 0u;
+    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && p[3] >= '3' && p[3] <= '7' ? (uint32_t)(p[3] - '0') : 0u;
 }
 
 /* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
@@ -140,7 +145,7 @@ static void dir_ir(uint32_t k, int used, const char *name)
 static uint32_t preset_len(const uint8_t *b)
 {
     const uint32_t v = preset_version(b);
-    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : P_BYTES;
+    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : v == 6u ? P_SCENES : P_BYTES;
 }
 static int preset_valid(const uint8_t *b)
 {
@@ -189,6 +194,7 @@ static void preset_apply(const uint8_t *b)
     for (p = 0; p < FS_SWITCHES * FG_N; p++)   /* its footswitches (those that change presets stay as they are) */
         a[p] = (uint16_t)(b[P_SW + 2u * p] | b[P_SW + 2u * p + 1u] << 8);
     fs_preset_apply(a);
+    scene_load(b + P_SCENE(1), ver >= 7u ? b[P_SCENES] : 1u);
     if (b[P_IR] >= 1u && b[P_IR] <= ST_IRS) {   /* its IR (st_poll loads it) */
         st_cur_ir = dir_i[b[P_IR] - 1u].used ? b[P_IR] - 1u : ST_NONE;
         st_cur_dirty = 1;
@@ -200,8 +206,9 @@ static void preset_apply(const uint8_t *b)
 static void preset_build(uint8_t *b, const char *name, uint32_t model)
 {
     uint32_t c = 0xFFFFFFFFu, i, blk, p;
+    scene_keep();
     bytes_set(b, 0xFF, P_BYTES);
-    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '6';
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '7';
     bytes_cpy(b + 8, name, ST_NAME);
     b[24] = (uint8_t)model;
     for (i = P_SLOTS; i < P_PARAMS; i++)
@@ -211,7 +218,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
         if (!FX_IS_BLOCK(blk) && blk != FX_PAR)
             continue;
         for (p = 0; p < kept(blk); p++) {
-            uint32_t v = p < fx_nparams[blk] ? fx_p[blk][p] : 0u, o = p_off(blk, p);
+            uint32_t v = p < fx_nparams[blk] ? scene_value(0, blk, p) : 0u, o = p_off(blk, p);
             b[o] = (uint8_t)v;
             b[o + 1u] = (uint8_t)(v >> 8);
         }
@@ -220,6 +227,9 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
         b[P_SW + 2u * i] = (uint8_t)fs_cfg[i];
         b[P_SW + 2u * i + 1u] = (uint8_t)(fs_cfg[i] >> 8);
     }
+    b[P_SCENES] = (uint8_t)fx_p[FX_SCENE][SN_COUNT];
+    for (i = 1; i < fx_p[FX_SCENE][SN_COUNT]; i++)
+        scene_write(i, b + P_SCENE(i));
     for (i = 8; i < P_BYTES; i++)
         c = crc32_byte(c, b[i]);
     wr32(b + 4, ~c);
@@ -342,7 +352,7 @@ int st_get(uint32_t id, uint32_t pg, uint32_t at, uint8_t *dst, uint32_t n)
 {
     char name[ST_NAME];
     if (!obj_is(id) || !st_entry(id, name) || at + n > PAGE ||
-        pg >= (id < 64u ? 2u : id < 96u ? M_PAGES : 1u + (IR_MAX * 3u + PAGE - 1u) / PAGE))
+        pg >= (id < 64u ? P_PAGES : id < 96u ? M_PAGES : 1u + (IR_MAX * 3u + PAGE - 1u) / PAGE))
         return 0;
     st_hw_sync();
     return st_hw_read(obj_off(id, pg) + at, dst, n) == 0;
@@ -750,6 +760,8 @@ static void job_load_model(const struct job *j)
             fx_set(FX_NAM, NAM_RATE48, b[8] ? 1u : 0u);
             fx_set(FX_NAM, NAM_IN, b[10] | (uint32_t)b[11] << 8);
             fx_set(FX_NAM, NAM_OUT, b[12] | (uint32_t)b[13] << 8);
+            scene_same(FX_NAM, NAM_IN);         /* (the capture's levels: in every scene) */
+            scene_same(FX_NAM, NAM_OUT);
             st_applied = 1;
         }
     }
@@ -831,13 +843,11 @@ void st_poll(void)
                 preset_build(page, j->name, st_cur_model);
                 run.idx = 1;
             }
-        } else if (run.idx == 1u) {             /* the first page, then the rest */
-            if (op(1, PRESET_AT(j->arg), page, PAGE, &ok)) {
-                if (!ok) { job_done(0); return; }
-                run.idx = 2;
-            }
-        } else if (op(1, PRESET_AT(j->arg) + PAGE, page + PAGE, P_BYTES - PAGE, &ok)) {
+        } else {                                /* its pages */
+            const uint32_t at = (run.idx - 1u) * PAGE;
+            if (!op(1, PRESET_AT(j->arg) + at, page + at, P_BYTES - at < PAGE ? P_BYTES - at : PAGE, &ok)) return;
             if (!ok) { job_done(0); return; }
+            if (run.idx++ < P_PAGES) return;
             dir_set(0, j->arg, 1, j->name);
             st_cur_preset = j->arg;
             st_cur_dirty = 1;
@@ -846,10 +856,13 @@ void st_poll(void)
         }
         break;
     case J_LOAD_PRESET: {
-        uint8_t b[P_BYTES];
-        st_hw_sync();
-        if (st_hw_read(PRESET_AT(j->arg), b, CHUNK) || (st_hw_sync(), st_hw_read(PRESET_AT(j->arg) + CHUNK, b + CHUNK, P_BYTES - CHUNK)) ||
-            !preset_valid(b)) {
+        uint8_t *const b = page;                /* (free: one job at a time) */
+        uint32_t at;
+        for (at = 0; at < P_BYTES; at += PAGE) {    /* a page after each audio block */
+            st_hw_sync();
+            if (st_hw_read(PRESET_AT(j->arg) + at, b + at, P_BYTES - at < PAGE ? P_BYTES - at : PAGE)) break;
+        }
+        if (at < P_BYTES || !preset_valid(b)) {
             job_done(0);
             return;
         }

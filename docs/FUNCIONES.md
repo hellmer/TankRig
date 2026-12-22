@@ -1,7 +1,7 @@
 # Funciones: lo que tenemos y lo que falta
 
 Comparación con la lista de funciones de UltraRig (Alpha 14). Solo copiamos ideas: su licencia no permite usar su
-código. Actualizado el 21 dic 2026, firmware `tankg_fx` protocolo v4.
+código. Actualizado el 22 dic 2026, firmware `tankg_fx` protocolo v4.
 
 Estado: **Hecho** (funciona en el firmware), **Parcial**, **Falta**, **No aplica**. «Probado en el ordenador»
 quiere decir con pruebas en el PC (salida comparada bit a bit, simulación de la flash, editor con un pedal
@@ -73,7 +73,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Función | Estado | Cómo lo tenemos | En el pedal |
 |---|---|---|---|
 | Presets | Hecho | 15 (UltraRig: 32), con cadena, parámetros, captura y pedales; vuelve el último al encender | Sin probar |
-| Escenas por preset | Falta | se podría guardar 4 juegos de on/off y parámetros por preset | — |
+| Escenas por preset | Hecho | hasta 4: encendidos, mandos y niveles de los caminos, con la misma cadena, captura y pantalla; con los pedales (escena fija, siguiente, anterior) o en el editor; sin cortar las colas ni cargar nada; número en la pantalla y color en los aros | Medido por USB: ningún bloque de audio tarde al cambiar, y se guardan y cargan idénticas; falta oírlo y usar los pedales, las luces y la pantalla |
 | Pedales configurables: toque, doble, largo, momentáneo | Hecho | por preset, salvo los cambios de preset, que son globales; en el editor, lo momentáneo tiene su propia lista | Sin probar |
 | Colores de los LED de los pedales | Hecho | 3 LED por pedal: el color del bloque que enciende su toque (fuerte encendido, tenue apagado), rojo el mute, blanco los cambios de preset, amarillo el tap tempo, cian el afinador; en rojo o verde al afinar | El verde, visto en los cuatro aros; el resto coincide con el firmware de fábrica |
 | Tap tempo | Hecho | el delay | Sin probar |
@@ -113,5 +113,4 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 
 1. Probar en el pedal lo de hoy: CPU de cada bloque nuevo, el segundo núcleo y que los presets sobreviven a un reinicio.
 2. Program Change por MIDI: poco trabajo y muy útil.
-3. Escenas por preset.
-4. Más pedales de distorsión con sobremuestreo (TS9, Klon, RAT).
+3. Más pedales de distorsión con sobremuestreo (TS9, Klon, RAT).

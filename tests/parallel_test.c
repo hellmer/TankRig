@@ -4,7 +4,7 @@
  * against what the chain takes for it, two paths that must add up to the signal or cancel, one stereo path, the
  * memory, and switching without clicks.
  *   gcc -m32 -O2 -fno-strict-aliasing -Iexamples/tankg_fx tests/parallel_test.c $(ls examples/tankg_fx/fx_*.c |
- *      grep -v 'store\|switch\|view') -lm -o /tmp/par && /tmp/par */
+ *      grep -v 'store\|switch\|view\|scene') -lm -o /tmp/par && /tmp/par */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

@@ -13,7 +13,7 @@
 static struct {
     float lp[LINES], ap[2][557], mix, level, byp;
     int16_t line[LINES][4373], pre[PREDELAY_MAX];
-    uint32_t pos[LINES], apos[2], ppos;
+    uint32_t pos[LINES], apos[2], ppos, len[LINES], pre_len, on;
 } o;
 static int16_t sat(float v) { v = nearbyintf(v); return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 static void plain(float *l, float *r, uint32_t frames)
@@ -31,10 +31,15 @@ static void plain(float *l, float *r, uint32_t frames)
         len[i] = (uint32_t)((float)line_max[i] * size);
         gain[i] = rv_ctl.freeze ? 1.0f : rv_expf(-6.90775528f * (float)len[i] / (t60 * SR));
     }
+    const int start = !o.on;
+    if (!o.on) { memcpy(o.len, len, sizeof len); o.pre_len = pre; o.on = 1; }
     for (n = 0; n < frames; n++) {
-        float x, y[LINES], h[LINES], wl, wr, ol, or_;
-        o.pre[o.ppos] = sat(0.5f * (l[n] + r[n]) * Q);
+        const float t = (float)(n + 1) * (1.0f / (float)frames);     /* a new length: from the old one, over the block */
+        float x, y[LINES], h[LINES], wl, wr, ol, or_, was;
+        o.pre[o.ppos] = start ? sat(0.5f * (t * l[n] + t * r[n]) * Q) : sat(0.5f * (l[n] + r[n]) * Q);
+        was = (float)o.pre[(o.ppos + PREDELAY_MAX - o.pre_len) % PREDELAY_MAX] / Q;
         x = (float)o.pre[(o.ppos + PREDELAY_MAX - pre) % PREDELAY_MAX] / Q;
+        if (pre != o.pre_len) x = was + t * (x - was);
         o.ppos = (o.ppos + 1) % PREDELAY_MAX;
         for (i = 0; i < 2; i++) {
             float *b = &o.ap[i][o.apos[i]], d = *b, v = x + g * d;
@@ -44,7 +49,10 @@ static void plain(float *l, float *r, uint32_t frames)
         }
         if (rv_ctl.freeze) x = 0.0f;
         for (i = 0; i < LINES; i++) {
-            o.lp[i] += damp * ((float)o.line[i][(o.pos[i] + line_max[i] - len[i]) % line_max[i]] / Q - o.lp[i]);
+            float v = (float)o.line[i][(o.pos[i] + line_max[i] - len[i]) % line_max[i]] / Q;
+            was = (float)o.line[i][(o.pos[i] + line_max[i] - o.len[i]) % line_max[i]] / Q;
+            if (len[i] != o.len[i]) v = was + t * (v - was);
+            o.lp[i] += damp * (v - o.lp[i]);
             h[i] = y[i] = o.lp[i];
         }
         for (s = 1; s < LINES; s <<= 1)
@@ -63,6 +71,7 @@ static void plain(float *l, float *r, uint32_t frames)
         r[n] = o.byp * r[n] + (1.0f - o.byp) * or_;
     }
     o.mix = mix; o.level = lev; o.byp = byp;
+    memcpy(o.len, len, sizeof len); o.pre_len = pre;
 }
 
 int main(void)

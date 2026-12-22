@@ -5,9 +5,10 @@
   tools/tg_cpu.py presets    every saved preset as it is
   tools/tg_cpu.py blocks     each block alone, then loaded chains (with the capture and the cabinet in use)
   tools/tg_cpu.py all        both
-  tools/tg_cpu.py changes    what changing presets, chains, captures and the rate costs: audio blocks that came late (1 min)
+  tools/tg_cpu.py changes    what changing presets, scenes, chains, captures and the rate costs: audio blocks that came late (1 min)
 The output is muted meanwhile and no preset is saved. At the end (or on Ctrl+C) the pedal gets back the preset, the
-capture, the cabinet and every parameter it had, and the script checks it. Numbers are per mille of an audio block:
+capture, the cabinet and every parameter it had, and the script checks it (changes not saved in the preset's other
+scenes are lost: save it first). Numbers are per mille of an audio block:
 mean, the highest peak, and the mean of each block. The noise remover is off while measuring: with its gate shut the
 cabinet and others skip their work."""
 import glob
@@ -20,7 +21,7 @@ CH = 0xBF
 NAME = {1: "od", 2: "delay", 3: "reverb", 4: "nam", 5: "pitch", 9: "split", 10: "cab", 16: "lofi", 17: "gate", 18: "fuzz",
         19: "eq", 20: "dereso"}
 SLOTS = range(4, 12)
-SKIP = {(4, 3), (6, 0)}                             # read only
+SKIP = {(4, 3), (6, 0), (11, 0), (11, 1)}                             # read only
 
 
 def stat_of(b):
@@ -187,6 +188,17 @@ def changes(d):
     total += go("nam off and on", lambda i: d.set(4, 0, i & 1))
     total += go("nam 44.1 <-> 48 kHz", lambda i: d.set(4, 4, i & 1))
     total += go("reverb off and on", lambda i: d.set(3, 0, i & 1))
+    if d.v.get((11, 1)):                            # (a firmware with scenes; the ones here are never saved)
+        if d.v[11, 1] == 4: d.set(11, 3, 3 if d.v[11, 0] != 3 else 0); d.read(0.2)
+        a, b = d.v[11, 0], d.v[11, 1]
+        d.chain(full)
+        d.set(11, 2, 0); d.read(0.2)                # one more, and to it
+        for x in full: d.set(x, 0, 0)
+        total += go("scenes: all blocks on <-> off", lambda i: d.set(11, 0, b if i & 1 else a))
+        for k, x in {(5, 0): 1, (5, 1): 12, (1, 0): 1, (1, 1): 900, (2, 0): 1, (2, 1): 900, (3, 0): 1, (3, 5): 1000,
+                     (4, 0): 1, (4, 1): 300, (10, 0): 1, (10, 1): 300}.items(): d.set(*k, x)
+        total += go("scenes: all on, other knobs", lambda i: d.set(11, 0, a if i & 1 == 0 else b))
+        d.set(11, 0, a); d.set(11, 3, b); d.read(0.2)
     if captures: total += go("captures", lambda i: d.store(3, captures[i % len(captures)]))
     print(f"late in all: {total}")
 
@@ -196,6 +208,10 @@ def restore(d, v0, cur0):
     now, cur = d.dump()
     if cur0[31] != 127 and cur[31] != cur0[31]: d.store(3, cur0[31])
     if cur0[35] != 127 and cur[35] != cur0[35]: d.store(6, cur0[35])
+    if (11, 0) in v0:
+        for s in range(3, v0[11, 1] - 1, -1):
+            if d.v.get((11, 1), 0) > s: d.set(11, 3, s); d.read(0.1)
+        d.set(11, 0, v0[11, 0])
     for _ in range(3):
         now, cur = d.dump()
         diff = {k for k in v0 if k not in SKIP and now.get(k) != v0[k]}
@@ -209,7 +225,7 @@ def restore(d, v0, cur0):
             if not (k[0] == 0 and k[1] in SLOTS) and k not in ((9, 0), (9, 1)): d.set(*k, v0[k])
         d.read(0.3)
     now, cur = d.dump()
-    diff = {k: (v0[k], now.get(k)) for k in v0 if k not in SKIP and now.get(k) != v0[k]}
+    diff = {k: (v0[k], now.get(k)) for k in v0 if (k not in SKIP or k[0] == 11) and now.get(k) != v0[k]}
     print("RESTORED: everything as it was" if not diff and cur == cur0 else f"NOT THE SAME: {diff} {cur0} -> {cur}")
 
 
@@ -223,6 +239,8 @@ def main():
     print("before:", " ".join(f"{b}.{p}={x}" for (b, p), x in sorted(v0.items())))
     if v0.get((4, 3)) and cur0[31] == 127:
         sys.exit("the capture playing is not saved in the pedal: loading a preset would lose it. Nothing touched.")
+    if cur0[30] == 127 and v0.get((11, 1), 1) > 1:
+        sys.exit("the scenes playing are not saved in a preset: they would be lost. Nothing touched.")
     try:
         d.set(0, 1, 1); d.set(0, 12, 0)
         d.measure("as it was (muted)")

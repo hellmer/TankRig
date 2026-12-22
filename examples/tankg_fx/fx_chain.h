@@ -22,6 +22,8 @@
  *                   -47.5..+12 dB in half dB), 4 B's polarity inverted. The signal splits at the first slot in either
  *                   and the paths are added after the last; a path with no blocks carries the signal as it was there
  *   block 10 cabinet (fx_ir.c): 0 on, 1 level (-24..+24 dB); which impulse response: fx_store.h
+ *   block 11 the preset's scenes (fx_scene.h; neither a block of the chain): 0 the one in use, 1 how many; fx_set refuses
+ *                   them, fx_scene.c sets them
  *   blocks 16..20, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
  *     20 resonance remover (fx_m_dereso.c); the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c) */
@@ -29,8 +31,8 @@
 #include <stdint.h>
 
 /* (9..15 were GalaxiaSDK's chorus, flanger, phaser, tremolo, tape echo, ping-pong and plate, taken out 2026-12-22:
- * 9 is the parallel paths now and 10 the cabinet, 11..15 stay unused, so presets and the editor keep the others' numbers) */
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
+ * 9 is the parallel paths now, 10 the cabinet and 11 the scenes, 12..15 stay unused, so presets and the editor keep the others' numbers) */
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_SCENE, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_BLOCKS };
 #define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
 #define FX_PARAMS 13u

@@ -138,7 +138,8 @@ static void look(struct state *s, const struct mfx_knobs *k, uint32_t listen)   
 static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
 {
     struct state *s = p;
-    uint32_t n, b, side;
+    uint32_t n, b, side, moved = 0;
+    struct bq was[BANDS];
     if (!s->started) {                          /* the FFT's turns: e^(-2 pi i k / N) */
         for (n = 0; n < N / 2; n++) {
             float sn, cs;
@@ -160,14 +161,18 @@ static void process(void *p, float *l, float *r, uint32_t frames, const struct m
     }
     else if (s->blocks >= LOOK_EVERY) {
         s->blocks = 0;
+        for (b = 0; b < BANDS; b++)
+            was[b] = s->cut[b] == 0.0f ? (struct bq){1.0f, 0, 0, 0, 0} : s->f[b];
         look(s, k, s->begun);
+        moved = 1;                              /* the new filters come in over this block: a cut that jumps clicks */
     }
     for (b = 0; b < BANDS; b++) {
         if (s->cut[b] == 0.0f)
             continue;                           /* a filter at rest: nothing to do */
         for (side = 0; side < (r == l ? 1u : 2u); side++) {
             float *x = side ? r : l;
-            for (n = 0; n < frames; n++)
+            if (moved) bq_glide(was[b], &s->f[b], &s->z[side][b], x, frames);
+            else for (n = 0; n < frames; n++)
                 x[n] = bq_run(&s->f[b], &s->z[side][b], x[n]);
         }
     }

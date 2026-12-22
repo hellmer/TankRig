@@ -4,7 +4,8 @@
  * lines in memory the chain lends (rv_attach); the lines and the predelay 16-bit, rounded to the nearest step (half
  * the memory: against float lines the difference is 70 dB under the reverb, the tails as long, and a tail still
  * falls to silence); (2026-12-22) worked a stage at a time over 32 samples, the same output bit for bit
- * (tests/reverb_test.c), but for a predelay of 0, which was 120 ms. */
+ * (tests/reverb_test.c), but for a predelay of 0, which was 120 ms; (2026-12-23) another size or predelay crossfades
+ * from the old lengths over the block, without a click. */
 /* Galaxia stereo reverb (see fx_reverb.h). The decay setting is the T60 before the tone filter in the
  * loop, which takes a little more each pass: at 1 kHz with the tone fully up, a 3.23 s setting predicts
  * 3.15 s. Measured on a Galaxia through its analog jacks: 3.09-3.14 s, L/R correlation 0.15, 12 % of the
@@ -57,7 +58,8 @@ static float *ap_buf[AP_COUNT];
 static uint16_t line_pos[LINES], ap_pos[AP_COUNT], pre_pos;
 static float line_lp[LINES];
 static float s_mix, s_level, s_bypass;
-static struct { uint32_t key; float gain[LINES], damp; uint16_t len[LINES]; } co;   /* the controls' coefficients */
+static struct { uint32_t key; float gain[LINES], damp; uint16_t len[LINES], pre; } co;   /* the controls' coefficients */
+static uint8_t fresh = 1;                          /* the lines are empty: no old length to come from */
 
 struct rv_controls rv_ctl = {512, 512, 0, 400, 512, 6, 0, 0};
 
@@ -70,6 +72,7 @@ void rv_clear(void)
     uint32_t i;
     for (i = 0; i < rv_bytes / 4u; i++) ap_mem[i] = 0.0f;   /* (all of it, a word at a time) */
     for (i = 0; i < LINES; i++) line_lp[i] = 0.0f;
+    fresh = 1;
 }
 
 void rv_attach(float *mem)
@@ -128,6 +131,38 @@ static void predelay(float *x, const float *l, const float *r, uint32_t m, uint3
         if (q >= PREDELAY_MAX) q = 0;
     }
     pre_pos = (uint16_t)p;
+}
+
+/* the same two while a length changes: from what it was to the new one, t from 0 to 1 over the audio block (a sample at a
+ * time: it is one block) */
+static void predelay_x(float *x, const float *l, const float *r, uint32_t m, uint32_t was, uint32_t pre, uint32_t at, float inv)
+{
+    uint32_t p = pre_pos, q0 = p >= was ? p - was : p + PREDELAY_MAX - was, q = p >= pre ? p - pre : p + PREDELAY_MAX - pre;
+    for (; m; m--) {
+        float a;
+        pre_buf[p] = q16(0.5f * Q * (*l++ + *r++));
+        a = f16(pre_buf[q0]);
+        *x++ = a + (float)++at * inv * (f16(pre_buf[q]) - a);
+        if (++p >= PREDELAY_MAX) p = 0;
+        if (++q0 >= PREDELAY_MAX) q0 = 0;
+        if (++q >= PREDELAY_MAX) q = 0;
+    }
+    pre_pos = (uint16_t)p;
+}
+
+static void line_read_x(uint32_t i, float *y, uint32_t m, uint32_t was, uint32_t len, float damp, uint32_t at, float inv)
+{
+    const uint32_t p = line_pos[i], top = line_max[i];
+    uint32_t q0 = p >= was ? p - was : p + top - was, q = p >= len ? p - len : p + top - len;
+    float lp = line_lp[i];
+    for (; m; m--, y += LINES) {
+        const float a = f16(line_buf[i][q0]);
+        lp += damp * (a + (float)++at * inv * (f16(line_buf[i][q]) - a) - lp);
+        *y = lp;
+        if (++q0 >= top) q0 = 0;
+        if (++q >= top) q = 0;
+    }
+    line_lp[i] = lp;
 }
 
 static void allpass(uint32_t i, float *x, uint32_t m)
@@ -216,6 +251,10 @@ void rv_process_f(float *l, float *r, uint32_t frames)
     uint32_t i, n, m, at, pre, size_step, key, freeze = rv_ctl.freeze != 0;
     float size, decay, t60, cutoff;
     float mix_t, level_t, byp_t, d_mix, d_level, d_byp;
+    const float inv = 1.0f / (float)frames;
+    uint32_t was_pre, resized = 0;
+    const uint32_t start = fresh;
+    uint16_t was[LINES];
 
     /* Coefficients, worked out again only when a control moves (eight exponentials). */
     size_step = rv_ctl.size > 8u ? 8u : rv_ctl.size;
@@ -228,6 +267,8 @@ void rv_process_f(float *l, float *r, uint32_t frames)
         t60 = 0.3f + 11.7f * decay * decay;               /* 0.3 .. 12 s */
         for (i = 0; i < LINES; i++) {
             const uint32_t len = (uint32_t)((float)line_max[i] * size);
+            was[i] = co.len[i];
+            resized |= len != co.len[i] && !fresh;
             co.len[i] = (uint16_t)len;
             co.gain[i] = freeze ? 1.0f : rv_expf(-6.90775528f * (float)len / (t60 * SR));   /* 10^(-3 len / (t60 fs)) */
         }
@@ -235,6 +276,9 @@ void rv_process_f(float *l, float *r, uint32_t frames)
         co.damp = freeze ? 1.0f : 1.0f - rv_expf(-6.2831853f * cutoff / SR);
     }
     pre = (uint32_t)((float)rv_ctl.predelay * k * (float)(PREDELAY_MAX - 1u));
+    was_pre = fresh ? pre : co.pre;
+    co.pre = (uint16_t)pre;
+    fresh = 0;
     mix_t = (float)rv_ctl.mix * k;
     level_t = (float)rv_ctl.level * k * 2.0f;
     byp_t = rv_ctl.bypass ? 1.0f : 0.0f;
@@ -244,13 +288,27 @@ void rv_process_f(float *l, float *r, uint32_t frames)
 
     for (at = 0; at < frames; at += m, l += m, r += m) {
         float x[SUB], wl[SUB], wr[SUB], y[SUB * LINES];
+        const float *il = l, *ir = r;
         m = frames - at < SUB ? frames - at : SUB;
-        predelay(x, l, r, m, pre);
+        if (start) {                            /* empty lines: the sound comes in over a block, not cut in */
+            for (n = 0; n < m; n++) {
+                const float t = (float)(at + n + 1u) * inv;
+                wl[n] = t * l[n];
+                wr[n] = t * r[n];
+            }
+            il = wl;
+            ir = wr;
+        }
+        if (pre == was_pre) predelay(x, il, ir, m, pre);
+        else predelay_x(x, il, ir, m, was_pre, pre, at, inv);
         allpass(0, x, m);
         allpass(1, x, m);
         if (freeze)
             for (n = 0; n < m; n++) x[n] = 0.0f;
-        for (i = 0; i < LINES; i++) line_read(i, &y[i], m, co.len[i], co.damp);
+        if (!resized)
+            for (i = 0; i < LINES; i++) line_read(i, &y[i], m, co.len[i], co.damp);
+        else
+            for (i = 0; i < LINES; i++) line_read_x(i, &y[i], m, was[i], co.len[i], co.damp, at, inv);
         outputs(y, wl, wr, m);
         hadamard(y, m);
         for (i = 0; i < LINES / 2; i += 2) {

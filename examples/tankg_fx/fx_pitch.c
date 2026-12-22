@@ -24,6 +24,8 @@ static uint32_t wpos;
 static int16_t dec[DLEN] __attribute__((section(".bss.ram2")));                      /* the input at 11 kHz, for the detector */
 static float at_env, at_last;                   /* the input's slope, to find attacks */
 static uint8_t placed;                           /* the head is placed */
+static float s_mix;                             /* the mix, gliding */
+static uint32_t s_step;                         /* the last block's shift */
 static volatile uint32_t dec_w;
 static float dec_acc;
 static uint32_t dec_n;
@@ -188,7 +190,7 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix)
     const uint32_t step = (uint32_t)(ratio * (float)(1u << Q) + 0.5f);
     const float over = ratio > 1.0f ? ratio - 1.0f : 0.0f;
     uint32_t n, i, now, len = FADE;
-    float y[2][CHUNK];
+    float y[2][CHUNK], d_mix;
     int32_t jump = best_jump;
     /* upwards the fade itself uses up the line: jumps long enough (whole ones: still in step), and the fade to fit */
     while ((float)jump < 320.0f * over) jump += best_jump;
@@ -198,7 +200,9 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix)
         placed = 1;
         head[0] = (wpos - 600u) << Q;
         fade_dt = 0.0f;
+        s_mix = mix;
     }
+    d_mix = (mix - s_mix) / (float)frames;
     now = wpos;
     for (n = 0; n < frames; n++) {              /* the whole block in: a read may be up to its end */
         push(x[n]);
@@ -208,6 +212,12 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix)
         const uint32_t nf = frames - n < CHUNK ? frames - n : CHUNK;
         struct run j = {taps, line, y[0], nf, head[0], step};
         const uint32_t d = (now - (head[0] >> Q)) & (PLEN - 1u);          /* the delay */
+        if (step > s_step && fade_dt != 0.0f && over > 0.0f) {     /* shifted further up in a fade that had the line for less: */
+            const float room = d > NEAR + CHUNK ? (float)(d - NEAR - CHUNK) / over : 0.0f;     /* over before it runs out */
+            const float most = (1.0f - fade_t) / (room > (float)CHUNK ? room : (float)CHUNK);
+            if (fade_dt < most) fade_dt = most;
+        }
+        s_step = step;
         attack_find(x + n, nf);
         now += nf;
         if (at_new && step > 1u << Q) {
@@ -263,8 +273,15 @@ void pitch_process(float *x, uint32_t frames, float ratio, float mix)
                 fade_dt = 0.0f;
             }
         }
-        for (i = 0; i < nf; i++) x[n + i] += mix * (y[0][i] - x[n + i]);
+        if (d_mix != 0.0f)
+            for (i = 0; i < nf; i++) {
+                s_mix += d_mix;
+                x[n + i] += s_mix * (y[0][i] - x[n + i]);
+            }
+        else
+            for (i = 0; i < nf; i++) x[n + i] += mix * (y[0][i] - x[n + i]);
     }
+    s_mix = mix;
 }
 
 /* the main loop: the jump. The normalized autocorrelation of the last 23 ms at 11 kHz, for jumps of 10 to 55 ms; of

@@ -3,7 +3,7 @@
 /* The pedal on a computer, for the editor's tests: the firmware's own chain, store and MIDI protocol (the part of main.c
  * that speaks it, cut out by the test as ed_protocol.inc) with a simulated flash. Standard input and output carry the
  * messages, two bytes each: the controller and its value. With an argument, over the Bluetooth link instead of USB.
- * Built and run by tests/preset_files_test.mjs. */
+ * Built and run by tests/pedal_page.mjs. */
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -12,6 +12,7 @@
 #include "fx_chain.h"
 #include "fx_ir.h"
 #include "fx_nam.h"
+#include "fx_scene.h"
 #include "fx_store.h"
 #include "fx_switch.h"
 #include "fx_tuner.h"

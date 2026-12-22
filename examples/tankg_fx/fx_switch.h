@@ -24,6 +24,9 @@ enum {
     FA_PRESET,          /* argument: preset 0..14 */
     FA_TAP_TEMPO,       /* the delay time from the last two presses (40 ms .. 1.18 s) */
     FA_TUNER,           /* the tuner on (the output silent while it is on); in the tuner any footswitch leaves it */
+    FA_SCENE,           /* argument: scene 0..3 of the preset (one it does not have: nothing) */
+    FA_SCENE_NEXT,      /* its next / previous scene (wraps) */
+    FA_SCENE_PREV,
     FA_TYPES
 };
 #define FS_SWITCHES 4u
@@ -42,6 +45,7 @@ int fs_set(uint32_t p, uint32_t v);             /* 0: refused */
 /* main loop: the debounced switches (bit n: switch n down) and the time */
 void fs_poll(uint32_t down_bits, uint32_t now_ms);
 void fs_preset_loaded(void);
+void fs_let_go(void);                           /* the blocks that momentary actions hold go back now, not on release */
 /* a preset's footswitch actions (12, as params 0..11): each slot takes the preset's, except where either is a
  * preset change (next, previous, fixed), which stays as it is in every preset, so a preset can always be left */
 void fs_preset_apply(const uint16_t *a);                    /* (momentary actions held across it: leave the new values) */

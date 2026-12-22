@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Scenes in `tankg_fx`** (measured on a Tank-G over USB, not yet heard): up to four sets of switches and knobs in a preset, changed with one
+  press and without a gap in the sound; the ring of each footswitch has its scene's colour. Blocks no longer click when a
+  knob jumps a long way. Presets saved by this version (`TGP7`) are not read by earlier ones; it reads all the earlier ones.
 - **Presets to a file and back in `tankg_fx`** (not yet tried on a pedal): the editor saves one preset, or all, in a file with
   the NAM captures and cabinets they use, and imports it into free slots without storing twice what the pedal has. The
   pedal now hands over and takes whole objects of its flash (CC 40 to 42, `docs/EDITOR.md`).

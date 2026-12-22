@@ -4,6 +4,7 @@
 #include "fx_switch.h"
 #include "fx_chain.h"
 #include "fx_store.h"
+#include "fx_scene.h"
 
 #define ACT(t, a) ((uint16_t)((t) << 7 | (a)))
 #define TYPE(v) ((v) >> 7)
@@ -40,6 +41,7 @@ static int valid(uint32_t gesture, uint32_t v)
     if (t >= FA_TYPES) return 0;
     if ((t == FA_TOGGLE || t == FA_MOMENTARY) && !FX_IS_BLOCK(a)) return 0;
     if (t == FA_PRESET && a >= ST_PRESETS) return 0;
+    if (t == FA_SCENE && a >= SCENES) return 0;
     if ((t == FA_MOMENTARY || t == FA_MUTE_MOM) && gesture != FG_TAP) return 0;   /* (it needs the release) */
     return 1;
 }
@@ -110,11 +112,16 @@ static void act(uint32_t a, uint32_t now)
     case FA_PRESET_NEXT: st_preset_step(1); break;
     case FA_PRESET_PREV: st_preset_step(-1); break;
     case FA_PRESET: st_preset_load(arg); break;
+    case FA_SCENE: scene_go(arg); break;
+    case FA_SCENE_NEXT: scene_step(1); break;
+    case FA_SCENE_PREV: scene_step(-1); break;
     case FA_TAP_TEMPO: {
         uint32_t ms = now - tap_last;
         tap_last = now;
-        if (ms >= 40u && ms <= 1180u)           /* time = 40 ms + 1140 ms * (v / 1023)^2 */
+        if (ms >= 40u && ms <= 1180u) {         /* time = 40 ms + 1140 ms * (v / 1023)^2 */
             set_param(FX_DLY, DLY_TIME, isqrt((ms - 40u) * (1023u * 1023u / 1140u)));
+            scene_same(FX_DLY, DLY_TIME);       /* (the song's tempo: in every scene) */
+        }
         break;
     }
     }
@@ -138,6 +145,14 @@ static void mom_release(uint32_t s)
     sw[s].mom_on = 0;
     if (sw[s].mom_gen == gen && fx_p[sw[s].mom_block][sw[s].mom_param] == sw[s].mom_set)
         set_param(sw[s].mom_block, sw[s].mom_param, !sw[s].mom_set);
+}
+
+void fs_let_go(void)
+{
+    uint32_t s;
+    for (s = 0; s < FS_SWITCHES; s++)
+        if (sw[s].mom_on && sw[s].mom_block != FX_GLOBAL)
+            mom_release(s);
 }
 
 void fs_poll(uint32_t bits, uint32_t now)

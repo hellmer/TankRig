@@ -57,3 +57,18 @@ static inline float bq_run(const struct bq *f, struct bq_st *z, float x)
     z->z2 = f->b2 * x - f->a2 * y;
     return y;
 }
+
+/* x through a filter that goes from f to `to`, a step a sample (all the filters between two stable ones are stable) */
+static inline void bq_glide(struct bq f, const struct bq *to, struct bq_st *z, float *x, uint32_t frames)
+{
+    const float inv = 1.0f / (float)frames;
+    const struct bq d = {(to->b0 - f.b0) * inv, (to->b1 - f.b1) * inv, (to->b2 - f.b2) * inv,
+                         (to->a1 - f.a1) * inv, (to->a2 - f.a2) * inv};
+    struct bq_st s = *z;
+    uint32_t n;
+    for (n = 0; n < frames; n++) {
+        f.b0 += d.b0; f.b1 += d.b1; f.b2 += d.b2; f.a1 += d.a1; f.a2 += d.a2;
+        x[n] = bq_run(&f, &s, x[n]);
+    }
+    *z = s;
+}

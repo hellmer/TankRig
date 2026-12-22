@@ -26,6 +26,29 @@ aplicación de escritorio cambia también su menú. Para añadir otro idioma: su
 Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
 encender vuelve el último preset cargado o guardado.
 
+## Escenas
+
+Un preset puede tener hasta cuatro escenas: cuatro juegos de encendidos y mandos para la misma cadena. Con una pisada
+cambian varios bloques a la vez (de estrofa a estribillo, por ejemplo) sin cambiar de preset: no se carga nada, las colas del
+delay y la reverb siguen y los mandos van a su sitio sin saltos.
+
+- La barra **Escena**, encima de la cadena, las enseña. **Añadir escena** crea una, copia de la que suena, y pasa a ella;
+  **Copiar a…** pone la que suena encima de otra, y **Borrar escena** borra la que suena.
+- Lo que tocas (en la página, con los pedales o con los knobs) cambia solo la escena en la que estás, y sigue ahí al
+  volver a ella. **Igual en todas las escenas**, en el panel de un bloque, pone sus valores en todas.
+- Cada escena guarda qué bloques están encendidos, todos sus mandos y los niveles y la fase de los dos caminos. Es común a
+  todas: la cadena, la captura NAM con sus 48 kHz, la pantalla (IR) y los pedales. El tap tempo cambia el tiempo en
+  todas, y usar otra captura pone su entrada y su salida en todas.
+- **Guardar** el preset guarda todas sus escenas. Al cargarlo suena la 1.
+- En **Pedales**, «Cambiar de escena» ofrece ir a la escena 1, 2, 3 o 4, a la siguiente o a la anterior (dan la vuelta). Son del
+  preset, como las acciones de los bloques. El aro del pedal tiene el color de su escena (1 verde, 2 ámbar, 3 azul, 4
+  magenta): fuerte si es la que suena, tenue si no, apagado si el preset no la tiene.
+- La pantalla del pedal enseña el número de la escena, con el punto encendido, algo más de un segundo; luego vuelve el del preset.
+
+El delay cambia de tiempo como al girar su knob: deslizando el tono, como una cinta.
+
+**Al volver a un firmware sin escenas**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
+
 ## Presets en archivos
 
 En **Presets**, **Exportar** guarda un preset en un archivo y **Exportar todos**, todos en uno. El archivo lleva los presets
@@ -225,16 +248,16 @@ escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor
 segundo núcleo no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
 guardará la próxima captura que se suba (`127`: ninguno); 6 usar pantalla; 7 borrar pantalla. Para subir una captura el editor envía su salida y 48 kHz,
 el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). Una IR va por páginas, cada una cuando el pedal la pide (CC 36, 37 y 39): primero la cabecera, luego las muestras
-(docs/TANKG.md); si pasan 5 s sin una página, el pedal lo deja. Un preset son 2 páginas, una captura 30 y una pantalla la cabecera y sus muestras: tal como están en la flash. El pedal escribe la primera página la última y solo si el CRC-32 coincide; hasta entonces el hueco queda vacío. El pedal manda el directorio entero al pedir
+(docs/TANKG.md); si pasan 5 s sin una página, el pedal lo deja. Un preset son 3 páginas (2 en un firmware sin escenas), una captura 30 y una pantalla la cabecera y sus muestras: tal como están en la flash. El pedal escribe la primera página la última y solo si el CRC-32 coincide; hasta entonces el hueco queda vacío. El pedal manda el directorio entero al pedir
 el estado, y cada entrada que cambia.
 
 Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
 (0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
 (300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
 encender/apagar el bloque (argumento 1..5, 10 o 16..20); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
-siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
+siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador; 10 ir a la escena `argumento` (0..3); 11 escena siguiente; 12 escena anterior. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
 dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
-(formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
+(desde el formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
 actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay
 ahora, con los tiempos, se guarda además en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
 
@@ -254,6 +277,7 @@ página muestre el que vale).
 |---|---|
 | 0 general | 0 volumen; 1 mute (0/1); 2 afinador (0/1, silencia la salida); 3 segundo núcleo para NAM (0/1); 4 a 11 el bloque en la posición 1 a 8 de la cadena (número de bloque; 0 vacía); 12 quitar el zumbido en silencio (0/1; 1 de fábrica; no va en los presets, se guarda con los pedales) |
 | 9 caminos en paralelo | 0 posiciones del camino A (bit s: la posición s + 1) y 1 las del B; las dos a 0, todo en serie. 2 nivel de A y 3 de B (0 nada; 1..120: −47,5 a +12 dB en medios dB); 4 invertir la fase de B (0/1). La señal se divide en la primera posición de un camino y se mezcla tras la última; en medio, una posición de ninguno (o de los dos) va por A; las vacías no cuentan. Un camino sin bloques lleva la señal tal cual. Un firmware anterior no manda este bloque, y el editor no enseña los caminos |
+| 11 escenas | 0 la escena en uso (0..3; escribirla es ir a ella) y 1 cuántas hay (1..4, solo lectura). Órdenes, solo escritura: 2 añadir una, copia de la que suena, e ir a ella; 3 borrar la escena `v` (la única no); 4 copiar la que suena sobre la `v`; 5 igualar en todas `bloque << 4 | parámetro` (parámetro 15: el bloque entero). Tras cambiar de escena el pedal manda los valores que cambian; si rechaza una orden, manda otra vez el 0 y el 1. Un firmware sin escenas no manda este bloque, y el editor no las enseña |
 | 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
 | 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
 | 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |

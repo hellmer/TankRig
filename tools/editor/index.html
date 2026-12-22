@@ -81,6 +81,10 @@
   .pool { margin: 14px 6px 0; font-size: 12px; color: var(--dim); }
   .pool .bar { height: 6px; margin-top: 5px; }
   .work { overflow-y: auto; padding: 16px 20px 28px; container-type: inline-size; }
+  .scenes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .scenes b { margin-right: 2px; } .scenes .seg button { min-width: 44px; } .scenes .seg button:not(:first-child) { margin-left: -1px; }
+  .scenes .seg button:only-child { border-radius: 6px; } .scenes .toggle:not(.on) { box-shadow: inset 0 -3px var(--c); }
+  .scenes > button, .scenes select { padding: 5px 10px; font-size: 13px; } .scenes p { flex: 1 1 100%; font-size: 12px; color: var(--dim); }
   .flow { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-bottom: 6px; }
   .chain { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
   @container (min-width: 1080px) { .chain { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
@@ -217,6 +221,7 @@
   <section id="s-chain">
     <div class="library"><div id="library"></div><div class="pool" id="pool"></div></div>
     <div class="work">
+      <div class="scenes" id="scenes" role="group" aria-label="Escenas" hidden></div>
       <div class="flow"><span>Entrada</span><span><span id="chain-count"></span><button id="split" hidden></button></span><span>Salida</span></div>
       <div id="chain"></div>
       <div class="panel" id="panel"></div>
@@ -224,7 +229,7 @@
   </section>
   <section id="s-presets" hidden>
     <h2>Presets</h2>
-    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
+    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque en cada escena, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
     <div class="files" id="preset-files"></div>
     <div class="bar-row"><label for="preset-name">Nombre al guardar</label><input type="text" id="preset-name" maxlength="16" placeholder="El que ya tiene"><span id="store-msg" class="dim" role="status"></span></div>
     <div id="presets"></div>
@@ -281,7 +286,7 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Idioma": "Language",
     "Entrada": "Input",
     "Salida": "Output",
-    "Un preset guarda la cadena, los parámetros de cada bloque, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block, the NAM capture and the cabinet in use, and the footswitches. At power-on, the last one you loaded or saved comes back.",
+    "Un preset guarda la cadena, los parámetros de cada bloque en cada escena, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block in each scene, the NAM capture and the cabinet in use, and the footswitches. At power-on, the last one you loaded or saved comes back.",
     "Nombre al guardar": "Name to save as",
     "El que ya tiene": "The one it has",
     "Capturas NAM": "NAM captures",
@@ -563,6 +568,23 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "¿Sustituir los que hay?": "Replace the existing ones?",
     "{0} importado en el hueco {1}": "{0} imported to slot {1}",
     "{0} presets importados": "{0} presets imported",
+    "Escenas": "Scenes",
+    "Escena": "Scene",
+    "Escena {0}": "Scene {0}",
+    "Escena {0} (sin crear)": "Scene {0} (not created)",
+    "Escena siguiente": "Next scene",
+    "Escena anterior": "Previous scene",
+    "Cambiar de escena": "Change scene",
+    "Añadir escena": "Add scene",
+    "Empieza como una copia de la que está en uso": "It starts as a copy of the one in use",
+    "Copiar a…": "Copy to…",
+    "Copiar esta escena en otra": "Copy this scene over another",
+    "Borrar escena": "Delete scene",
+    "Con otra escena cambias de una pisada varios bloques a la vez, sin cambiar de preset. Los pedales para elegirlas se ponen en Pedales.": "With another scene, one press changes several blocks at once, without changing preset. Assign the footswitches that choose them in Footswitches.",
+    "Lo que muevas o enciendas cambia solo esta escena. La cadena, la captura y la pantalla son las mismas en todas. Para conservarlas, guarda el preset.": "What you move or turn on changes this scene only. The chain, the capture and the cabinet are the same in all of them. To keep them, save the preset.",
+    "Igual en todas las escenas": "Same in all scenes",
+    "Copia cómo está este bloque ahora a las demás escenas": "Copies how this block is now to the other scenes",
+    "¿Copiar a las demás?": "Copy to the others?",
   } } };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 let lang = store("tankg-lang");
@@ -597,13 +619,17 @@ const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_B
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5, IR_USE: 6, IR_DELETE: 7 };
 const N_PRESETS = 15, N_MODELS = 16, N_IRS = 8, NONE = 127;
 // block 8: the footswitches (examples/tankg_fx/fx_switch.h): action = type << 7 | argument, per switch tap / double / long
-const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8, TUNER: 9 };
+const SWB = 8, FA = { NONE: 0, TOGGLE: 1, MOM: 2, MUTE: 3, MUTE_MOM: 4, NEXT: 5, PREV: 6, PRESET: 7, TAP_TEMPO: 8, TUNER: 9, SCENE: 10, SCENE_NEXT: 11, SCENE_PREV: 12 };
 const SW_LONG = 12, SW_DOUBLE = 13;
 // block 0: 0 volume, 1 mute, 2 tuner, 3 second core for NAM, 4..11 the chain's slots
 const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4, G_HUM = 12;
 // block 9, the parallel paths: 0 and 1 the slots in path A and in B (bit s: slot s; null: a firmware without them), 2 and 3
 // their levels (0 silent, then half dB up to +12), 4 B's polarity inverted
 const PAR = 9, PAR_A = 0, PAR_B = 1, PAR_LEVEL = 2, PAR_INVERT = 4;
+// block 11, the scenes: 0 the one in use (null: a firmware without them) and 1 how many; the rest are orders (fx_scene.h)
+const SCN = 11, SN = { CUR: 0, COUNT: 1, ADD: 2, DELETE: 3, COPY: 4, SAME: 5 }, SCENES = 4, SAME_ALL = 15;
+const SCENE_COLORS = ["#4cc38a", "#e0953a", "#4a8ff0", "#e0589a"];      // (as the footswitches' rings)
+const hasScenes = () => state[SCN][SN.CUR] !== null;
 const parDb = (v) => v ? db((v - 96) / 2) : tr("Nada");
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
 const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 55 };
@@ -679,7 +705,7 @@ function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
                 4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], [CAB]: [0, 512], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
-                [PAR]: [null, null, 84, 84, 0],
+                [PAR]: [null, null, 84, 84, 0], [SCN]: [null, 1],
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023] };
@@ -714,11 +740,12 @@ function sendNow(b, p, v) {
 }
 function send(b, p, v) {
   pending.set(b + "." + p, v);
-  if (!flushTimer) flushTimer = setTimeout(() => {
-    flushTimer = null;
-    for (const [k, val] of pending) { const [bb, pp] = k.split(".").map(Number); sendNow(bb, pp, val); }
-    pending.clear();
-  }, 25);
+  if (!flushTimer) flushTimer = setTimeout(flush, 25);
+}
+function flush() {
+  clearTimeout(flushTimer); flushTimer = null;
+  for (const [k, val] of pending) { const [bb, pp] = k.split(".").map(Number); sendNow(bb, pp, val); }
+  pending.clear();
 }
 // a name for the next save: ASCII only (accents dropped), 16 characters
 function asciiName(t) { return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 16); }
@@ -727,6 +754,8 @@ function sendName(t) {
   out.send([0xB0 | CH, CC.NAME_CLEAR, 0]);
   for (const ch of asciiName(t)) out.send([0xB0 | CH, CC.CHAR, ch.charCodeAt(0)]);
 }
+// an order to the scenes, after what was still on its way: a knob just moved belongs to the scene it was moved in
+function sceneCmd(cmd, v) { if (hasScenes()) { flush(); sendNow(SCN, cmd, v); } }
 function storeCmd(cmd, v) { sendNow(STORE, cmd, v); }
 let pendingSlot = null;
 function requestDump() { if (out) out.send([0xB0 | CH, CC.DUMP, 1]); }
@@ -1095,6 +1124,24 @@ function renderLibrary() {
   setHtml(document.getElementById("pool"), statsSeen && all ? `${tr("Memoria libre: {0} de {1} KiB", all - used, all)}<div class="bar"><div class="fill" style="width:${100 * used / all}%"></div></div>` : "");
 }
 
+// the preset's scenes: which one is in use, one more, copy, delete
+function renderScenes() {
+  const el = document.getElementById("scenes"), [cur, n] = state[SCN];
+  el.hidden = !hasScenes();
+  if (el.hidden || listOpen(el)) return;
+  const others = Array.from({ length: n }, (_, k) => k).filter(k => k !== cur);
+  if (!setHtml(el, `<b>${tr("Escena")}</b><div class="seg">${Array.from({ length: n }, (_, k) => `<button class="toggle${k === cur ? " on" : ""}" aria-pressed="${k === cur}" aria-label="${tr("Escena {0}", k + 1)}" style="--c:${SCENE_COLORS[k]}">${k + 1}</button>`).join("")}</div>
+    ${n < SCENES ? `<button class="add" title="${tr("Empieza como una copia de la que está en uso")}">+ ${tr("Añadir escena")}</button>` : ""}
+    ${n > 1 ? `<select aria-label="${tr("Copiar esta escena en otra")}" title="${tr("Copiar esta escena en otra")}"><option value="">${tr("Copiar a…")}</option>${others.map(k => `<option value="${k}">${tr("Escena {0}", k + 1)}</option>`).join("")}</select><button class="del">${tr("Borrar escena")}</button>` : ""}
+    <p>${tr(n > 1 ? "Lo que muevas o enciendas cambia solo esta escena. La cadena, la captura y la pantalla son las mismas en todas. Para conservarlas, guarda el preset."
+                  : "Con otra escena cambias de una pisada varios bloques a la vez, sin cambiar de preset. Los pedales para elegirlas se ponen en Pedales.")}</p>`)) return;
+  el.querySelectorAll(".seg button").forEach((b, k) => { b.onclick = () => sceneCmd(SN.CUR, k); });
+  const add = el.querySelector(".add"), copy = el.querySelector("select"), del = el.querySelector(".del");
+  if (add) add.onclick = () => sceneCmd(SN.ADD, 0);
+  if (copy) copy.onchange = () => { const k = copy.value; copy.blur(); copy.value = ""; if (k) sceneCmd(SN.COPY, Number(k)); };
+  if (del) confirmClick(del, tr("¿Borrar?"), () => sceneCmd(SN.DELETE, state[SCN][SN.CUR]));
+}
+
 function renderChain() {
   if (dragged) return;
   const chain = document.getElementById("chain"), list = chainList(), g = groups(), split = isSplit(g), button = document.getElementById("split");
@@ -1212,7 +1259,7 @@ function renderPanel() {
   }
   if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
   const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], g = groups(), split = isSplit(g), at = groupOf(g, id), k = g[at].indexOf(id);
-  const key = JSON.stringify([lang, id, on, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
+  const key = JSON.stringify([lang, id, on, hasScenes() && state[SCN][SN.COUNT] > 1, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
   if (panel.lastKey === key) {
     for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
     for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
@@ -1227,6 +1274,11 @@ function renderPanel() {
     ${state[PAR][PAR_A] === null ? "" : `<div class="seg where" role="group" aria-label="${tr("Camino")}">${(split ? [tr("Antes"), "A", "B", tr("Después")] : [tr("En serie"), "A", "B"]).map((t, n) => `<button class="toggle${n === at ? " on" : ""}" aria-pressed="${n === at}" title="${split || n ? GROUPS[n] : tr("Toda la señal pasa por el bloque")}">${t}</button>`).join("")}</div>`}
     <button>${tr("Quitar")}</button><button class="toggle${on ? " on" : ""}" aria-pressed="${on}">${on ? "ON" : "OFF"}</button>`;
   const [before, after, rm, tog] = head.querySelectorAll(":scope > button");
+  if (hasScenes() && state[SCN][SN.COUNT] > 1) {
+    const same = Object.assign(document.createElement("button"), { className: "same", textContent: tr("Igual en todas las escenas"), title: tr("Copia cómo está este bloque ahora a las demás escenas") });
+    confirmClick(same, tr("¿Copiar a las demás?"), () => { sceneCmd(SN.SAME, id << 4 | SAME_ALL); delete same.dataset.armed; same.textContent = tr("Hecho"); same.classList.remove("warn"); });
+    rm.before(same);
+  }
   head.querySelectorAll(".where button").forEach((b, n) => { b.onclick = () => { if (n !== at) toGroup(id, n); }; });
   before.onclick = () => moveBlock(id, -1); after.onclick = () => moveBlock(id, 1); rm.onclick = () => removeBlock(id);
   tog.onclick = () => { setParam(id, 0, on ? 0 : 1); render(); };
@@ -1530,6 +1582,7 @@ namFile.onchange = async (e) => {
       const outDb = Math.max(-30, Math.min(12, -18 - loud));
       state[4][2] = Math.round((outDb + 30) / 42 * 1023);
       sendNow(4, 2, state[4][2]);
+      sceneCmd(SN.SAME, 4 << 4 | 2);                       // (the capture is every scene's, and so is its level)
     }
     sendName(name);
     storeCmd(SC.MODEL_TARGET, slot);
@@ -1872,7 +1925,7 @@ function renderPresets() {
 // cabinets: [{ name, data }] }. data: the bytes as the pedal's flash holds them (docs/TANKG.md), in base64; capture and
 // cabinet: places in the file's own lists, or null. Each piece carries its CRC-32, checked on both ways.
 const FILE_FORMAT = "tankg-fx-presets", FILE_VERSION = 1;
-const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
+const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
 const ID_MODEL = 64, ID_IR = 96;                          // (the directory's numbers; a preset's is its slot)
 const magic = (b) => String.fromCharCode(...b.subarray(0, 4)), u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
 const nameAt = (b, at) => String.fromCharCode(...b.subarray(at, at + 16)).split("\0")[0];
@@ -1972,7 +2025,7 @@ function readPresetFile(text) {
   const pieces = (list, kind) => (Array.isArray(list) ? list : []).map((x) => {
     let b;
     try { b = fromBase64(x.data); } catch { b = new Uint8Array(0); }
-    if (kind === PIECES.preset && b.length > 4 && /^TGP[7-9]/.test(magic(b))) throw new Error(tr("el archivo es de una versión más nueva: actualiza el editor"));
+    if (kind === PIECES.preset && b.length > 4 && /^TGP[89]/.test(magic(b))) throw new Error(tr("el archivo es de una versión más nueva: actualiza el editor"));
     if (!whole(kind, b)) throw new Error(tr("el archivo está dañado"));
     return { name: kind.name(b), data: b, slot: x.slot, capture: x.capture ?? null, cabinet: x.cabinet ?? null };
   });
@@ -2090,6 +2143,8 @@ function actions() {
   return [["", [[0, tr("Nada")]]],
     [tr("Encender y apagar"), [...BLOCK_IDS.map(id => [FA.TOGGLE << 7 | id, BLOCKS[id].name]), [FA.MUTE << 7, "Mute"], [FA.TUNER << 7, tr("Afinador")]]],
     ["Tempo", [[FA.TAP_TEMPO << 7, tr("Tap tempo del delay")]]],
+    ...(hasScenes() ? [[tr("Cambiar de escena"), [...Array.from({ length: SCENES }, (_, k) => [FA.SCENE << 7 | k, tr(k < state[SCN][SN.COUNT] ? "Escena {0}" : "Escena {0} (sin crear)", k + 1)]),
+      [FA.SCENE_NEXT << 7, tr("Escena siguiente")], [FA.SCENE_PREV << 7, tr("Escena anterior")]]]] : []),
     [tr("Cambiar de preset"), [[FA.NEXT << 7, tr("Preset siguiente")], [FA.PREV << 7, tr("Preset anterior")],
       ...presets.map((n, i) => [FA.PRESET << 7 | i, "Preset " + (i + 1) + (n ? ": " + n : "")])]]];
 }
@@ -2132,7 +2187,7 @@ function switchFor(id) {
   return hit.length ? tr("Pedal") + " " + hit.join(", ") : tr("Sin pedal");
 }
 
-const SECTIONS = { chain: () => { renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels, irs: renderIrs,
+const SECTIONS = { chain: () => { renderScenes(); renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels, irs: renderIrs,
                    switches: renderSwitches, tuner: renderTuner, system: renderGlobal };
 function render() { renderBar(); SECTIONS[tab](); renderMeters(); }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => showTab(b.dataset.tab);

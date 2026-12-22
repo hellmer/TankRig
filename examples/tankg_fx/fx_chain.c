@@ -53,13 +53,14 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_PITCH] = {0, 36, 100, 1023},            /* +12 semitones, all wet */
     [FX_PAR] = {0, 0, PAR_LEVEL, PAR_LEVEL, 0},
     [FX_IR] = {0, 512},                         /* 0 dB */
+    [FX_SCENE] = {0, 1},
     [FX_LOFI] = {0, 500, 500, 600, 300, 1023},
     [FX_GATE] = {0, 512, 400, 1023, 0, 1023},   /* -55 dBFS, 80 ms, closes all the way (90 dB); all wet */
     [FX_FUZZ] = {0, 600, 500, 600, 0, 1023},    /* a Big Muff */
     [FX_EQ] = {0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512},   /* flat: 100 Hz, 400 Hz and 2 kHz (Q 1), 5 kHz */
     [FX_DERESO] = {0, 512, 600, 600, 400, 1023},   /* 7.5 dB above, cuts up to 10.5 dB, from 1.4 kHz, 0.3 s */
 };
-const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N,
+const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N, [FX_SCENE] = 2,
                                        [FX_LOFI] = M_N, M_N, M_N, EQ_N, M_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
@@ -70,7 +71,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_NAM] = {1, 1023, 1023, 0, 1},           /* (loaded: read only, fx_poll sets it) */
     [FX_PITCH] = {1, 48, 200, 1023},
     [FX_PAR] = {(1u << FX_SLOTS) - 1u, (1u << FX_SLOTS) - 1u, PAR_LEVEL_MAX, PAR_LEVEL_MAX, 1},
-    [FX_IR] = {1, 1023},
+    [FX_IR] = {1, 1023},                        /* (the scenes: 0, fx_scene.c sets them) */
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_LOFI] = MFX_MAX,
     [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_DERESO] = MFX_MAX,
@@ -232,7 +233,7 @@ static uint32_t chain_bits(const uint32_t *slot, uint32_t par)
 
 int fx_set(uint32_t block, uint32_t param, uint32_t v)
 {
-    if (block >= FX_BLOCKS || param >= fx_nparams[block] || v > fx_pmax[block][param])
+    if (block >= FX_BLOCKS || block == FX_SCENE || param >= fx_nparams[block] || v > fx_pmax[block][param])
         return 0;
     if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS) {
         uint32_t s;
@@ -406,11 +407,23 @@ static void mono_out(uint32_t frames, float *mix, float target)
     *mix = step == target - *mix ? target : *mix + step;
 }
 
-struct nam_gains { float in, out; };
 static void nam48(float *y, uint32_t n, void *arg)
 {
-    const struct nam_gains *g = arg;
-    nam_process(y, n, g->in, g->out);
+    (void)arg;
+    nam_process(y, n, 1.0f, 1.0f);
+}
+/* its input and output levels, gliding: a step a sample (a scene may move them a long way at once) */
+static float nam_in = -1.0f, nam_out;
+static void glide(float *x, uint32_t frames, float *g, float to)
+{
+    const float d = (to - *g) / (float)frames;
+    float a = *g;
+    uint32_t n;
+    for (n = 0; n < frames; n++) {
+        a += d;
+        x[n] *= a;
+    }
+    *g = to;
 }
 
 static void nam(uint32_t frames)
@@ -418,7 +431,7 @@ static void nam(uint32_t frames)
     /* (while a model comes in it stays on, silent: a load does not let the dry signal through for a moment) */
     const float k = 1.0f / 1023.0f, on = fx_p[FX_NAM][P_ON] && (nam_loaded() || nam_loading()) ? 1.0f : 0.0f;
     const uint8_t rate = fx_p[FX_NAM][NAM_RATE48] != 0;
-    struct nam_gains g;
+    float in, out;
     uint32_t n;
     if (on == 0.0f && nam_mix == 0.0f) {
         rs_reset();                             /* (the next start resamples from silence) */
@@ -439,18 +452,21 @@ static void nam(uint32_t frames)
             nam_restart();
         }
     }
-    g.in = db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k);
-    g.out = db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k);
+    in = db(-12.0f + 36.0f * (float)fx_p[FX_NAM][NAM_IN] * k);
+    out = db(-30.0f + 42.0f * (float)fx_p[FX_NAM][NAM_OUT] * k);
+    if (nam_in < 0.0f) { nam_in = in; nam_out = out; }
     mono_in(frames);
     for (n = 0; n < frames && mono[n] < 1e-6f && mono[n] > -1e-6f; n++)
         ;
     nam_still = n < frames ? 0u : nam_still < NAM_STILL ? nam_still + frames : nam_still;
+    glide(mono, frames, &nam_in, in);
     if (nam_rate)                               /* a 48 kHz capture: run it at 48 kHz */
-        rs_process(mono, frames, nam48, &g);
+        rs_process(mono, frames, nam48, 0);
     else {
         rs_reset();
-        nam_process(mono, frames, g.in, g.out);
+        nam_process(mono, frames, 1.0f, 1.0f);
     }
+    glide(mono, frames, &nam_out, out);
     /* silence in, silence out: the capture's constant output and the rounding of its 16-bit layers, which repeats every
      * sub-block, are a faint whistle at multiples of 344.5 Hz (heard on a pedal). After 0.25 s of silence, longer than
      * the model remembers, the output fades out (12 ms); it comes back in 1.5 ms, which the block's delay covers */

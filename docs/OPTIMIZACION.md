@@ -109,6 +109,13 @@ anterior, con la misma entrada.
   su escala reduciendo su anillo a la mitad varias veces, y lo hacía con el anillo entero, casi todo ceros. Ahora solo toca lo escrito
   hasta entonces (misma salida bit a bit; en el peor modelo de prueba, 142.000 muestras pasan a 28.000 en ese bloque).
   Con eso, en el pedal: ninguno tarde en dos pasadas (picos de 925 ‰; antes 2809), ni en el arranque.
+- **Escenas** (`fx_scene.c`): solo son valores, 126 bytes cada una (504 en `.bss.ram3`); la que suena vive en `fx_p`, así
+  que el audio no sabe que existen y no cuestan CPU. Cambiar escribe `fx_p` justo después de un bloque de audio. Como mueve
+  muchos mandos de golpe y muy lejos, los que saltaban ahora se deslizan: entrada y salida de NAM, filtros del
+  ecualizador, del fuzz y de las antirresonancias (coeficientes interpolados, solo en el bloque en que cambian), mezcla del pitch; el
+  tipo de fuzz y el tamaño y el predelay de la reverb pasan por un fundido. Con los mandos quietos, la misma salida de antes
+  y el mismo trabajo. `tests/scene_test.c`. Medido en el pedal (`tools/tg_cpu.py changes`, dos pasadas): encender y apagar seis bloques de una
+  vez, ninguno tarde y 879 ‰ de pico; la carga de un preset, igual que antes (588 y 591 ‰).
 - **Reserva**: 383 KiB (12 KiB van a la vista del editor, 8 al Bluetooth y 1 al quitazumbidos), lo que deja libre el resto del firmware (queda ~1 KiB de RAM). Los bloques empiezan
   alineados a 8 bytes.
 - **Rincones de RAM** (runtime/app.ld): `.bss.ram2` es lo que sobra de la ventana de código en RAM (16 KiB) y

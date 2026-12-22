@@ -6,7 +6,8 @@
  * reverb is GalaxiaSDK's examples/reverb), and a tuner, edited from the browser (tools/editor, the protocol in
  * docs/EDITOR.md). NAM can run on both cores (the editor's switch; fx_nam.c).
  * NAM models are loaded from the editor and kept in the pedal (16), with presets (15) of the chain and its
- * parameters; the last preset loaded or saved comes back at power-up (fx_store.c).
+ * parameters, each with up to four scenes (fx_scene.c); the last preset loaded or saved comes back at power-up
+ * (fx_store.c).
  *   knob 1             master volume (fully clockwise: unity)
  *   knob 10            reverb mix
  *   knobs 2..9, 11..15 nothing yet
@@ -30,6 +31,7 @@
 #include "fx_pitch.h"
 #include "fx_store.h"
 #include "fx_switch.h"
+#include "fx_scene.h"
 #include "fx_tuner.h"
 #include "fx_hum.h"
 
@@ -250,6 +252,23 @@ static void ed_dump(void)
     st_cur_dirty = 1;
     fs_dirty = (uint16_t)((1u << FS_PARAMS) - 1u);
     ed_dump_end = 1;
+}
+
+/* the scenes: an order from the editor (block 11) */
+static void scene_cmd(uint32_t cmd, uint32_t v)
+{
+    int ok = 0;
+    switch (cmd) {
+    case SN_CUR: ok = scene_go(v); break;
+    case SN_ADD: ok = scene_add(); break;
+    case SN_DELETE: ok = scene_delete(v); break;
+    case SN_COPY: ok = scene_copy(v); break;
+    case SN_SAME: ok = scene_same(v >> 4, v & 15u); break;
+    }
+    if (!ok) {                                  /* refused: how it is */
+        ed_mark(FX_SCENE, SN_CUR);
+        ed_mark(FX_SCENE, SN_COUNT);
+    }
 }
 
 /* the store: a command from the editor (block 7) */
@@ -512,6 +531,10 @@ static void ed_message(uint32_t link, uint32_t pkt)
                 fs_dirty |= (uint16_t)(1u << param);    /* refused: the value that stands */
             break;
         }
+        if (block == FX_SCENE) {
+            scene_cmd(param, val);
+            break;
+        }
         if (fx_set(block, param, val)) {
             if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS)
                 ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
@@ -560,7 +583,7 @@ static int fx_ok;                               /* 0: a block's memory size disa
 static void app_init(void)
 {
     uint32_t i;
-    fx_ok = fx_init();
+    fx_ok = fx_init() && scene_init();
     fs_defaults();
     st_cfg_boot(fs_cfg, sizeof fs_cfg);         /* the saved footswitch settings, if any */
     fs_changed = 0;
@@ -650,19 +673,30 @@ static uint32_t tuner_panel_word(uint32_t f)
 }
 
 /* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none; the
- * knob LEDs dark */
+ * knob LEDs dark. After a change of scene, its number (1..4) with the dot for a moment */
 static const uint8_t tg_digit_seg[16] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F,
                                          0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71};   /* 0..9, A b C d E F */
-static uint32_t preset_panel_word(void)
+#define SCENE_SHOW_MS 1200u
+static uint32_t preset_panel_word(uint32_t now_ms)
 {
+    static uint32_t since;
+    static uint8_t moves, showing;
     const uint32_t p = st_cur_preset;
+    if (moves != scene_moves) {
+        moves = scene_moves;
+        since = now_ms;
+        showing = 1;
+    }
+    if (showing && now_ms - since < SCENE_SHOW_MS)
+        return (0x80u | tg_digit_seg[fx_p[FX_SCENE][SN_CUR] + 1u]) << 16;
+    showing = 0;
     return (uint32_t)(p < ST_PRESETS ? tg_digit_seg[p + 1u] : 0x40u) << 16;
 }
 
-static void panel_poll(void)
+static void panel_poll(uint32_t now_ms)
 {
     static uint32_t shown = TG_PANEL_BOOT;
-    uint32_t w = fx_p[FX_GLOBAL][G_TUNER] ? tuner_panel_word(tuner_chz) : preset_panel_word();
+    uint32_t w = fx_p[FX_GLOBAL][G_TUNER] ? tuner_panel_word(tuner_chz) : preset_panel_word(now_ms);
     if (w != shown) {
         shown = w;
         gx_panel(w);
@@ -671,12 +705,14 @@ static void panel_poll(void)
 
 /* ---- the footswitch LEDs: each switch shows what its tap does. A block: its colour in the editor, bright while on,
  * faint while off; the mute: red while muted; a preset change: white, bright on the preset it calls; tap tempo:
- * yellow; the tuner: cyan; nothing: dark. While tuning, all red or green (dark with no note). ---- */
+ * yellow; the tuner: cyan; a scene: its colour, bright while in use (dark if the preset has no such scene); the next or
+ * the previous scene: the colour of the one in use; nothing: dark. While tuning, all red or green (dark with no note). ---- */
 static const uint8_t block_rgb[FX_BLOCKS][3] = {
     [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
     [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_IR] = {0xB0, 0x8A, 0x62}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
     [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9},
 };
+static const uint8_t scene_rgb[SCENES][3] = {{0x00, 0xFF, 0x30}, {0xFF, 0x70, 0x00}, {0x00, 0x50, 0xFF}, {0xFF, 0x00, 0x90}};
 #define LED_BRIGHT 3u                           /* the colour >> this: a WS2812 at full is blinding */
 #define LED_FAINT 6u
 #define LED_TUNE 0x60u                          /* brighter: the knob LEDs' light leaks into the rings */
@@ -703,6 +739,12 @@ static void leds_poll(void)
             c[0] = 0xFF; c[1] = 0xC0;
         } else if (t == FA_TUNER) {
             c[1] = 0xC0; c[2] = 0xFF;
+        } else if (t == FA_SCENE || t == FA_SCENE_NEXT || t == FA_SCENE_PREV) {
+            const uint32_t now = fx_p[FX_SCENE][SN_CUR], s = t == FA_SCENE ? arg : now;
+            if (s < fx_p[FX_SCENE][SN_COUNT]) {
+                c[0] = scene_rgb[s][0]; c[1] = scene_rgb[s][1]; c[2] = scene_rgb[s][2];
+                sh = s == now ? LED_BRIGHT : LED_FAINT;
+            }
         }
         for (i = 0; i < 9u; i++)
             want[sw * 9u + i] = !fx_p[FX_GLOBAL][G_TUNER] ? (uint8_t)(c[i % 3u] >> sh) :
@@ -749,7 +791,7 @@ static void app_poll(uint32_t now_ms)
         }
     }
     fx_poll(now_ms);
-    panel_poll();
+    panel_poll(now_ms);
     leds_poll();
     stats_update(now_ms);
     ed_now_ms = now_ms;
@@ -792,6 +834,8 @@ static void app_status(void)
     gx_puts(chain);
     gx_putd("ram_kib=", stats[2]);
     gx_putd("preset=", st_cur_preset);
+    gx_putd("scene=", fx_p[FX_SCENE][SN_CUR] + 1u);
+    gx_putd("scenes=", fx_p[FX_SCENE][SN_COUNT]);
     gx_putd("model=", st_cur_model);
     gx_putd("st_busy=", (uint32_t)st_busy());
     gx_putd("st_steps=", st_steps);

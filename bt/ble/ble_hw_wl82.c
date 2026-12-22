@@ -874,6 +874,12 @@ static void hw_rx_adv(uint32_t b, uint8_t found)
         hw_adv_program();               /* not taken: the engine stopped advertising on it (model), so start again */
 }
 
+/* (tankg-fw, 2026-12-22) the header in buffer b says SCAN_REQ: the engine has answered it, nothing here is urgent. It
+ * stays where it is, and the event ISR takes it when the advertising event ends (hw_rx_adv_late). Waiting for its end
+ * here held the audio's interrupt, below this one, 0.4 ms each time a phone or a computer nearby scanned: 140 per
+ * mille of a block. A CONNECT_IND still waits */
+static int hw_adv_scan_req(uint32_t b) { return (CB->rxahdr[b] & 0x0Fu) == 3u && CB->rxdhdr[b] >> 8 == 12u; }
+
 /* RX ISR, advertising: snapshot, look, and when nothing is there yet poll RAM a little (the IRQ may come at the
  * access address, before the packet's end); a content-only find waits for the packet's end (HW_RX_SETTLE_US) */
 static void hw_rx_adv_isr(uint32_t t0)
@@ -892,7 +898,8 @@ static void hw_rx_adv_isr(uint32_t t0)
         return;
     }
     while (f >= BDF_TOG_PREV && !(CB->rxbufcntl[b] & 1u) && (fm1_ticks() - t0) / FM1_TICKS_PER_US < HW_RX_SETTLE_US)
-        ;                                                  /* content only: let the engine finish the packet */
+        if (hw_adv_scan_req((uint32_t)b))                  /* content only: let the engine finish the packet */
+            return;
     if (w) {
         struct hw_adv_pdu o;
         BLE_DG(ble_dg.rxf_wait++);

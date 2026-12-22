@@ -55,6 +55,17 @@ anterior, con la misma entrada.
   (prueba en el ordenador). Cuesta CPU: en el pedal 115 ‰ en float y entre 125 y 165 ‰ en 16 bits según
   cómo quede el código en la caché de la flash (la conversión y el recorte son pocas instrucciones; lo que varía es la
   caché).
+- **Reverb y fuzz por etapas** (2026-12-22): antes cada muestra pasaba por todo el bloque; ahora cada etapa trabaja 32
+  muestras seguidas, su estado cabe en los registros y las vueltas de las líneas se miran una vez por tramo. La reverb pasa de
+  unas 700 a unas 300 instrucciones por muestra, trabaja en la escala de sus líneas (sin multiplicar al entrar y salir de
+  ellas) y solo recalcula sus coeficientes si se mueve un control. La misma salida (`tests/reverb_test.c`; el fuzz, bit a
+  bit). Medido en el pedal: reverb 163 → 79 ‰, fuzz 83 → 68 (Big
+  Muff) y 67 → 61 ‰ (Fuzz Face). Una cadena de ocho bloques con NAM a 48 kHz, de 864 de media y 1033 de pico a 760 y 802.
+- **Bluetooth**: cada vez que un móvil o un ordenador cercano buscaba dispositivos, la interrupción de la radio esperaba
+  0,4 ms al final del paquete y paraba el audio: picos de 140 ‰ (medido: 620 ‰ de pico con el Bluetooth apagado, 720 a 886
+  encendido). Ahora las búsquedas se atienden al acabar el anuncio, sin esperar (`ble_isr_max_us` en la
+  consola: unos 12 µs, medido): el pico queda en 620 ‰ también con un PC buscando. Al conectar sigue habiendo una de 0,44 ms.
+- **Medir**: `tools/tg_cpu.py` da la CPU de cada preset y de cada bloque en el pedal, por USB, y lo deja como estaba.
 - **Lo que no se toca**: el delay ya guarda en 16 bits (decisión de GalaxiaSDK, 90 dB de rango); el remuestreo
   44,1↔48 kHz mantiene sus 16 y 20 tomas.
 

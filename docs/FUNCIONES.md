@@ -59,7 +59,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Cadenas en paralelo A/B | Hecho | un tramo de la cadena se divide en dos caminos con nivel cada uno, y fase invertible en el B; los retardos de NAM y del fuzz se igualan para que no se borren frecuencias; 3 KiB de la reserva, solo al dividir. En serie, salida idéntica bit a bit a la de antes | Instalado: 1,3 % de CPU al dividir (pitch en A, NAM en B: 57,0 → 58,5 % en total); sin oír |
 | L/R «Wide» | Falta | los dos caminos se suman; no van uno a cada salida | — |
 | Herramientas de bajo (EQ 6 bandas, crossover) | Falta | (el Tank-B no es nuestro objetivo; el afinador sí llega al Si grave) | — |
-| Optimización de CPU y memoria | Hecho, regla fija | docs/OPTIMIZACION.md; medidores por bloque en el editor | Sin medir los nuevos |
+| Optimización de CPU y memoria | Hecho, regla fija | docs/OPTIMIZACION.md; medidores por bloque en el editor; `tools/tg_cpu.py` | Medidos todos salvo la pantalla con otros bloques (22 dic): ocho bloques con NAM a 48 kHz, 76 % de media y 80 % de pico |
 
 ## 5. Estéreo
 

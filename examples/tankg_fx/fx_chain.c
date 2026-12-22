@@ -268,20 +268,22 @@ static void overdrive(uint32_t frames)
     d_tone = (tone_t - s_tone) * inv;
     d_level = (level_t - s_level) * inv;
     d_on = (on_t - od_mix) * inv;
-    for (n = 0; n < frames; n++) {
-        float g, t, lv, m;
-        s_gain += d_gain; s_tone += d_tone; s_level += d_level; od_mix += d_on;
-        g = s_gain; t = s_tone; lv = s_level; m = od_mix;
-        for (c = 0; c <= stereo; c++) {          /* (mono: the left only, copied below) */
-            float *b = c ? buf_r : buf_l, x = b[n], h;
-            od_hp[c] += hp_c * (x - od_hp[c]);
-            h = od_clip((x - od_hp[c]) * g);
-            od_dc_y[c] = h - od_dc_x[c] + dc_c * od_dc_y[c];   /* DC blocker (the asymmetry leaves an offset) */
-            od_dc_x[c] = h;
-            od_t1[c] += t * (od_dc_y[c] - od_t1[c]);
-            od_t2[c] += t * (od_t1[c] - od_t2[c]);
-            b[n] = x + m * (od_t2[c] * lv - x);
+    for (c = 0; c <= stereo; c++) {             /* (mono: the left only, copied below; the state in registers) */
+        float *b = c ? buf_r : buf_l, g = s_gain, t = s_tone, lv = s_level, m = od_mix;
+        float hp = od_hp[c], dx = od_dc_x[c], dy = od_dc_y[c], t1 = od_t1[c], t2 = od_t2[c];
+        for (n = 0; n < frames; n++) {
+            const float x = b[n];
+            float h;
+            g += d_gain; t += d_tone; lv += d_level; m += d_on;
+            hp += hp_c * (x - hp);
+            h = od_clip((x - hp) * g);
+            dy = h - dx + dc_c * dy;            /* DC blocker (the asymmetry leaves an offset) */
+            dx = h;
+            t1 += t * (dy - t1);
+            t2 += t * (t1 - t2);
+            b[n] = x + m * (t2 * lv - x);
         }
+        od_hp[c] = hp; od_dc_x[c] = dx; od_dc_y[c] = dy; od_t1[c] = t1; od_t2[c] = t2;
     }
     s_gain = gain_t; s_tone = tone_t; s_level = level_t; od_mix = on_t;
     if (!stereo)

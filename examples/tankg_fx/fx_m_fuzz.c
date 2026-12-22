@@ -59,53 +59,75 @@ INLINE float adaa(float *x1, float *f1, float x, int asym)
     return y;
 }
 
-INLINE float muff(struct side *s, float x, float g, float c)   /* one sample at 2x */
+#define SUB 32u                                 /* samples a stage at a time: each stage's state fits the registers */
+
+INLINE void shape(float *state, float *x1, float *f1, float *y, uint32_t n, float g, float c, int asym)   /* at 2x: a clipper, a low-pass */
 {
-    s->c1 += c * (adaa(&s->x1[0], &s->f1[0], x * g, 0) - s->c1);
-    s->c2 += c * (adaa(&s->x1[1], &s->f1[1], s->c1 * 8.0f, 0) - s->c2);
-    return s->c2;
+    float lp = *state, x = *x1, f = *f1;
+    for (; n; n--) {
+        lp += c * (adaa(&x, &f, *y * g, asym) - lp);
+        *y++ = lp;
+    }
+    *state = lp; *x1 = x; *f1 = f;
 }
 
-INLINE float face(struct side *s, float x, float g, float c)
-{
-    s->c1 += c * (adaa(&s->x1[0], &s->f1[0], x * g, 1) - s->c1);
-    return s->c1;
-}
-
-static void one(struct side *s, float *x, uint32_t frames, int is_face, float g, float tone, float vol)
+INLINE void one(struct side *s, float *x, uint32_t frames, int is_face, float g, float tone, float vol)
 {
     const float hp = mfx_lp_coef(25.0f), c = lp2(is_face ? 8000.0f : 5500.0f);
     const float lo = mfx_lp_coef(400.0f), hi = mfx_lp_coef(1200.0f), bright = mfx_lp_coef(mfx_expo(tone, 1500.0f, 12000.0f));
-    uint32_t n, at = s->at;
-    for (n = 0; n < frames; n++) {
-        float in, a, b, y;
-        s->hp += hp * (x[n] - s->hp);
-        in = x[n] - s->hp;
-        at = at ? at - 1u : HB_N - 1u;
-        s->up[at] = s->up[at + HB_N] = in;
-        /* up: the even output is the taps' sum, the odd one the input from half the filter back (the center) */
-        a = 2.0f * dot(&s->up[at]);
-        b = s->up[at + HB_N / 2 - 1u];
-        a = is_face ? face(s, a, g, c) : muff(s, a, g, c);
-        b = is_face ? face(s, b, g, c) : muff(s, b, g, c);
-        /* down: the even samples through the taps, the odd ones through the center */
-        s->dn[at] = s->dn[at + HB_N] = a;
-        s->odd[at] = s->odd[at + HB_N] = b;
-        y = dot(&s->dn[at]) + 0.5f * s->odd[at + HB_N / 2];
-        if (is_face) {
-            s->dc_y = y - s->dc_x + 0.995f * s->dc_y;   /* (the asymmetry leaves an offset) */
-            s->dc_x = y;
-            s->t1 += bright * (s->dc_y - s->t1);
-            s->t2 += bright * (s->t1 - s->t2);
-            y = 1.3f * s->t2;
-        } else {
-            s->lo += lo * (y - s->lo);
-            s->hi += hi * (y - s->hi);
-            y = 1.6f * ((1.0f - tone) * s->lo + tone * (y - s->hi));
+    while (frames) {
+        const uint32_t m = frames < SUB ? frames : SUB;
+        float up[2 * SUB];
+        uint32_t n, at = s->at;
+        {   /* up: the even output is the taps' sum, the odd one the input from half the filter back (the center) */
+            float h = s->hp;
+            for (n = 0; n < m; n++) {
+                h += hp * (x[n] - h);
+                at = at ? at - 1u : HB_N - 1u;
+                s->up[at] = s->up[at + HB_N] = x[n] - h;
+                up[2 * n] = 2.0f * dot(&s->up[at]);
+                up[2 * n + 1] = s->up[at + HB_N / 2 - 1u];
+            }
+            s->hp = h;
         }
-        x[n] = y * vol;
+        if (is_face)
+            shape(&s->c1, &s->x1[0], &s->f1[0], up, 2u * m, g, c, 1);
+        else {
+            shape(&s->c1, &s->x1[0], &s->f1[0], up, 2u * m, g, c, 0);
+            shape(&s->c2, &s->x1[1], &s->f1[1], up, 2u * m, 8.0f, c, 0);
+        }
+        /* down: the even samples through the taps, the odd ones through the center */
+        at = s->at;
+        for (n = 0; n < m; n++) {
+            at = at ? at - 1u : HB_N - 1u;
+            s->dn[at] = s->dn[at + HB_N] = up[2 * n];
+            s->odd[at] = s->odd[at + HB_N] = up[2 * n + 1];
+            x[n] = dot(&s->dn[at]) + 0.5f * s->odd[at + HB_N / 2];
+        }
+        s->at = at;
+        if (is_face) {
+            float dx = s->dc_x, dy = s->dc_y, t1 = s->t1, t2 = s->t2;
+            for (n = 0; n < m; n++) {
+                dy = x[n] - dx + 0.995f * dy;   /* (the asymmetry leaves an offset) */
+                dx = x[n];
+                t1 += bright * (dy - t1);
+                t2 += bright * (t1 - t2);
+                x[n] = 1.3f * t2 * vol;
+            }
+            s->dc_x = dx; s->dc_y = dy; s->t1 = t1; s->t2 = t2;
+        } else {
+            const float dark = 1.0f - tone;
+            float l = s->lo, h = s->hi;
+            for (n = 0; n < m; n++) {
+                l += lo * (x[n] - l);
+                h += hi * (x[n] - h);
+                x[n] = 1.6f * (dark * l + tone * (x[n] - h)) * vol;
+            }
+            s->lo = l; s->hi = h;
+        }
+        x += m;
+        frames -= m;
     }
-    s->at = at;
 }
 
 static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
@@ -113,8 +135,10 @@ static void process(void *p, float *l, float *r, uint32_t frames, const struct m
     struct state *s = p;
     const int is_face = k->c >= 0.5f;
     const float g = is_face ? mfx_expo(k->main, 2.0f, 200.0f) : mfx_expo(k->main, 4.0f, 400.0f), vol = k->b * k->b;
-    one(&s->s[0], l, frames, is_face, g, k->a, vol);
-    if (r != l) one(&s->s[1], r, frames, is_face, g, k->a, vol);
+    uint32_t i;
+    for (i = 0; i < (r == l ? 1u : 2u); i++)
+        if (is_face) one(&s->s[i], i ? r : l, frames, 1, g, k->a, vol);
+        else one(&s->s[i], i ? r : l, frames, 0, g, k->a, vol);
 }
 
 const struct mfx_effect mfx_fuzz = {"Fuzz", sizeof(struct state), process};

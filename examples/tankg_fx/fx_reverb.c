@@ -3,7 +3,8 @@
  * tankg-fw (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain; (2026-12-21) the
  * lines in memory the chain lends (rv_attach); the lines and the predelay 16-bit, rounded to the nearest step (half
  * the memory: against float lines the difference is 70 dB under the reverb, the tails as long, and a tail still
- * falls to silence). */
+ * falls to silence); (2026-12-22) worked a stage at a time over 32 samples, the same output bit for bit
+ * (tests/reverb_test.c), but for a predelay of 0, which was 120 ms. */
 /* Galaxia stereo reverb (see fx_reverb.h). The decay setting is the T60 before the tone filter in the
  * loop, which takes a little more each pass: at 1 kHz with the tone fully up, a 3.23 s setting predicts
  * 3.15 s. Measured on a Galaxia through its analog jacks: 3.09-3.14 s, L/R correlation 0.15, 12 % of the
@@ -17,6 +18,8 @@
 #define AP_COUNT 2
 #define SIZE_MIN 0.35f                             /* smallest room: 35 % of each length */
 
+#define SUB 32u                                    /* samples a stage at a time: every delay in the loop is longer */
+
 /* Mutually prime line lengths at the largest room size (about 34 to 99 ms). */
 static const uint16_t line_max[LINES] = {1499, 1877, 2251, 2647, 3001, 3373, 3797, 4373};
 static const uint16_t ap_len[AP_COUNT] = {347, 557};
@@ -28,22 +31,25 @@ static float *ap_mem;
 static int16_t *line_mem, *pre_buf;
 const uint32_t rv_bytes = AP_TOTAL * sizeof(float) + (LINE_TOTAL + PREDELAY_MAX) * sizeof(int16_t);
 #define Q 8192.0f                                   /* full scale at a quarter of the 16-bit range: 12 dB of headroom */
-/* to and from 16 bits through the float's mantissa (adding 1.5 x 2^23 leaves the rounded integer in its low bits):
- * integer work instead of the FPU's conversions, which cost more here */
+/* Inside, the signal is in those units (full scale is Q): no scaling at the lines. To and from 16 bits through the
+ * float's mantissa (adding 1.5 x 2^23 leaves the rounded integer in its low bits): integer work instead of the FPU's
+ * conversions, which cost more here */
 #define MAGIC 12582912.0f
 static inline int16_t q16(float x)
 {
-    union { float f; int32_t i; } u = {x * Q + MAGIC};
-    int32_t v = u.i - 0x4B400000, d = v - 32767;
-    v -= d & ~(d >> 31);                        /* clamp to +-32767 without branches (they cost a third of it here) */
-    d = v + 32767;
-    v -= d & (d >> 31);
+    union { float f; int32_t i; } u = {x + MAGIC};
+    int32_t v = u.i - 0x4B400000;
+#if defined(__PI32V2__)
+    __asm__("%0 = sat16(%0)(s)" : "=r"(v) : "0"(v));
+#else
+    v = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+#endif
     return (int16_t)v;
 }
 static inline float f16(int16_t v)
 {
     union { int32_t i; float f; } u = {0x4B400000 + v};
-    return (u.f - MAGIC) * (1.0f / Q);
+    return u.f - MAGIC;
 }
 
 static int16_t *line_buf[LINES];
@@ -51,6 +57,7 @@ static float *ap_buf[AP_COUNT];
 static uint16_t line_pos[LINES], ap_pos[AP_COUNT], pre_pos;
 static float line_lp[LINES];
 static float s_mix, s_level, s_bypass;
+static struct { uint32_t key; float gain[LINES], damp; uint16_t len[LINES]; } co;   /* the controls' coefficients */
 
 struct rv_controls rv_ctl = {512, 512, 0, 400, 512, 6, 0, 0};
 
@@ -102,40 +109,134 @@ static float rv_expf(float x)
     return p * s.f;
 }
 
-static float allpass(uint32_t i, float x)
+/* the stages, each over m samples (up to SUB). A line's run ends at its end: the rest, from its start */
+
+static void predelay(float *x, const float *l, const float *r, uint32_t m, uint32_t pre)
+{
+    uint32_t p = pre_pos, q = p >= pre ? p - pre : p + PREDELAY_MAX - pre;
+    while (m) {
+        uint32_t run = PREDELAY_MAX - (p > q ? p : q), n;
+        int16_t *w = pre_buf + p;
+        const int16_t *b = pre_buf + q;
+        if (run > m) run = m;
+        m -= run;
+        p += run;
+        q += run;
+        for (n = run; n; n--) {                 /* (in first, out after: a predelay of 0 is none) */
+            *w++ = q16(0.5f * Q * (*l++ + *r++));
+            *x++ = f16(*b++);
+        }
+        if (p >= PREDELAY_MAX) p = 0;
+        if (q >= PREDELAY_MAX) q = 0;
+    }
+    pre_pos = (uint16_t)p;
+}
+
+static void allpass(uint32_t i, float *x, uint32_t m)
 {
     const float g = 0.6f;
-    float *b = ap_buf[i], d, v;
     uint32_t p = ap_pos[i];
-    d = b[p];
-    v = x + g * d;
-    b[p] = v;
-    if (++p >= ap_len[i])
-        p = 0;
+    while (m) {
+        uint32_t run = ap_len[i] - p, n;
+        float *b = ap_buf[i] + p;
+        if (run > m) run = m;
+        m -= run;
+        p += run;
+        for (n = run; n; n--) {
+            const float d = *b, v = *x + g * d;
+            *b++ = v;
+            *x++ = d - g * v;
+        }
+        if (p >= ap_len[i]) p = 0;
+    }
     ap_pos[i] = (uint16_t)p;
-    return d - g * v;
+}
+
+static void line_read(uint32_t i, float *y, uint32_t m, uint32_t len, float damp)   /* y: every LINES-th */
+{
+    uint32_t p = line_pos[i], q = p >= len ? p - len : p + line_max[i] - len;
+    float lp = line_lp[i];
+    while (m) {
+        uint32_t run = line_max[i] - q, n;
+        const int16_t *b = line_buf[i] + q;
+        if (run > m) run = m;
+        m -= run;
+        q = 0;
+        for (n = run; n; n--) {
+            lp += damp * (f16(*b++) - lp);
+            *y = lp;
+            y += LINES;
+        }
+    }
+    line_lp[i] = lp;
+}
+
+/* line i's input, h[0] + top x h[LINES / 2] (the transform's last stage; h: every LINES-th), and x, subtracted for the
+ * odd lines */
+static inline __attribute__((always_inline)) void line_write(uint32_t i, const float *h, const float *x, uint32_t m,
+                                                             float gain, int lower, int odd)
+{
+    uint32_t p = line_pos[i];
+    while (m) {
+        uint32_t run = line_max[i] - p, n;
+        int16_t *b = line_buf[i] + p;
+        if (run > m) run = m;
+        m -= run;
+        p += run;
+        for (n = run; n; n--, h += LINES) {
+            const float v = (lower ? h[0] - h[LINES / 2] : h[0] + h[LINES / 2]) * 0.35355339f * gain;
+            *b++ = q16(odd ? v - *x++ : v + *x++);
+        }
+        if (p >= line_max[i]) p = 0;
+    }
+    line_pos[i] = (uint16_t)p;
+}
+
+/* the two outputs from the eight lines (y) */
+static void outputs(const float *y, float *wl, float *wr, uint32_t m)
+{
+    for (; m; m--, y += LINES) {
+        const float b = y[1], c = y[2], f = y[5], g = y[6];
+        *wl++ = (0.5f / Q) * (y[0] - c + y[4] - g + b + f);
+        *wr++ = (0.5f / Q) * (b - y[3] + f - y[7] + c + g);
+    }
+}
+
+/* the lines through the fast Hadamard transform, in place: four at a time, then the two halves (all eight at once do
+ * not fit the registers) */
+static void hadamard(float *y, uint32_t m)
+{
+    for (m *= 2u; m; m--, y += LINES / 2) {
+        const float a = y[0] + y[1], b = y[0] - y[1], c = y[2] + y[3], d = y[2] - y[3];
+        y[0] = a + c; y[1] = b + d; y[2] = a - c; y[3] = b - d;
+    }
 }
 
 void rv_process_f(float *l, float *r, uint32_t frames)
 {
     const float k = 1.0f / 1023.0f;
-    uint32_t len[LINES], i, n, pre, size_step, freeze = rv_ctl.freeze;
-    float gain[LINES], size, decay, t60, cutoff, damp, in_gain;
+    uint32_t i, n, m, at, pre, size_step, key, freeze = rv_ctl.freeze != 0;
+    float size, decay, t60, cutoff;
     float mix_t, level_t, byp_t, d_mix, d_level, d_byp;
 
-    /* Coefficients, once per block. */
+    /* Coefficients, worked out again only when a control moves (eight exponentials). */
     size_step = rv_ctl.size > 8u ? 8u : rv_ctl.size;
-    size = SIZE_MIN + (1.0f - SIZE_MIN) * (float)size_step * 0.125f;
-    decay = (float)rv_ctl.decay * k;
-    t60 = 0.3f + 11.7f * decay * decay;                   /* 0.3 .. 12 s */
-    for (i = 0; i < LINES; i++) {
-        len[i] = (uint32_t)((float)line_max[i] * size);
-        gain[i] = freeze ? 1.0f : rv_expf(-6.90775528f * (float)len[i] / (t60 * SR));   /* 10^(-3 len / (t60 fs)) */
+    key = (uint32_t)rv_ctl.decay | (uint32_t)rv_ctl.tone << 10 | size_step << 20 | freeze << 24 | 1u << 31;
+    if (key != co.key) {
+        const uint32_t dc = key & 1023u, tn = key >> 10 & 1023u;   /* (each control read once) */
+        co.key = key;
+        size = SIZE_MIN + (1.0f - SIZE_MIN) * (float)size_step * 0.125f;
+        decay = (float)dc * k;
+        t60 = 0.3f + 11.7f * decay * decay;               /* 0.3 .. 12 s */
+        for (i = 0; i < LINES; i++) {
+            const uint32_t len = (uint32_t)((float)line_max[i] * size);
+            co.len[i] = (uint16_t)len;
+            co.gain[i] = freeze ? 1.0f : rv_expf(-6.90775528f * (float)len / (t60 * SR));   /* 10^(-3 len / (t60 fs)) */
+        }
+        cutoff = 1500.0f * rv_expf(2.07944154f * (float)tn * k);                       /* 1.5 .. 12 kHz */
+        co.damp = freeze ? 1.0f : 1.0f - rv_expf(-6.2831853f * cutoff / SR);
     }
-    cutoff = 1500.0f * rv_expf(2.07944154f * (float)rv_ctl.tone * k);                  /* 1.5 .. 12 kHz */
-    damp = freeze ? 1.0f : 1.0f - rv_expf(-6.2831853f * cutoff / SR);
     pre = (uint32_t)((float)rv_ctl.predelay * k * (float)(PREDELAY_MAX - 1u));
-    in_gain = freeze ? 0.0f : 1.0f;
     mix_t = (float)rv_ctl.mix * k;
     level_t = (float)rv_ctl.level * k * 2.0f;
     byp_t = rv_ctl.bypass ? 1.0f : 0.0f;
@@ -143,54 +244,41 @@ void rv_process_f(float *l, float *r, uint32_t frames)
     d_level = (level_t - s_level) / (float)frames;
     d_byp = (byp_t - s_bypass) / (float)frames;
 
-    for (n = 0; n < frames; n++) {
-        float xl = l[n];
-        float xr = r[n];
-        float x, y[LINES], h[LINES], wl, wr, wet, dry, ol, or_;
-        uint32_t rp, s, j;
-
-        rp = pre_pos >= pre ? pre_pos - pre : pre_pos + PREDELAY_MAX - pre;
-        x = f16(pre_buf[rp]);
-        pre_buf[pre_pos] = q16(0.5f * (xl + xr));
-        if (++pre_pos >= PREDELAY_MAX)
-            pre_pos = 0;
-        x = allpass(1, allpass(0, x)) * in_gain;
-
-        for (i = 0; i < LINES; i++) {                       /* line outputs (delay len[i]), damped */
-            uint32_t p = line_pos[i];
-            uint32_t r = p >= len[i] ? p - len[i] : p + line_max[i] - len[i];
-            line_lp[i] += damp * (f16(line_buf[i][r]) - line_lp[i]);
-            y[i] = line_lp[i];
-            h[i] = y[i];
+    for (at = 0; at < frames; at += m, l += m, r += m) {
+        float x[SUB], wl[SUB], wr[SUB], y[SUB * LINES];
+        m = frames - at < SUB ? frames - at : SUB;
+        predelay(x, l, r, m, pre);
+        allpass(0, x, m);
+        allpass(1, x, m);
+        if (freeze)
+            for (n = 0; n < m; n++) x[n] = 0.0f;
+        for (i = 0; i < LINES; i++) line_read(i, &y[i], m, co.len[i], co.damp);
+        outputs(y, wl, wr, m);
+        hadamard(y, m);
+        for (i = 0; i < LINES / 2; i += 2) {
+            line_write(i, &y[i], x, m, co.gain[i], 0, 0);
+            line_write(i + 1, &y[i + 1], x, m, co.gain[i + 1], 0, 1);
+            line_write(i + 4, &y[i], x, m, co.gain[i + 4], 1, 0);
+            line_write(i + 5, &y[i + 1], x, m, co.gain[i + 5], 1, 1);
         }
-        for (s = 1; s < LINES; s <<= 1)                     /* fast Hadamard */
-            for (i = 0; i < LINES; i += s << 1)
-                for (j = i; j < i + s; j++) {
-                    float a = h[j], b = h[j + s];
-                    h[j] = a + b;
-                    h[j + s] = a - b;
-                }
-        for (i = 0; i < LINES; i++) {
-            uint32_t p = line_pos[i];
-            line_buf[i][p] = q16(h[i] * 0.35355339f * gain[i] + ((i & 1u) ? -x : x));
-            if (++p >= line_max[i])
-                p = 0;
-            line_pos[i] = (uint16_t)p;
-        }
-        wl = 0.5f * (y[0] - y[2] + y[4] - y[6] + y[1] + y[5]);
-        wr = 0.5f * (y[1] - y[3] + y[5] - y[7] + y[2] + y[6]);
-
-        s_mix += d_mix;
-        s_level += d_level;
-        s_bypass += d_byp;
-        wet = s_mix;
-        dry = 1.0f - s_mix;
-        ol = (dry * xl + wet * wl) * s_level;
-        or_ = (dry * xr + wet * wr) * s_level;
-        ol = s_bypass * xl + (1.0f - s_bypass) * ol;
-        or_ = s_bypass * xr + (1.0f - s_bypass) * or_;
-        l[n] = ol;
-        r[n] = or_;
+        if (d_mix == 0.0f && d_level == 0.0f && d_byp == 0.0f && s_bypass == 0.0f) {   /* nothing moving */
+            const float wet = s_mix, dry = 1.0f - s_mix, level = s_level;
+            for (n = 0; n < m; n++) {
+                l[n] = (dry * l[n] + wet * wl[n]) * level;
+                r[n] = (dry * r[n] + wet * wr[n]) * level;
+            }
+        } else
+            for (n = 0; n < m; n++) {
+                float dry, ol, or_;
+                s_mix += d_mix;
+                s_level += d_level;
+                s_bypass += d_byp;
+                dry = 1.0f - s_mix;
+                ol = (dry * l[n] + s_mix * wl[n]) * s_level;
+                or_ = (dry * r[n] + s_mix * wr[n]) * s_level;
+                l[n] = s_bypass * l[n] + (1.0f - s_bypass) * ol;
+                r[n] = s_bypass * r[n] + (1.0f - s_bypass) * or_;
+            }
     }
     s_mix = mix_t;
     s_level = level_t;

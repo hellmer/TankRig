@@ -178,4 +178,6 @@ static void gx_ble_status(void)
         gx_putd("ble_iv=", ble_ll_interval());   /* x 1.25 ms */
     }
     gx_putd("ble_lost=", gx_ble.lost);
+    gx_putd("ble_isr_max_us=", ble_hw_stat.isr_max_ticks / FM1_TICKS_PER_US);   /* the longest interrupt since the last line */
+    ble_hw_stat.isr_max_ticks = 0;
 }

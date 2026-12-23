@@ -154,6 +154,10 @@
   .sw .held { margin: 14px -14px -14px; padding: 5px 14px 14px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
   .sw .held b { color: var(--text); display: block; font-size: 14px; } .sw .held.on { box-shadow: inset 3px 0 var(--ok); }
   .sw select { width: 100%; } .sw select:disabled { opacity: .4; }
+  .sw.kn .letter { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .sw.kn .letter output { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .sw.kn .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); } .sw.kn { transition: box-shadow .3s; } .sw.kn.turned { box-shadow: 0 0 0 2px var(--text); }
+  .sw.kn p { margin: 8px 0 0; font-size: 12.5px; color: var(--dim); }
+  .knob .l .byk, .choice .l .byk { display: inline-block; margin-left: 5px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--text); }
   .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 28px; align-items: end; }
   .param label { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); margin-bottom: 5px; } .param label b { color: var(--text); font-weight: 500; }
   .param input[type=range] { width: 100%; }
@@ -227,6 +231,7 @@
   <button data-tab="models"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="12" cy="14.5" r="3"/></svg>Capturas</button>
   <button data-tab="irs"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.8"/></svg>Pantallas</button>
   <button data-tab="switches"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/></svg>Pedales</button>
+  <button data-tab="knobs"><svg viewBox="0 0 24 24"><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/><circle cx="12" cy="12" r="4.5"/><path d="M12 7.5V11"/></svg>Knobs</button>
   <button data-tab="lights"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z"/></svg>Luces</button>
   <button data-tab="tuner"><svg viewBox="0 0 24 24"><path d="M3 18a9 9 0 0 1 18 0M12 18l3-8"/></svg>Afinador</button>
   <button data-tab="system"><svg viewBox="0 0 24 24"><path d="M4 20v-7M10 20V5M16 20v-9M22 20H2"/></svg>Sistema</button>
@@ -244,7 +249,7 @@
   </section>
   <section id="s-presets" hidden>
     <h2>Presets</h2>
-    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque en cada escena, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.</p>
+    <p class="intro">Un preset guarda la cadena, los parámetros de cada bloque en cada escena, la captura NAM y la pantalla en uso, los pedales y los knobs. Al encender vuelve el último que cargaste o guardaste.</p>
     <div class="files" id="preset-files"></div>
     <div class="bar-row"><label for="preset-name">Nombre al guardar</label><input type="text" id="preset-name" maxlength="16" placeholder="El que ya tiene"><span id="store-msg" class="dim" role="status"></span></div>
     <div id="presets"></div>
@@ -263,6 +268,11 @@
     <h2>Pedales</h2>
     <p class="intro">Qué hace cada pedal al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.</p>
     <div id="switches"></div>
+  </section>
+  <section id="s-knobs" hidden>
+    <h2>Knobs</h2>
+    <p class="intro">Qué mueve cada knob del pedal. El 1 es siempre el volumen general; los demás se guardan con cada preset. Gira uno y aquí verás cuál es.</p>
+    <div id="knobs"></div>
   </section>
   <section id="s-lights" hidden>
     <h2>Luces</h2>
@@ -340,7 +350,7 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Idioma": "Language",
     "Entrada": "Input",
     "Salida": "Output",
-    "Un preset guarda la cadena, los parámetros de cada bloque en cada escena, la captura NAM y la pantalla en uso y los pedales. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block in each scene, the NAM capture and the cabinet in use, and the footswitches. At power-on, the last one you loaded or saved comes back.",
+    "Un preset guarda la cadena, los parámetros de cada bloque en cada escena, la captura NAM y la pantalla en uso, los pedales y los knobs. Al encender vuelve el último que cargaste o guardaste.": "A preset keeps the chain, the settings of each block in each scene, the NAM capture and the cabinet in use, the footswitches and the knobs. At power-on, the last one you loaded or saved comes back.",
     "Nombre al guardar": "Name to save as",
     "El que ya tiene": "The one it has",
     "Capturas NAM": "NAM captures",
@@ -680,6 +690,22 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Igual en todas las escenas": "Same in all scenes",
     "Copia cómo está este bloque ahora a las demás escenas": "Copies how this block is now to the other scenes",
     "¿Copiar a las demás?": "Copy to the others?",
+    "Qué mueve cada knob del pedal. El 1 es siempre el volumen general; los demás se guardan con cada preset. Gira uno y aquí verás cuál es.": "What each of the pedal's knobs moves. Knob 1 is always the master volume; the others are saved with each preset. Turn one and you will see here which it is.",
+    "Volumen general": "Master volume",
+    "Siempre el mismo": "Always the same",
+    "Función del knob {0}": "Knob {0}'s function",
+    "Encender / apagar": "On / off",
+    "encendido": "on",
+    "{0} (fuera de la cadena)": "{0} (not in the chain)",
+    "su bloque no está en la cadena": "its block is not in the chain",
+    "Caminos en paralelo": "Parallel paths",
+    "Nivel del camino A": "Path A level",
+    "Nivel del camino B": "Path B level",
+    "Invertir la fase de B": "Invert B's phase",
+    "Lo mueve el knob {0} del pedal": "The pedal's knob {0} moves it",
+    "Al cargar un preset, el valor es el del preset: el knob lo toma cuando lo giras, y salta a donde esté el knob. Con escenas, cambia la que está en uso. Para conservar la asignación, guarda el preset.": "When a preset loads, the value is the preset's: the knob takes over when you turn it, and the value jumps to where the knob is. With scenes, it changes the one in use. To keep the assignment, save the preset.",
+    "Conecta el pedal para configurar sus knobs.": "Connect the pedal to set up its knobs.",
+    "El firmware del pedal no deja configurar los knobs: instala el último tankg_fx.": "The pedal's firmware can't set up the knobs: install the latest tankg_fx.",
   } } };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 let lang = store("tankg-lang");
@@ -728,6 +754,9 @@ const SLOTS = 8, G_MUTE = 1, G_TUNER = 2, G_CPU1 = 3, G_SLOT1 = 4, G_HUM = 12;
 const PAR = 9, PAR_A = 0, PAR_B = 1, PAR_LEVEL = 2, PAR_INVERT = 4;
 // block 11, the scenes: 0 the one in use (null: a firmware without them) and 1 how many; the rest are orders (fx_scene.h)
 const SCN = 11, SN = { CUR: 0, COUNT: 1, ADD: 2, DELETE: 3, COPY: 4, SAME: 5 }, SCENES = 4, SAME_ALL = 15;
+// block 12, the pedal's knobs: 0..13 what knobs 2..15 do, block << 5 | parameter, 0 nothing (null: a firmware without them);
+// 14 the one turned last
+const KNB = 12, KN_MOVED = 14;
 const SCENE_COLORS = ["#4cc38a", "#e0953a", "#4a8ff0", "#e0589a"];      // (as the footswitches' rings)
 const hasScenes = () => state[SCN][SN.CUR] !== null;
 const parDb = (v) => v ? db((v - 96) / 2) : tr("Nada");
@@ -823,7 +852,7 @@ function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
                 4: [0, 568, 731, 0, 1], 5: [0, 36, 100, 1023], [CAB]: [0, 512], 6: new Array(ST.N).fill(0),
                 8: [129, 0, 0, 130, 0, 0, 131, 0, 0, 384, 0, 0, 600, 300],
-                [PAR]: [null, null, 84, 84, 0], [SCN]: [null, 1],
+                [PAR]: [null, null, 84, 84, 0], [SCN]: [null, 1], [KNB]: new Array(KN_MOVED + 1).fill(null),
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023, null, 0, 492, 0, 640, 0, 770, 0, 520, 520, 520, 520, null],
@@ -903,6 +932,7 @@ function onMidi(e) {
       } else { statsSeen = true; scheduleMeters(); }
     } else if (state[rx.block] && rx.param < state[rx.block].length && !pending.has(rx.block + "." + rx.param)) {
       state[rx.block][rx.param] = (rx.msb << 7) | v;
+      if (rx.block === KNB && rx.param === KN_MOVED) knobTurned(v);
       scheduleRender();
     }
   } else if (cc === CC.ENTRY) entry = { id: v, name: "" };
@@ -1364,6 +1394,7 @@ function control(id, P, label) {
   if (!P.toggle && !P.choices) {
     const k = knob(label || P.name, v, P.fmt, B.color, (x) => { setParam(id, P.p, x); for (const el of document.querySelectorAll("#panel [data-view]")) el.redraw(); }, P.max || 1023, DEFAULTS[id][P.p]);
     k.dataset.p = P.p;
+    byKnob(k, id, P.p);
     return k;
   }
   const d = document.createElement("div");
@@ -1371,6 +1402,7 @@ function control(id, P, label) {
   const opts = P.choices || [["OFF", 0], ["ON", 1]], now = P.choices ? (v < 512 ? 0 : 1) : v ? 1 : 0;
   d.innerHTML = `<div class="l">${P.name}</div><div class="seg">${opts.map(([t], k) => `<button class="toggle${k === now ? " on" : ""}" aria-pressed="${k === now}">${t}</button>`).join("")}</div>`;
   d.querySelectorAll("button").forEach((b, k) => { b.onclick = () => { setParam(id, P.p, opts[k][1]); render(); }; });
+  byKnob(d, id, P.p);
   return d;
 }
 
@@ -1385,7 +1417,7 @@ function renderPanel() {
   }
   if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
   const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], g = groups(), split = isSplit(g), at = groupOf(g, id), k = g[at].indexOf(id);
-  const key = JSON.stringify([lang, id, on, id === 20 && hasCuts(), hasScenes() && state[SCN][SN.COUNT] > 1, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
+  const key = JSON.stringify([lang, id, on, id === 20 && hasCuts(), state[KNB].slice(0, KN_MOVED), hasScenes() && state[SCN][SN.COUNT] > 1, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
   if (panel.lastKey === key) {
     for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
     for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
@@ -2243,7 +2275,7 @@ function renderPresets() {
 // cabinets: [{ name, data }] }. data: the bytes as the pedal's flash holds them (docs/TANKG.md), in base64; capture and
 // cabinet: places in the file's own lists, or null. Each piece carries its CRC-32, checked on both ways.
 const FILE_FORMAT = "tankg-fx-presets", FILE_VERSION = 1;
-const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752, A: 824, B: 856 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
+const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752, A: 824, B: 856, C: 884 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
 const ID_MODEL = 64, ID_IR = 96;                          // (the directory's numbers; a preset's is its slot)
 const magic = (b) => String.fromCharCode(...b.subarray(0, 4)), u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
 const nameAt = (b, at) => String.fromCharCode(...b.subarray(at, at + 16)).split("\0")[0];
@@ -2495,6 +2527,62 @@ function renderSwitches() {
   grid.append(slider(tr("Pulsación larga"), S[SW_LONG], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_LONG, v), 2000, 300));
   grid.append(slider(tr("Ventana de doble toque"), S[SW_DOUBLE], v => v + " ms", "#ccc", (v) => setParam(SWB, SW_DOUBLE, v), 600, 150));
 }
+// ---- the pedal's knobs ----
+// what a knob can move: the chain's blocks first, in their order, then the rest, and the two paths
+const onOff = (v) => tr(v ? "encendido" : "apagado");
+function knobParams(id) {
+  if (id === PAR) return [{ p: PAR_LEVEL, name: tr("Nivel del camino A"), fmt: parDb }, { p: PAR_LEVEL + 1, name: tr("Nivel del camino B"), fmt: parDb }, { p: PAR_INVERT, name: tr("Invertir la fase de B"), fmt: onOff }];
+  return [...BLOCKS[id].params.filter(P => !(id === 4 && P.p === 4) && !(id === 20 && P.p > 5 && !hasCuts()))      // (the capture's rate is not a knob's)
+    .map(P => ({ p: P.p, name: P.name, fmt: P.choices ? (v) => P.choices[v < 512 ? 0 : 1][0] : P.fmt })), { p: 0, name: tr("Encender / apagar"), fmt: onOff }];
+}
+function knobGroups() {
+  const list = chainList(), group = (id, name) => [name, knobParams(id).map(P => [id << 5 | P.p, P.name])];
+  return [["", [[0, tr("Nada")]]], ...list.map(id => group(id, BLOCKS[id].name)),
+    ...(state[PAR][PAR_A] === null ? [] : [group(PAR, tr("Caminos en paralelo"))]),
+    ...BLOCK_IDS.filter(id => !list.includes(id) && !lacks(id)).map(id => group(id, tr("{0} (fuera de la cadena)", BLOCKS[id].name)))];
+}
+const knobAt = (f) => f && (f >> 5 === PAR || BLOCKS[f >> 5]) ? knobParams(f >> 5).find(P => P.p === (f & 31)) : null;
+// the colours of the Tank-G's knob lights, to tell which is which
+const KNOB_COLORS = ["#eee", "#e5484d", "#9a6be0", "#9a6be0", "#4a8ff0", "#4a8ff0", "#4cc38a", "#4cc38a", ...new Array(6).fill("#e5484d"), "#eee"];
+let turned = 0, turnedTimer = null;
+function markTurned() { for (const c of document.querySelectorAll(".sw.kn")) c.classList.toggle("turned", Number(c.dataset.k) === turned); }
+function knobTurned(k) {
+  const first = k !== turned;
+  turned = k; clearTimeout(turnedTimer); turnedTimer = setTimeout(() => { turned = 0; markTurned(); }, 1500);
+  markTurned();
+  const card = document.querySelector(".sw.kn.turned");
+  if (first && card && tab === "knobs" && !listOpen(document.getElementById("knobs"))) card.scrollIntoView({ block: "nearest" });
+}
+function renderKnobs() {
+  const el = document.getElementById("knobs"), S = state[KNB];
+  if (listOpen(el)) return;
+  if (S[0] === null) { setHtml(el, `<p class="dim">${tr(out ? "El firmware del pedal no deja configurar los knobs: instala el último tankg_fx." : "Conecta el pedal para configurar sus knobs.")}</p>`); return; }
+  const groups = knobGroups(), list = chainList(), dot = (k) => pedalName() === "Tank-G" ? `<span class="dot" style="--c:${KNOB_COLORS[k - 1]}"></span>` : "";
+  const made = setHtml(el, `<div class="switches"><div class="sw kn" data-k="1" role="group" aria-label="Knob 1"><div class="letter">1 ${dot(1)}<output></output></div>${tr("Volumen general")}<p>${tr("Siempre el mismo")}</p></div>
+    ${S.slice(0, KN_MOVED).map((f, i) => { const k = i + 2, id = f >> 5;
+      return `<div class="sw kn" data-k="${k}" role="group" aria-label="Knob ${k}"><div class="letter">${k} ${dot(k)}<output></output></div>
+      <select data-p="${i}" aria-label="${tr("Función del knob {0}", k)}">${groups.map(([name, all]) => { const o = all.map(([x, t]) => `<option value="${x}"${x === f ? " selected" : ""}>${esc(t)}</option>`).join("");
+        return name ? `<optgroup label="${esc(name)}">${o}</optgroup>` : o; }).join("")}</select>
+      ${f ? `<p>${esc(id === PAR ? tr("Caminos en paralelo") : BLOCKS[id] ? BLOCKS[id].name : "?")}${id !== PAR && !list.includes(id) ? ": " + tr("su bloque no está en la cadena") : ""}</p>` : ""}</div>`; }).join("")}</div>
+    <p class="dim" style="margin-top:14px;max-width:80ch">${tr("Al cargar un preset, el valor es el del preset: el knob lo toma cuando lo giras, y salta a donde esté el knob. Con escenas, cambia la que está en uso. Para conservar la asignación, guarda el preset.")}</p>`);
+  if (made) {
+    for (const sel of el.querySelectorAll("select"))
+      sel.onchange = () => { const p = Number(sel.dataset.p), v = Number(sel.value); sel.blur(); S[p] = v; sendNow(KNB, p, v); render(); };
+    markTurned();
+  }
+  for (const c of el.querySelectorAll(".sw.kn")) {
+    const k = Number(c.dataset.k), f = k > 1 ? S[k - 2] : 0, P = knobAt(f);
+    c.querySelector("output").textContent = k === 1 ? pct(state[0][0]) : P ? P.fmt(state[f >> 5][P.p]) : "";
+  }
+}
+// a parameter's control in its block says which of the pedal's knobs moves it
+function byKnob(el, id, p) {
+  const ks = state[KNB].slice(0, KN_MOVED).flatMap((f, i) => f && f === (id << 5 | p) ? [i + 2] : []);
+  if (!ks.length) return;
+  const b = document.createElement("span");
+  b.className = "byk"; b.textContent = "K" + ks.join(" K"); b.title = tr("Lo mueve el knob {0} del pedal", ks.join(", "));
+  el.querySelector(".l").append(b);
+}
 // ---- the lights: drawn as the pedal shows them (the same sums as examples/tankg_fx/fx_light.c) ----
 const lights = () => state[LGT][0] === null ? LIGHT_DEFAULTS : state[LGT];
 function setLight(p, v) { if (state[LGT][0] === null) state[LGT] = [...LIGHT_DEFAULTS]; setParam(LGT, p, v); }
@@ -2558,7 +2646,7 @@ function ringOf(s) {
   return ["#000000", false];
 }
 const KNOB_LED = ["#ffffff", "#ff4a1c", "#a05cff", "#a05cff", "#2f7bff", "#2f7bff", "#35e05a", "#35e05a", "#ff4a1c", "#ff4a1c", "#ff4a1c", "#ff4a1c", "#ff4a1c", "#ff4a1c", "#ffffff"];
-const usedKnobs = () => 1;                                  // (knob 1, the volume: the one that does something)
+const usedKnobs = () => state[KNB].slice(0, KN_MOVED).reduce((m, f, i) => f ? m | 2 << i : m, 1);   // (knob 1, the volume, always does something)
 let lightsAt = 0, lightsEl = null, lightsRaf = 0;
 const animateLights = () => { if (!lightsRaf) lightsRaf = requestAnimationFrame(drawLights); };
 function drawLights(t) {
@@ -2646,7 +2734,7 @@ function switchFor(id) {
 }
 
 const SECTIONS = { chain: () => { renderScenes(); renderLibrary(); renderPanel(); renderChain(); }, presets: renderPresets, models: renderModels, irs: renderIrs,
-                   switches: renderSwitches, lights: renderLights, tuner: renderTuner, system: renderGlobal };
+                   switches: renderSwitches, knobs: renderKnobs, lights: renderLights, tuner: renderTuner, system: renderGlobal };
 function render() { renderBar(); SECTIONS[tab](); renderMeters(); }
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => showTab(b.dataset.tab);
 

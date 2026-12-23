@@ -100,7 +100,7 @@ try {
   await one.evaluate(() => { setParam(20, 9, 0); setParam(20, 14, 9); setParam(20, 17, 8); setParam(20, 18, 7); flush(); storeCmd(SC.PRESET_LOAD, 1); });
   await until(one, () => state[11][0] === 0 && state[20][9] === 0 && state[20][14] === 520 && state[20][17] === 111 && state[20][18] === 500 && state[20][7] > 800);
   await one.evaluate(() => sceneCmd(SN.CUR, 1)); await until(one, (s) => state[20].join() === s, set);
-  const b = await piece(one, 1); assert.equal(b.length, 856);
+  const b = await piece(one, 1); assert.equal(b.length, 884);
   await one.evaluate(async () => {                           // the same as TGP9, from before the cuts
     const b = (await readPiece(1, "x", () => {})), old = b.slice(0, 752);
     old.set(b.slice(308, 308 + 148), 308); old.fill(255, 456);

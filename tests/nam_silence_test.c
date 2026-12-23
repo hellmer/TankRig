@@ -3,7 +3,7 @@
 /* The whole chain with NAM on, on a computer: silence in must give silence out (not the model's constant and the
  * whistle of its rounding), and the first note after it must come through whole.
  *   gcc -m32 -O2 -fno-strict-aliasing -Iexamples/tankg_fx tests/nam_silence_test.c $(ls examples/tankg_fx/fx_*.c |
- *      grep -v 'store\|switch\|view\|scene') -lm -o /tmp/ns && /tmp/ns */
+ *      grep -v 'store\|switch\|view\|scene\|knob') -lm -o /tmp/ns && /tmp/ns */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Knobs 2 to 15 can be given a function in `tankg_fx`** (tried on a computer only, not yet on a pedal): in the editor's new «Knobs» section, any
+  parameter of a block, its switch, or the parallel paths' levels, for each preset; without one they do nothing, as before, and knob 1
+  is always the master volume. A knob takes its parameter over when it is turned, not when a preset loads. Turning one marks it in the
+  editor. **Presets saved from now on (`TGPC`) are not read by older firmware or an older editor**; older presets load as before, with no functions.
 - **The lights of `tankg_fx` can be set in the editor** (tried on a computer only, not yet on a pedal): ten animations for the knob LEDs, over the knobs
   chosen (each LED has a fixed colour and only goes on or off), eight modes for the footswitches' rings, their brightness, and a
   colour of one's own for each switch. The editor draws the pedal with them. They are the same in every preset, and saved in

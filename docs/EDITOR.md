@@ -19,7 +19,7 @@ puntos de los cortes también se arrastran, y la rueda sobre uno cambia su ancho
 El botón de «Automático» apaga los cortes automáticos (pone su profundidad a 0) y los vuelve a encender como estaban; los fijos siguen.
 
 Está separado en secciones: **Cadena** (la lista con todos los bloques a la izquierda; la cadena y los controles del bloque
-elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pantallas** (las IR), **Pedales**, **Afinador** y **Sistema** (volumen, segundo
+elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pantallas** (las IR), **Pedales**, **Knobs**, **Afinador** y **Sistema** (volumen, segundo
 núcleo y carga). Arriba quedan siempre el preset en uso, el volumen y el mute; abajo, la conexión, la CPU y la memoria.
 
 Un bloque de la lista se añade al final con un clic, o en un sitio concreto arrastrándolo. Los mandos se giran arrastrando
@@ -57,6 +57,18 @@ delay y la reverb siguen y los mandos van a su sitio sin saltos.
 El delay cambia de tiempo como al girar su knob: deslizando el tono, como una cinta.
 
 **Al volver a un firmware sin escenas, sin el compresor o sin el Tube Screamer**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
+
+## Knobs del pedal
+
+En **Knobs** se elige qué mueve cada knob del 2 al 15: cualquier mando de un bloque, su encendido, o los niveles y la fase de los
+caminos en paralelo. Sin función no hacen nada; el 1 es siempre el volumen general. Al girar un knob, su recuadro se marca. En el
+panel de cada bloque, el mando que mueve un knob lleva su número (K2).
+
+- La asignación va con cada preset: hay que guardarlo para conservarla. Es la misma en todas sus escenas.
+- Al cargar un preset o cambiar de escena, el valor es el guardado: el knob lo toma cuando lo giras (algo más de un 1 %), y salta a
+  donde esté el knob. Si mueves ese mando en la página, el knob lo suelta hasta que lo vuelvas a girar.
+- Lo que mueves con un knob cambia la escena en uso, como lo que tocas en la página.
+- El ajuste de 48 kHz de NAM no se puede asignar: es de la captura.
 
 ## Presets en archivos
 
@@ -270,6 +282,10 @@ dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada p
 (desde el formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
 actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay
 ahora, con los tiempos, se guarda además en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
+
+Bloque 12: los knobs (examples/tankg_fx/fx_knob.h). Parámetros 0 a 13: qué hace el knob 2 a 15, `bloque << 5 | parámetro` con los números
+de la tabla de abajo; 0 nada. El pedal rechaza lo que no va en las escenas (la cadena, la captura y sus 48 kHz, el bloque 0). 14 (solo del
+pedal): el knob que se acaba de girar, 2..15, tenga función o no. Un firmware anterior no manda este bloque.
 
 Bloque 24, lectura y escritura: las luces (examples/tankg_fx/fx_light.h), iguales en todos los presets. 0 animación de los
 LED de los knobs (0 apagados, 1 fijos, 2 recorrido, 3 ida y vuelta, 4 llenar y vaciar, 5 parpadeo, 6 alternos, 7 al azar,

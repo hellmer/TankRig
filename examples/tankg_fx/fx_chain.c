@@ -29,6 +29,7 @@
  * buffers (a new order alone moves nothing), one that arrives or moves starts silent (lay_go). fx_set refuses a chain whose
  * blocks do not fit (and the audio keeps the old chain if it ever sees one: a torn read of the slots). */
 #include "fx_chain.h"
+#include "fx_knob.h"
 #include "fx_dsp.h"
 #include "fx_reverb.h"
 #include "fx_nam.h"
@@ -64,7 +65,7 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
     [FX_COMP] = {0, 409, 387, 665, 512, 460},   /* -30 dBFS, 4:1, 10 ms, 200 ms, +8 dB */
     [FX_TS] = {0, 512, 512, 640, 1023},         /* all wet */
 };
-const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N, [FX_SCENE] = 2,
+const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N, [FX_SCENE] = 2, [FX_KNOBS] = KN_N,
                                        [FX_LOFI] = M_N, M_N, M_N, EQ_N, DR_N, M_N, TS_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
@@ -75,7 +76,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_NAM] = {1, 1023, 1023, 0, 1},           /* (loaded: read only, fx_poll sets it) */
     [FX_PITCH] = {1, 48, 200, 1023},
     [FX_PAR] = {(1u << FX_SLOTS) - 1u, (1u << FX_SLOTS) - 1u, PAR_LEVEL_MAX, PAR_LEVEL_MAX, 1},
-    [FX_IR] = {1, 1023},                        /* (the scenes: 0, fx_scene.c sets them) */
+    [FX_IR] = {1, 1023},                        /* (the scenes and the knobs: 0, fx_scene.c and fx_knob.c set them) */
 #define MFX_MAX {1, 1023, 1023, 1023, 1023, 1023}
     [FX_LOFI] = MFX_MAX,
     [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_COMP] = MFX_MAX,
@@ -239,7 +240,7 @@ static uint32_t chain_bits(const uint32_t *slot, uint32_t par)
 
 int fx_set(uint32_t block, uint32_t param, uint32_t v)
 {
-    if (block >= FX_BLOCKS || block == FX_SCENE || param >= fx_nparams[block] || v > fx_pmax[block][param])
+    if (block >= FX_BLOCKS || block == FX_SCENE || block == FX_KNOBS || param >= fx_nparams[block] || v > fx_pmax[block][param])
         return 0;
     if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS) {
         uint32_t s;

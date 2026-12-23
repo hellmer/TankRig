@@ -135,7 +135,7 @@ try {
   assert.deepEqual(await one.$$eval(".plan select", (l) => l.map((x) => x.value)), ["1", "4", "9"]);
   if (shots) await one.screenshot({ path: path.join(shots, "importar-en.png") });
   await one.click(".plan .no"); assert.equal(await one.locator(".plan").count(), 0);
-  assert.deepEqual((await one.evaluate(() => lacking)).filter((t) => !["Mute", "Tank-G FX", "Bluetooth", "Presets", "CPU"].includes(t)), []);
+  assert.deepEqual((await one.evaluate(() => lacking)).filter((t) => !["Mute", "Tank-G FX", "Bluetooth", "Presets", "Knobs", "CPU"].includes(t)), []);
   await one.evaluate(() => { hasFiles = false; render(); });
   assert.match(await one.textContent("#preset-files"), /install the latest tankg_fx/);
   assert.equal(await one.locator(".exp").count(), 0);

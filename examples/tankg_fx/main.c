@@ -9,10 +9,10 @@
  * parameters, each with up to four scenes (fx_scene.c); the last preset loaded or saved comes back at power-up
  * (fx_store.c).
  *   knob 1             master volume (fully clockwise: unity)
- *   knobs 2..15        nothing
+ *   knobs 2..15        set in the editor, for each preset: a parameter of a block (fx_knob.c); by default, nothing
  *   footswitches       set in the editor (fx_switch.c: tap, double tap, long press, momentary); by default
  *                      A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
- * A knob takes over its parameter when it is turned: until then the editor's value stays.
+ * A knob takes over its parameter when it is turned: until then the editor's or the preset's value stays.
  * The editor can be on USB or on Bluetooth LE (runtime/gx_ble.c; from a phone, docs/EDITOR.md).
  * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows the chain and the input and
  * output peaks (0..8388607, full scale) since the last line; 'b' + Enter: Bluetooth off / on until the next start.
@@ -35,6 +35,7 @@
 #include "fx_switch.h"
 #include "fx_light.h"
 #include "fx_scene.h"
+#include "fx_knob.h"
 #include "fx_tuner.h"
 #include "fx_hum.h"
 
@@ -558,6 +559,11 @@ static void ed_message(uint32_t link, uint32_t pkt)
             scene_cmd(param, val);
             break;
         }
+        if (block == FX_KNOBS) {
+            if (!kn_set(param, val) && param < KN_N)
+                ed_mark(block, param);
+            break;
+        }
         if (fx_set(block, param, val)) {
             if (block == FX_GLOBAL && param >= G_SLOT1 && param < G_SLOT1 + FX_SLOTS)
                 ed_dirty[FX_GLOBAL] |= ((1u << FX_SLOTS) - 1u) << G_SLOT1;   /* (a swap) */
@@ -596,11 +602,7 @@ static void ed_receive(void)
 }
 
 /* ---- knobs, footswitches ---- */
-static const struct { uint8_t knob, block, param; } knob_map[] = {
-    {0, FX_GLOBAL, G_VOLUME},
-};
-#define KNOBS_USED (sizeof knob_map / sizeof knob_map[0])
-static uint32_t held[KNOBS_USED], last[KNOBS_USED];
+static uint32_t held[KNOBS + 1u], last_volume = 0xFFFFu;   /* (knob 1's first reading sets the volume) */
 static volatile int32_t peak_in, peak_out;
 static volatile int32_t light_peak;             /* the output's, since the lights last looked */
 
@@ -608,7 +610,6 @@ static int fx_ok;                               /* 0: a block's memory size disa
 
 static void app_init(void)
 {
-    uint32_t i;
     fx_ok = fx_init() && scene_init();
     fs_defaults();
     st_cfg_boot(fs_cfg, sizeof fs_cfg);         /* the saved footswitch settings, if any */
@@ -625,8 +626,6 @@ static void app_init(void)
         wdt_boot = 1;
         fx_p[FX_NAM][P_ON] = 0;
     }
-    for (i = 0; i < KNOBS_USED; i++)
-        last[i] = 0xFFFFu;
 }
 
 static int32_t mag(int32_t v) { return v < 0 ? -v : v; }
@@ -762,7 +761,7 @@ static void lights_poll(uint32_t now_ms)
     peak = (uint32_t)light_peak;
     light_peak = 0;
     lt_tick(now_ms, peak, 40u + 1140u * (v * v / 1023u) / 1023u);   /* (the delay's time, fx_chain.c) */
-    knob_lights = lt_knobs(1u);                 /* (knob 1, the volume, is the one that does something) */
+    knob_lights = lt_knobs(kn_mask());
     for (sw = 0; sw < FS_SWITCHES; sw++) {
         static const uint8_t red[3] = {0xFF, 0, 0}, white[3] = {0xC0, 0xC0, 0xC0}, yellow[3] = {0xFF, 0xC0, 0}, cyan[3] = {0, 0xC0, 0xFF};
         const uint32_t a = fs_cfg[sw * FG_N + FG_TAP], t = a >> 7, arg = a & 0x7Fu;
@@ -829,14 +828,16 @@ static void app_poll(uint32_t now_ms)
         }
         st_cfg_save(fs_cfg, sizeof fs_cfg);
     }
-    if (!settled && now_ms > 300u)          /* the knobs' first readings set their parameters */
+    if (!settled && now_ms > 300u)
         settled = 1;
-    for (i = 0; settled && i < KNOBS_USED; i++) {
-        uint32_t v = gx_knob_steady(&held[i], gx_in.knob[knob_map[i].knob]);
-        if (v != last[i]) {
-            last[i] = v;
-            fx_set(knob_map[i].block, knob_map[i].param, v);
-            ed_mark(knob_map[i].block, knob_map[i].param);
+    for (i = 0; settled && i <= KNOBS; i++) {
+        const uint32_t v = gx_knob_steady(&held[i], gx_in.knob[i]);
+        if (i)
+            kn_turn(i - 1u, v);                 /* what the preset says (fx_knob.c) */
+        else if (v != last_volume) {            /* knob 1: always the volume */
+            last_volume = v;
+            fx_set(FX_GLOBAL, G_VOLUME, v);
+            ed_mark(FX_GLOBAL, G_VOLUME);
         }
     }
     {

@@ -16,6 +16,7 @@
 #include "fx_chain.h"
 #include "fx_biquad.h"
 #include "fx_ir.h"
+#include "fx_knob.h"
 #include "fx_nam.h"
 #include "fx_scene.h"
 #include "fx_store.h"

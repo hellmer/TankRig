@@ -204,7 +204,7 @@ anterior, con la misma entrada.
 5. Mirar el bucle interior en ensamblador: sin spills, instrucciones por operación anotadas en el comentario.
 6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 5 medidores sin usar y cada
    bloque gasta 2 (`stats_dirty` es de 64 bits): dos bloques más.
-7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 856 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
+7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 884 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
    total, y otros tantos de RAM; las páginas de más también ocupan RAM (`page` en fx_store.c). Cambiar el formato pide número nuevo
-   (`TGPB` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
+   (`TGPC` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
 8. Si el bucle principal estrena arrays locales grandes, `tools/stack_use.py`.

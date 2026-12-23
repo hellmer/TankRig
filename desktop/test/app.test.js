@@ -46,7 +46,7 @@ function fakePedal() {
 }
 
 // words that are the same in every language
-const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "Tube Screamer", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
+const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Knobs", "Bluetooth", "Overdrive", "Tube Screamer", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
               "Drive", "Decay", "Predelay", "Cents", "Bits"];
 
 (async () => {
@@ -142,7 +142,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "
     await page.selectOption("#mom0", String(2 << 7 | 18));
     assert.equal(await sw(), `${2 << 7 | 18} 0 0`);
     assert.equal(await shown(), `0, 0 off, 0 off, ${2 << 7 | 18}`);
-    assert.deepEqual(await page.evaluate(() => pedal.sent.slice(-4)), ["191 99 8", "191 98 0", "191 6 2", "191 38 18"]);
+    assert.deepEqual(await page.evaluate(() => pedal.sent.filter((m) => !m.startsWith("191 32 ")).slice(-4)), ["191 99 8", "191 98 0", "191 6 2", "191 38 18"]);
     if (shot) await page.screenshot({ path: shot.replace(/(\.png)?$/, "-pedales.png") });
     await page.selectOption("#sw0", String(1 << 7 | 17));      // (a tap again: no longer momentary)
     assert.equal(await shown(), `${1 << 7 | 17}, 0, 0, 0`);
@@ -161,7 +161,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "
     });
     for (const l of await page.evaluate(() => Object.keys(LANGS).filter((k) => k !== "es"))) {
       await page.selectOption("#lang", l);
-      for (const t of ["presets", "models", "irs", "switches", "tuner", "system", "chain"]) await page.click(`nav [data-tab="${t}"]`);
+      for (const t of ["presets", "models", "irs", "switches", "knobs", "lights", "tuner", "system", "chain"]) await page.click(`nav [data-tab="${t}"]`);
       for (const id of await page.$$eval(".block", (b) => b.map((x) => x.dataset.id))) await page.click(`.block[data-id="${id}"] .name`);
       await page.evaluate(() => JSON.stringify(BLOCKS));       // (the names of the blocks that are out too)
       // the messages that did not come up here, from the source: the strings with letters only Spanish has, and what tr() gets

@@ -5,7 +5,7 @@
  * audio block, against one that stands still (all at once): the same sound once settled, no clicks, the pool never
  * over its size, and changes that arrive half way through a swap end in the last chain asked for.
  *   gcc -m32 -O2 -fno-strict-aliasing -Iexamples/tankg_fx tests/switch_test.c $(ls examples/tankg_fx/fx_*.c |
- *      grep -v 'store\|switch\|view\|scene') -lm -o /tmp/sw && /tmp/sw */
+ *      grep -v 'store\|switch\|view\|scene\|knob') -lm -o /tmp/sw && /tmp/sw */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

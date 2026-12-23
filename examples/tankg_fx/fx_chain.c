@@ -38,6 +38,7 @@
 #include "fx_tuner.h"
 #include "fx_hum.h"
 #include "fx_ir.h"
+#include "fx_view.h"
 
 #define DLY_LEN 52992u                          /* 1.2 s at 44.1 kHz */
 #define DLY_MIN 0.04f                           /* seconds */
@@ -599,13 +600,26 @@ static void par_take(uint32_t frames, uint32_t was, uint32_t now, uint32_t two_s
         for (n = 0; n < frames; n++) buf_r[n] = buf_l[n];
 }
 
+/* the editor's view of a block (fx_view.h): the left side before and after it, until the capture is full */
+static uint32_t view_at;
+static void grab(int16_t *to, uint32_t frames)
+{
+    uint32_t n;
+    for (n = 0; n < frames && view_at + n < VIEW_N; n++) {
+        float v = buf_l[n] * 32767.0f;
+        to[view_at + n] = (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
+    }
+}
+
 static void run_slots(uint32_t slots, uint32_t frames)
 {
+    const uint32_t look = view_full ? 0u : view_block;
     uint32_t s;
     for (s = 0; s < FX_SLOTS; s++) {
         uint32_t t0;
         if (!(slots >> s & 1u))
             continue;
+        if (look && order[s] == look) grab(view_pre, frames);
         t0 = fx_ticks();
         switch (order[s]) {
         case FX_OD: overdrive(frames); break;
@@ -618,6 +632,11 @@ static void run_slots(uint32_t slots, uint32_t frames)
         default: mfx_block(order[s], buf_l, buf_r, frames, &stereo); break;
         }
         fx_block_ticks[order[s]] += fx_ticks() - t0;
+        if (look && order[s] == look) {
+            grab(view_post, frames);
+            view_at += frames;
+            if (view_at >= VIEW_N) { view_at = 0; view_full = 1; }
+        }
     }
 }
 

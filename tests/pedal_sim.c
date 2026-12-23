@@ -3,9 +3,12 @@
 /* The pedal on a computer, for the editor's tests: the firmware's own chain, store and MIDI protocol (the part of main.c
  * that speaks it, cut out by the test as ed_protocol.inc) with a simulated flash. Standard input and output carry the
  * messages, two bytes each: the controller and its value. With an argument, over the Bluetooth link instead of USB.
+ * With TONE in the environment something plays; if not, silence.
  * Built and run by tests/pedal_page.mjs. */
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -67,6 +70,10 @@ int st_hw_read(uint32_t off, uint8_t *dst, uint32_t n) { if (!allowed(off, n)) _
 void st_hw_sync(void)
 {
     static int32_t in[256], out[256];
+    static uint32_t at;
+    uint32_t n;
+    if (getenv("TONE"))                         /* a -12 dBFS sine, 300 Hz */
+        for (n = 0; n < 128u; n++, at++) in[2 * n] = in[2 * n + 1] = (int32_t)(2097152.0 * sin(at % 147u * 6.283185307 / 147.0));
     load.blocks++;
     fx_process(in, out, 128);
 }

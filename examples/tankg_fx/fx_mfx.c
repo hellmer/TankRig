@@ -6,7 +6,6 @@
 #include "fx_multi.h"
 #include "fx_chain.h"
 #include "fx_dsp.h"
-#include "fx_view.h"
 
 #define FRAMES_MAX 128u
 #define N_MFX (FX_BLOCKS - FX_MFX_FIRST)
@@ -52,7 +51,7 @@ static void run(uint32_t i, void *st, float *l, float *r, uint32_t frames, const
         effect[i]->process(st, l, r, frames, k);
 }
 
-static void block_run(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *stereo)
+void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *stereo)
 {
     const float k = 1.0f / 1023.0f;
     const uint32_t i = block - FX_MFX_FIRST;
@@ -110,28 +109,5 @@ static void block_run(uint32_t block, float *l, float *r, uint32_t frames, uint8
         }
         m->on = on_t;
         m->mix = mix_t;
-    }
-}
-
-/* the editor's view (fx_view.h): the left side before and after the block, until the capture is full */
-static uint32_t view_at;
-static void grab(int16_t *to, const float *x, uint32_t frames)
-{
-    uint32_t n;
-    for (n = 0; n < frames && view_at + n < VIEW_N; n++) {
-        float v = x[n] * 32767.0f;
-        to[view_at + n] = (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
-    }
-}
-
-void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *stereo)
-{
-    const int look = block == view_block && !view_full;
-    if (look) grab(view_pre, l, frames);
-    block_run(block, l, r, frames, stereo);
-    if (look) {
-        grab(view_post, l, frames);
-        view_at += frames;
-        if (view_at >= VIEW_N) { view_at = 0; view_full = 1; }
     }
 }

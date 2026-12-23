@@ -234,7 +234,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 28 | (al pedal) borra el nombre del próximo guardado (máx. 16 caracteres) |
 | 30 | (del pedal) preset en uso (`127`: ninguno) |
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
-| 32 | (del editor) mirar el bloque `v` (17..22; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
+| 32 | (del editor) mirar el bloque `v` (cualquiera de la cadena; un firmware anterior al 2026-12-23 solo mira del 17 al 22; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
 | 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia |
 | 35 | (del pedal) pantalla (IR) en uso (`127`: ninguna). Un firmware sin el bloque Pantalla no lo manda, y el editor no lo ofrece |
 | 36 | (al pedal) empieza la subida de una IR al hueco `v` (0..7) |

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Every block has the level meter in `tankg_fx`'s editor** (tried on a computer only, not yet on a pedal): the panel of whichever block is open shows the
+  signal going in and coming out, which only the gate, the fuzz, the equaliser, the resonance remover, the compressor and the Tube
+  Screamer had. Only the open block is measured, as before. With an older firmware the other blocks say there is no data.
 - **Only knob 1 (master volume) does something in `tankg_fx`**: knob 10 no longer moves the reverb's mix, which is set in the editor.
 - **Over Bluetooth the pedals are called «Tank-G» and «Tank-B»**, and say so in every advertisement, not only when asked. Their Bluetooth address
   changes once, so a phone sees them as new and does not show a name it had kept.

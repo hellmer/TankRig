@@ -1308,7 +1308,7 @@ function renderPanel() {
   if (B.cab) panel.append(irPicker());
   if (B.eqGraph) panel.append(eqGraph());
   if (id === 20) panel.append(specGraph());
-  if (id >= 17 && id <= TS) panel.append(levelMeter());
+  panel.append(levelMeter());
   const box = document.createElement("div");
   if (B.groups) {
     box.className = "groups";
@@ -1323,6 +1323,7 @@ function renderPanel() {
     for (const P of B.params) box.append(control(id, P));
   }
   panel.append(box);
+  askView();
 }
 
 // the NAM block's capture: any of the pedal's, and the way to load more
@@ -1441,10 +1442,13 @@ function gotView(r) {
   for (const el of document.querySelectorAll("[data-view]")) el.redraw();
 }
 function viewFresh(b) { return view && view.block === b && performance.now() - view.t < 1500; }
-setInterval(() => {
-  const want = out && protoVersion >= 4 && tab === "chain" && selected >= 17 && selected <= TS ? selected : 0;
+function askView() {
+  const want = out && protoVersion >= 4 && tab === "chain" ? selected : 0;
   if (out && (want || viewAsked)) { out.send([0xB0 | CH, CC.VIEW, want]); viewAsked = want; }
   if (!want) view = null;
+}
+setInterval(() => {
+  askView();
   for (const el of document.querySelectorAll("[data-view]")) el.redraw();   // (a view that went stale fades)
 }, 1000);
 

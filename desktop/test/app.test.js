@@ -46,7 +46,7 @@ function fakePedal() {
 }
 
 // words that are the same in every language
-const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
+const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Bluetooth", "Overdrive", "Tube Screamer", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
               "Drive", "Decay", "Predelay", "Cents", "Bits"];
 
 (async () => {

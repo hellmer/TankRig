@@ -246,7 +246,7 @@
   </section>
   <section id="s-switches" hidden>
     <h2>Pedales</h2>
-    <p class="intro">Qué hace cada pedal del Tank-G al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.</p>
+    <p class="intro">Qué hace cada pedal al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.</p>
     <div id="switches"></div>
   </section>
   <section id="s-tuner" hidden>
@@ -291,7 +291,7 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "El que ya tiene": "The one it has",
     "Capturas NAM": "NAM captures",
     "Amplificadores capturados que usa el bloque NAM. Valen los archivos .nam de tipo A2; se guardan en el pedal con su nombre, su salida y su ajuste de 48 kHz.": "Captured amps for the NAM block. It takes .nam files of type A2; the pedal keeps each one with its name, its output level and its 48 kHz setting.",
-    "Qué hace cada pedal del Tank-G al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.": "What each footswitch of the Tank-G does. It is saved with each preset, except the actions that change preset: those are the same in all of them, so your feet can always get you out of one.",
+    "Qué hace cada pedal al pisarlo. Se guarda con cada preset, salvo las acciones de cambiar de preset, que son iguales en todos para que siempre puedas salir de uno con los pies.": "What each footswitch does. It is saved with each preset, except the actions that change preset: those are the same in all of them, so your feet can always get you out of one.",
     "Mientras está encendido, la salida queda en silencio. Cualquier pedal lo apaga.": "While it is on, the output is silent. Any footswitch turns it off.",
     "Ajustes generales y lo que está gastando el pedal.": "General settings, and what the pedal is using.",
     "Sin conectar": "Not connected",
@@ -364,8 +364,8 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "El pedal está ocupado con la flash: vuelve a enviarlo en un momento": "The pedal is busy with its flash: send it again in a moment",
     "El pedal rechazó el modelo (llegó incompleto o no es A2 Lite)": "The pedal rejected the model (it arrived incomplete or is not A2 Lite)",
     "El firmware del pedal es antiguo (protocolo v{0}): instala el último tankg_fx": "The pedal's firmware is old (protocol v{0}): install the latest tankg_fx",
-    "Conectado al Tank-G (protocolo v{0})": "Connected to the Tank-G (protocol v{0})",
-    "Conectado al Tank-G: estado leído": "Connected to the Tank-G: state read",
+    "Conectado al {1} (protocolo v{0})": "Connected to the {1} (protocol v{0})",
+    "Conectado al {0}: estado leído": "Connected to the {0}: state read",
     "Bluetooth: reintentando…": "Bluetooth: trying again…",
     "Conectando por Bluetooth…": "Connecting over Bluetooth…",
     "No he podido conectar por Bluetooth: acércate al pedal, comprueba que está encendido y pulsa «Conectar».": "Could not connect over Bluetooth: get closer to the pedal, check that it is on and press “Connect”.",
@@ -375,7 +375,7 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Pedal desconectado: en cuanto vuelva me conecto solo": "Pedal disconnected: it will reconnect by itself when it is back",
     "Pedal desconectado": "Pedal disconnected",
     "El pedal no contesta: ¿tiene el firmware tankg_fx?": "The pedal doesn't answer: does it have the tankg_fx firmware?",
-    "No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx.": "Tank-G not found: connect it over USB, with the tankg_fx firmware.",
+    "No encuentro el Tank-G ni el Tank-B: conéctalo por USB con el firmware tankg_fx.": "No Tank-G or Tank-B found: connect it over USB, with the tankg_fx firmware.",
     "Conectado a {0}, leyendo…": "Connected to {0}, reading…",
     "Desconectado: el pedal está libre": "Disconnected: the pedal is free",
     "Safari y Chrome no pueden usar Bluetooth en iOS: abre esta página en la app Bluefy (gratis en la App Store).": "Safari and Chrome can't use Bluetooth on iOS: open this page in the Bluefy app (free in the App Store).",
@@ -837,9 +837,11 @@ function onMidi(e) {
     pendingSlot = null;
     if (v !== 1) { namName = ""; localStorage.removeItem("tankg-nam-name"); }
     scheduleRender();
-  } else if (cc === CC.HELLO) { protoVersion = v; setStatus(v < 4 ? "bad" : "ok", v < 4 ? "El firmware del pedal es antiguo (protocolo v{0}): instala el último tankg_fx" : "Conectado al Tank-G (protocolo v{0})", v); }
-  else if (cc === CC.DUMP && v === 2) setStatus("ok", "Conectado al Tank-G: estado leído");
+  } else if (cc === CC.HELLO) { protoVersion = v; setStatus(v < 4 ? "bad" : "ok", v < 4 ? "El firmware del pedal es antiguo (protocolo v{0}): instala el último tankg_fx" : "Conectado al {1} (protocolo v{0})", v, pedalName()); }
+  else if (cc === CC.DUMP && v === 2) setStatus("ok", "Conectado al {0}: estado leído", pedalName());
 }
+
+const pedalName = () => /tank-b/i.test(out ? out.name : "") ? "Tank-B" : "Tank-G";
 
 // ---- Bluetooth LE: the pedal's BLE-MIDI service, as a pair of ports like Web MIDI's ----
 const BLE_SERVICE = "03b80e5a-ede8-4b33-a751-6ce34ec4c700", BLE_IO = "7772e5db-3868-4112-a1a9-f2669d106bf3";
@@ -979,9 +981,9 @@ function hello(tries) {
   }, 1500);
 }
 function openPedal(quiet) {
-  const pick = (ports) => [...ports.values()].find(p => p.state === "connected" && /tank-g/i.test(p.name));
+  const pick = (ports) => [...ports.values()].find(p => p.state === "connected" && /tank-[gb]/i.test(p.name));
   const o = pick(access.outputs), i = pick(access.inputs);
-  if (!o || !i) { if (!quiet) setStatus("bad", "No encuentro el Tank-G: conéctalo por USB con el firmware tankg_fx."); return; }
+  if (!o || !i) { if (!quiet) setStatus("bad", "No encuentro el Tank-G ni el Tank-B: conéctalo por USB con el firmware tankg_fx."); return; }
   use(o, i);
 }
 function use(o, i) {

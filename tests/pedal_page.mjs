@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 tankg-fw contributors
 // For the editor's tests: the editor in Chromium against the firmware's own store and protocol, compiled for the computer
-// (tests/pedal_sim.c). Needs gcc with -m32, and playwright.
+// (tests/pedal_sim.c); PEDAL=Tank-B: under that pedal's name. Needs gcc with -m32, and playwright.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -30,7 +30,7 @@ function ports(ble) {
   let left = [];                                             // (half a message may come)
   const messages = (bytes) => { left.push(...bytes); const l = []; while (left.length >= 2) l.push([0xBF, ...left.splice(0, 2)]); return l; };
   if (!ble) {
-    const port = () => ({ name: "Tank-G FX MIDI 1", state: "connected", close: () => Promise.resolve() }), input = port(), output = port();
+    const port = () => ({ name: window.pedalName + " FX MIDI 1", state: "connected", close: () => Promise.resolve() }), input = port(), output = port();
     let queue = [];
     output.send = (m) => { if (!queue.length) queueMicrotask(() => { toPedal(queue); queue = []; }); queue.push(m[1], m[2]); };
     window.fromPedal = (bytes) => { for (const data of messages(bytes)) if (input.onmidimessage) input.onmidimessage({ data: window.spoil ? spoil(data) : data }); };
@@ -39,7 +39,7 @@ function ports(ble) {
     return;
   }
   delete Navigator.prototype.requestMIDIAccess;
-  const io = new EventTarget(), device = Object.assign(new EventTarget(), { name: "Tank-G FX" });
+  const io = new EventTarget(), device = Object.assign(new EventTarget(), { name: window.pedalName + " FX" });
   io.startNotifications = async () => io;
   io.writeValueWithResponse = async (d) => { const l = []; bleUnpack(d, (m) => l.push(m[1], m[2])); await toPedal(l); };
   window.fromPedal = (bytes) => { const l = messages(bytes); while (l.length) { const [d, n] = blePacket(l, 182, 5); l.splice(0, n); io.value = new DataView(d.buffer); io.dispatchEvent(new Event("characteristicvaluechanged")); } };
@@ -56,6 +56,7 @@ export async function editor(ble, options) {
   open.push(p);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.exposeFunction("toPedal", (l) => { p.stdin.write(Buffer.from(l)); });
+  await page.addInitScript((n) => { window.pedalName = n; }, process.env.PEDAL || "Tank-G");
   await page.addInitScript(ports, ble);
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   let bytes = [], going = false;                             // (what comes while the page takes the last goes together)
@@ -68,6 +69,7 @@ export async function editor(ble, options) {
   });
   await page.click("#connect");
   await page.waitForFunction(() => /estado leído/.test(document.getElementById("status").textContent), null, { timeout: 20000 });
+  assert.ok((await page.textContent("#status")).includes(process.env.PEDAL || "Tank-G"));
   return page;
 }
 export const said = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector(".file-state")?.textContent), re.source, { timeout: 60000 });

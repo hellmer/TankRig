@@ -98,9 +98,11 @@ static int gx_ble_receive(uint32_t *pkt)
     return 1;
 }
 
-/* a static random address (Core Vol 6 Part B 1.3.2.1: top bits 11) from the flash's unique ID: the same every time */
+/* a static random address (Core Vol 6 Part B 1.3.2.1: top bits 11) from the flash's unique ID and the name: the same every time.
+ * The name: a phone keeps the name it first saw at an address, and two pedals whose flash has no ID still differ */
 static void gb_addr(uint8_t a[6])
 {
+    static const char name[] = BLE_DEVICE_NAME;
     static uint8_t uid[16];
     uint32_t h = 2166136261u, g = 0x9E3779B9u, i, f = irq_save();
     int rc = FL_FAR(fl_uid_ram)(uid);
@@ -110,6 +112,10 @@ static void gb_addr(uint8_t a[6])
             gx_ble.uid_ok = rc == 0;
         h = (h ^ uid[i]) * 16777619u;
         g = (g ^ uid[i]) * 2246822519u;
+    }
+    for (i = 0; i < sizeof name - 1u; i++) {
+        h = (h ^ (uint8_t)name[i]) * 16777619u;
+        g = (g ^ (uint8_t)name[i]) * 2246822519u;
     }
     for (i = 0; i < 6u; i++)
         a[i] = (uint8_t)(i < 4u ? h >> (8u * i) : g >> (8u * (i - 4u)));

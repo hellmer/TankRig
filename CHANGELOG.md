@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Only knob 1 (master volume) does something in `tankg_fx`**: knob 10 no longer moves the reverb's mix, which is set in the editor.
+- **Over Bluetooth the pedals are called «Tank-G» and «Tank-B»**, and say so in every advertisement, not only when asked. Their Bluetooth address
+  changes once, so a phone sees them as new and does not show a name it had kept.
+- **`tankg_fx` for the Tank-B v2** (not yet run on one): `BOARD=tankb ./build.sh tankg_fx`. Its stock firmware uses the Tank-G v2's pins
+  and constants (`docs/TANKB.md`), so only the name changes. The editor connects to either and says which. The Tank-G's binary is the
+  same as before, except for its build time.
+- **`gx_flash.py` refuses another Tank's backup**: a Tank-G's and a Tank-B's boot heads are the same, so it also compares the OTP sector
+  (`restore --other-otp` goes ahead anyway). Two Tanks whose OTP is blank are not told apart.
 - **The reverb, the fuzz and the Tube Screamer in `tankg_fx` take less CPU** (measured on a Tank-G over USB, not yet heard): the reverb goes from 8.0 % of
   a core to 6.2, the Big Muff from 10.1 to 9.0, the Fuzz Face from 6.3 to 5.4 and the Tube Screamer from 6.8 to 5.5: fewer copies, two or four samples a turn, and more loads that go together with arithmetic. The output is the same, bit for bit
   (`tests/post_test.sh` runs the pedal's own instructions on a computer).

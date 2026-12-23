@@ -9,8 +9,7 @@
  * parameters, each with up to four scenes (fx_scene.c); the last preset loaded or saved comes back at power-up
  * (fx_store.c).
  *   knob 1             master volume (fully clockwise: unity)
- *   knob 10            reverb mix
- *   knobs 2..9, 11..15 nothing yet
+ *   knobs 2..15        nothing
  *   footswitches       set in the editor (fx_switch.c: tap, double tap, long press, momentary); by default
  *                      A overdrive on / off, B delay on / off (the repeats fade out), C reverb on / off, D mute
  * A knob takes over its parameter when it is turned: until then the editor's value stays.
@@ -18,10 +17,12 @@
  * Console (/dev/ttyACM0): the status line every 0.5 s ('q' + Enter: off / on) shows the chain and the input and
  * output peaks (0..8388607, full scale) since the last line; 'b' + Enter: Bluetooth off / on until the next start.
  * Start with the amplifier or headphones turned down. */
-#define GX_USB_PRODUCT "Tank-G FX"
+#include "gx_name.h"                        /* the board's: Tank-G, or Tank-B (BOARD=tankb ./build.sh tankg_fx) */
+#define GX_USB_PRODUCT TG_NAME " FX"
 #define GX_MIDI_UPDATE 0                    /* installs go through tools/gx_flash.py only */
 #define GX_SETTINGS 0                       /* the runtime's settings sectors are the stock firmware's data here */
-#define GX_UPDATE_ID "SDK-TankG_902"
+#define BLE_DEVICE_NAME TG_NAME             /* over Bluetooth: short enough to go in every advertisement */
+#define GX_UPDATE_ID TG_UPDATE_ID
 #define GX_CPU1 1                           /* the second core, for NAM (a unit whose CPU1 misreads: one core) */
 #define GX_BLE 1                            /* the editor over Bluetooth LE too (gx_ble.c) */
 #include "gx_runtime.c"
@@ -572,7 +573,6 @@ static void ed_receive(void)
 /* ---- knobs, footswitches ---- */
 static const struct { uint8_t knob, block, param; } knob_map[] = {
     {0, FX_GLOBAL, G_VOLUME},
-    {9, FX_RV, RV_MIX},
 };
 #define KNOBS_USED (sizeof knob_map / sizeof knob_map[0])
 static uint32_t held[KNOBS_USED], last[KNOBS_USED];

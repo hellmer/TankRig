@@ -82,7 +82,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Pantalla y LED de los knobs | Parcial | registro de 29 bits, leído del firmware de fábrica; el afinador y el número de preset; los LED de los knobs, apagados fuera del afinador. Los datos van invertidos (nivel bajo = encendido); hasta el 22 dic se enviaban al revés | Sin ver |
 | Afinación virtual (pitch al principio) | Hecho | el pitch shifter en la primera posición, siempre en alta calidad y con los graves cuidados (bajo) | Sin oír |
 | Knob MASTER al volumen | Hecho | knob 1 | Sin probar |
-| Knobs en modo Live / bloqueados en Preset | Falta | hoy solo el knob 1 (volumen) y el 10 (mezcla de la reverb); 2..9 sin función por decisión tuya | — |
+| Knobs en modo Live / bloqueados en Preset | Falta | solo el knob 1 (volumen); los demás, sin función por decisión tuya | — |
 | Luz trasera como vúmetro | Falta | | — |
 | Número de preset en la pantalla | Hecho | un dígito: presets 1..9 y A b C d E F (10..15); un guion sin preset | Sin ver |
 | Cambio de preset sin cortes | Parcial | hay un fundido de un bloque al cambiar la cadena; un preset con otra captura NAM tarda en leerla | Sin medir |

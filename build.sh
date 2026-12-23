@@ -3,6 +3,7 @@
 # Build an example: build/<name>/<name>.bin (app.bin: offset 0 runs at 0x02000120), and the update loader,
 # build/loader/ota.bin (tools/gx_pkg.py package makes an update package from the two).
 #   JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh reverb
+# For another board than the example's own, BOARD=tankb ./build.sh tankg_fx: build/tankg_fx-tankb/tankg_fx-tankb.bin.
 # Every .c file in examples/<name>/ is compiled; main.c includes runtime/gx_runtime.c.
 # Files named fx_*.c (the DSP) are compiled for speed (-O2), the rest for size (-Os).
 # After felucca-bsp's examples/hwtest/build.sh (Leo Kuroshita, Hügelton Instruments).
@@ -27,12 +28,14 @@ if [ -z "$GX_IN_DOCKER" ] && [ "${GX_DOCKER:-$((1 - NATIVE))}" = 1 ]; then
         -v "$ROOT:$ROOT" -v "$TCR:/opt/jieli:ro" -w "$ROOT" "${GX_DOCKER_IMAGE:-python:3.12-slim-bookworm}" \
         sh "$ROOT/build.sh" "$NAME"
 fi
-rm -rf "$O"; mkdir -p "$O"
 CC="$TC/pi32v2/bin/clang -target pi32v2"
 # The board: examples/<name>/BOARD names a directory under boards/ (default galaxia); BOARD=... overrides it.
-[ -n "$BOARD" ] || BOARD="$(cat "$SRC/BOARD" 2>/dev/null || echo galaxia)"
+OWN="$(cat "$SRC/BOARD" 2>/dev/null || echo galaxia)"
+[ -n "$BOARD" ] || BOARD="$OWN"
 [ -f "$ROOT/boards/$BOARD/gx_board.h" ] || { echo "build.sh: no boards/$BOARD/gx_board.h"; exit 1; }
 echo "build.sh: $NAME for board $BOARD"
+[ "$BOARD" = "$OWN" ] || { NAME="$NAME-$BOARD"; O="$ROOT/build/$NAME"; }   # (never over the other board's)
+rm -rf "$O"; mkdir -p "$O"
 INC="-I$BSP/chip -I$ROOT/boards/$BOARD -I$ROOT/runtime -I$SRC -I$ROOT/bt/ble -I$BSP/boards/fm1"   # (boards/fm1: fm1_adc.h only)
 # -mfprev1: the FPU. Float code belongs in the audio interrupt only (the runtime's uac_play is float too):
 # the interrupt entry does not save FPU state.

@@ -161,8 +161,7 @@ editan desde el navegador: ver [EDITOR.md](EDITOR.md).
 | Control | Función |
 |---|---|
 | Knob 1 | Volumen general (a tope: ganancia 1) |
-| Knob 10 | Mezcla de la reverb |
-| Knobs 2–9 y 11–15 | Nada, de momento |
+| Knobs 2–15 | Nada |
 | Pedal A, B, C | Overdrive, delay y reverb on / off (al apagar el delay, las repeticiones se apagan solas) |
 | Pedal D | Mute |
 | NAM, pitch | Desde el editor |

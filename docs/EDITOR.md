@@ -5,9 +5,12 @@ o por Bluetooth (Web Bluetooth, también desde un móvil: ver [Bluetooth](#bluet
 montar la cadena (hasta 8 bloques de 11: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive,
 delay, reverb, NAM, pantalla, pitch shifter y el lo-fi de GalaxiaSDK), ordenarla arrastrando o con las flechas,
 encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
-segundo núcleo para NAM, guardar presets, capturas NAM y pantallas (IR) en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1, knob 10) aparece en la
+segundo núcleo para NAM, guardar presets, capturas NAM y pantallas (IR) en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1) aparece en la
 página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
 de UltraRig no permite reutilizar el suyo).
+
+Vale para el Tank-G y el Tank-B: abajo pone con cuál está conectado. Con los dos enchufados a la vez se conecta a uno
+cualquiera, así que conviene dejar solo el que quieras editar. Los presets exportados de uno se importan en el otro.
 
 Está separado en secciones: **Cadena** (la lista con todos los bloques a la izquierda; la cadena y los controles del bloque
 elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pantallas** (las IR), **Pedales**, **Afinador** y **Sistema** (volumen, segundo
@@ -84,13 +87,13 @@ pedal retrasa lo justo el camino que va por delante (`tests/parallel_test.c` mid
 
 ## Bluetooth
 
-El pedal se anuncia como «Tank-G FX» con el servicio estándar de MIDI por Bluetooth LE y lleva los mismos mensajes que el
+El pedal se anuncia como «Tank-G» o «Tank-B», según cuál sea, con el servicio estándar de MIDI por Bluetooth LE y lleva los mismos mensajes que el
 USB. Probado en un pedal el 22 de diciembre de 2026; cargar capturas NAM por Bluetooth solo se ha
 probado con un pedal simulado.
 
 - **iPhone o iPad**: Safari no tiene Web Bluetooth. Instala [Bluefy](https://apps.apple.com/app/id1492822055) (gratis) y abre
   en ella la página desde una dirección `https://`; una copia abierta como archivo o desde un `http://` de la red de casa
-  no puede usar Bluetooth. Pulsa **Conectar por Bluetooth** y elige «Tank-G FX». No hay que enlazarlo antes en Ajustes.
+  no puede usar Bluetooth. Pulsa **Conectar por Bluetooth** y elige «Tank-G» o «Tank-B». No hay que enlazarlo antes en Ajustes.
 - **Dirección `https://`**: vale cualquier alojamiento de páginas estáticas; solo hace falta `index.html`. Para probar,
   [Cloudflare Drop](https://cloudflare.com/drop) (se suelta un `.zip` con `index.html`; dura una hora sin cuenta y se queda
   fija al reclamarla con una cuenta gratuita).

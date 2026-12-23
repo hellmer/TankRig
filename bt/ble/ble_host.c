@@ -60,7 +60,7 @@ BLE_API uint8_t ble_gap_name(const uint8_t **p)
 
 BLE_API void ble_init(const uint8_t addr[6], uint8_t addr_random)
 {
-    uint8_t ad[3 + 18], sr[31], n;
+    uint8_t ad[31], sr[31], n, ad_len = 3 + 18;
     ad[0] = 2;                                 /* flags: LE General Discoverable, BR/EDR not supported */
     ad[1] = 0x01;
     ad[2] = 0x06;
@@ -72,8 +72,12 @@ BLE_API void ble_init(const uint8_t addr[6], uint8_t addr_random)
     sr[0] = (uint8_t)(n + 1u);
     sr[1] = 0x09;                              /* complete local name */
     ble_cpy(sr + 2, (const uint8_t *)bgap.s, n);
+    if (ad_len + n + 2u <= sizeof ad) {        /* (tankg-fw) a short name in the advertisement too: a phone's list that */
+        ble_cpy(ad + ad_len, sr, n + 2u);      /* shows a pedal before its scan response came then has its name */
+        ad_len = (uint8_t)(ad_len + n + 2u);
+    }
     ble_ll_init(addr, addr_random);
-    ble_ll_set_adv_data(ad, sizeof ad, sr, (uint8_t)(n + 2u));
+    ble_ll_set_adv_data(ad, ad_len, sr, (uint8_t)(n + 2u));
     ble_att_reset();
 }
 

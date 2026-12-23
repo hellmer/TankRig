@@ -177,6 +177,16 @@ class Pedal:
         print("restarting")
 
 
+def same_pedal(before, stock):
+    """Whether the backup can be this pedal's, by the sector M-VAVE's Tank firmware keeps for each unit (OTP), which
+    neither our firmware nor `install` writes. A Tank-G's and a Tank-B's boot heads are the same, so the head does not
+    tell them apart. True if the backup has no such sector (a Galaxia's)."""
+    for r in jl_package.parse(stock)[0]:
+        if r[1] == "OTP" and r[6]:
+            return before[r[2]:r[2] + r[3]] == stock[r[2]:r[2] + r[3]]
+    return True
+
+
 def need_modules():
     mods = {"yaml": "pyyaml", "crcmod": "crcmod"}
     if sys.platform == "darwin":
@@ -207,6 +217,7 @@ def main():
     b = sub.add_parser("backup"); b.add_argument("out")
     i = sub.add_parser("install"); i.add_argument("app"); i.add_argument("backup")
     r = sub.add_parser("restore"); r.add_argument("backup")
+    r.add_argument("--other-otp", action="store_true", help="even if the pedal's OTP sector is not the backup's")
     sub.add_parser("run")
     a = ap.parse_args()
 
@@ -234,6 +245,9 @@ def main():
     before = p.read_twice()
     if before[:HEAD_END] != stock[:HEAD_END]:
         raise SystemExit("this pedal's boot head differs from the backup's: wrong backup? nothing written")
+    if not same_pedal(before, stock) and not (a.cmd == "restore" and a.other_otp):
+        raise SystemExit("this pedal's own data (OTP) differs from the backup's: is it the backup of another pedal? "
+                         "nothing written" + ("" if a.cmd == "install" else " (--other-otp: restore it anyway)"))
     if a.cmd == "install":
         image = jl_package.image_from_backup(Path(a.app).read_bytes(), stock)
         # the app area, and the settings areas after it erased; but tankg_fx keeps cabinet responses at the end of it

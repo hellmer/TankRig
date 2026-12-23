@@ -12,7 +12,7 @@ Elsewhere, with python-rtmidi installed: --port takes part of the MIDI port's na
 import argparse, errno, glob, os, sys, time
 
 SOFT_KEY = bytes.fromhex("F0 22 24 35 7D F7")
-USB_IDS = ("4c4a:c755", "1209:")             # stock Galaxia, Galaxia SDK firmware
+USB_IDS = ("4c4a:c755", "3654:7756", "1209:")   # stock Galaxia, stock Tank-B v2 (100), Galaxia SDK firmware
 
 
 def linux_port():

@@ -636,13 +636,12 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
 void fs_mark(uint32_t block, uint32_t param) { ed_mark(block, param); }
 
 /* ---- the tuner on the pedal: the note on the display (a dot for a sharp); out of tune, the knob
- * LEDs, whose colours are fixed, all lit but for the needle, which is dark (29 steps over +-50 cents: an even step one
- * LED, an odd one the two beside it); in tune, all dark. The footswitch LEDs and the indicator over the display are red out
+ * LEDs, whose colours are fixed, all dark but one, the needle (15 steps over +-50 cents; the middle one is left for in
+ * tune, so the needle always tells flat from sharp); in tune, all dark. The footswitch LEDs and the indicator over the display are red out
  * of tune and green in tune: within 3 cents, and until it is more than 5 off. With no note, a dash and all the LEDs
  * dark. Integers only. ---- */
 #define TUNE_IN 3
 #define TUNE_OUT 5
-#define KNOB_LEDS 0x7FFFu
 static enum { TUNE_NONE, TUNE_RED, TUNE_GREEN } tune_state;   /* (panel_poll's, for leds_poll) */
 static const uint8_t tg_note_seg[12] = {0x77, 0xF7, 0x7C, 0x39, 0xB9, 0x5E, 0xDE, 0x79, 0x71, 0xF1, 0x3D, 0xBD};  /* A..G# */
 static const uint32_t tg_note_chz[12] = {44000, 46616, 49388, 52325, 55437, 58733, 62225, 65926, 69846, 73999,
@@ -661,15 +660,15 @@ static uint32_t tuner_panel_word(uint32_t f)
         c = 3462 * ((int32_t)f - (int32_t)tg_note_chz[k]) / (int32_t)(f + tg_note_chz[k]);
         if ((c < 0 ? -c : c) < (bc < 0 ? -bc : bc)) { bc = c; best = k; }
     }
-    p = 14 + (bc * 14 + (bc < 0 ? -25 : 25)) / 50;   /* step 0..28 */
+    p = 7 + (bc * 7 + (bc < 0 ? -25 : 25)) / 50;   /* step 0..14 */
+    if (p == 7) p = bc < 0 ? 6 : 8;
     if (p < 0) p = 0;
-    if (p > 28) p = 28;
+    if (p > 14) p = 14;
     c = bc < 0 ? -bc : bc;
     in_tune = c <= (tune_state == TUNE_GREEN ? TUNE_OUT : TUNE_IN);
     tune_state = in_tune ? TUNE_GREEN : TUNE_RED;
     return (uint32_t)tg_note_seg[best] << 16 |
-           (in_tune ? TG_PANEL_GREEN :
-                      TG_PANEL_RED | (KNOB_LEDS & ~((p & 1) ? 3u << ((p - 1) / 2) : 1u << (p / 2))));
+           (in_tune ? TG_PANEL_GREEN : TG_PANEL_RED | 1u << p);
 }
 
 /* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none; the

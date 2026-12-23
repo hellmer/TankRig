@@ -10,6 +10,8 @@
 #define LAG_MAX 740u                            /* 29.8 Hz */
 #define AVG 4u
 #define SPLIT 64u                               /* lags under this (345 Hz up): searched one by one; over it, by fours */
+#define MAINS_LAG 441u                          /* 20 ms, a cycle of the 50 Hz mains (441.18) */
+#define MAINS_MAX 1000u                         /* a peak over this (-30 dBFS) is a note, whatever its pitch */
 #define DEC_N ((W + LAG_MAX + 2u) / 4u)
 
 static int16_t ring[TLEN] __attribute__((section(".bss.ram2")));
@@ -55,6 +57,21 @@ static uint32_t dc_of(const int16_t *c, uint32_t u)   /* the same on the signal 
     return a;
 }
 
+/* Only mains hum? What repeats every 20 ms cancels against itself 20 ms before, and the harmonics of 50 Hz with it; a
+ * note does not. The nearest one, the bass's low G (49 Hz), leaves an eighth of its fundamental and more of its
+ * harmonics: so hum is what leaves under a tenth, or under 32 (-60 dBFS) in all. A string within some cents of 50 Hz
+ * looks the same, hence only below MAINS_MAX, which also keeps the sums in 32 bits. */
+static uint32_t only_hum(const int16_t *s, uint32_t n)
+{
+    uint32_t i, all = 0, left = 0;
+    for (i = MAINS_LAG; i < n; i++) {
+        int32_t v = s[i], e = v - s[i - MAINS_LAG];
+        all += (uint32_t)(v * v);
+        left += (uint32_t)(e * e);
+    }
+    return left < all / 100u || left < (n - MAINS_LAG) * 1024u;
+}
+
 /* The search costs a pass of the main loop: every lag at the full rate took 40 ms with the effects running, which
  * held up the knobs, the footswitches and the editor. So the long lags are searched at a quarter of the rate (a
  * sixteenth of the work), with a looser threshold, and only the dips found there are measured at the full rate. */
@@ -74,7 +91,7 @@ void tuner_detect(uint32_t now)
         v = v < 0 ? -v : v;
         if ((uint32_t)v > peak) peak = (uint32_t)v;
     }
-    if (peak < 100u) {                          /* about -50 dBFS: no note */
+    if (peak < 100u || (peak < MAINS_MAX && only_hum(s, W + LAG_MAX + 2u))) {   /* about -50 dBFS, or hum: no note */
         if (++silent >= 5u && tuner_chz) { tuner_chz = 0; nh = 0; tuner_seq++; }
         return;
     }

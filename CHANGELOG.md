@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The tuner in `tankg_fx` lights one knob LED**, the needle, while out of tune (not yet seen on a pedal); it used to light all the others. In
+  tune, as before: the knobs dark, the footswitch rings green.
+- **The tuner in `tankg_fx` ignores 50 Hz mains hum** (tried on a computer only, not yet on a pedal): from about -50 dBFS up, hum read as a G 35 cents
+  sharp, with the knob LEDs lit and the rings red and nobody playing. Now, up to -30 dBFS, it is no note. The low G (49 Hz) still reads
+  down to about -40 dBFS (`tests/tuner_hum_test.c`); a string within some 20 cents of 50 or 100 Hz, only over -30.
 - **A Tube Screamer in `tankg_fx`** (runs on the pedal, 7.3 % of a core; not yet judged by ear): the circuit of a TS808 with its parts' values, a new block next to the
   overdrive. Against the circuit in ngspice the difference stays 30 dB or more under the sound (`tests/ts_spice.py`). Drive, tone, level
   and a mix whose clean signal is lined up with the effect. Presets saved by this version (`TGP9`) are not read by earlier ones; it

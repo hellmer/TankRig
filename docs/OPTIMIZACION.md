@@ -113,6 +113,8 @@ anterior, con la misma entrada.
 - **Afinador**: la ISR solo diezma por 2 a int16 en un anillo de 4 KiB; YIN va en el bucle principal, en enteros,
   cada 40 ms y solo con el afinador encendido. Los retardos largos (menos de 345 Hz) se buscan a un cuarto de la
   frecuencia y solo los valles se miden a la completa: unas 6 veces menos operaciones, con el mismo error en `tests/tuner_test.c`.
+  Por debajo de −30 dBFS, antes de buscar se resta la señal de 20 ms antes: si casi no queda nada es zumbido de red (50 Hz y sus armónicos), no
+  una nota. Es una pasada de 813 muestras, menos que dos retardos de la búsqueda, y con zumbido se ahorra la búsqueda entera.
 - **Pantalla (IR)** (`fx_ir.c`): convolución por particiones de 128 muestras, el bloque de audio, así que no añade
   latencia. La transformada trabaja en las frecuencias intermedias (los impares de una de 512), donde 256 muestras reales
   son 128 valores complejos independientes: sobran el paso de separar pares e impares y los casos de continua y

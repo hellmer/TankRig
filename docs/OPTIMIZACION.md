@@ -77,7 +77,20 @@ anterior, con la misma entrada.
   fuzz corre a 88,2 kHz (media banda de 39 tomas, simétrica: 10 productos por muestra en cada sentido) con recorte
   antialiasing de primer orden (la media del recorte entre dos muestras, con su primitiva): el aliasing de una nota de
   2,5 kHz con todo el fuzz baja de −25 a −38 dB (Big Muff) y de −26 a −47 dB (Fuzz Face). Big Muff 84 ‰, Fuzz Face
-  68 ‰; sin el antialiasing serían 62 y 53.
+  68 ‰; sin el antialiasing serían 62 y 53. (Las cifras del Big Muff son del anterior al siguiente punto.)
+- **Big Muff, el circuito** (2026-12-22, `fx_m_fuzz.c`): cada etapa de recorte es la ecuación de su realimentación (470 pF y dos
+  diodos detrás de 1 µF), implícita. En vez de iterar, una tabla en la flash (`tools/gen_fuzz_diode.py`, 512 tramos rectos, 6 KB) la da
+  resuelta con una lectura: se entra por los bits del float. Las corrientes van divididas por C/T, que ahorra un producto por
+  paso. La salida es la media entre dos muestras (con la primitiva de la tabla): el aliasing por debajo de 16 kHz baja de 10 a
+  17 dB frente a no hacerlo. El control de tono es un filtro de segundo orden que solo se recalcula al mover el knob. Medido en
+  el pedal, en silencio: 115 ‰ (el anterior, 69).
+- **Big Muff y sobremuestreo, segunda pasada** (2026-12-23): Big Muff 115 → 103 ‰ en el pedal, antes de volver a las tomas de una en una, que está sin medir. Un 20 % menos de instrucciones por muestra. La división
+  de la media solo se hace en los flancos: entre muestras cercanas basta el punto medio. Las tablas dan la recta entera (valor y
+  pendiente), sin restas ni vuelta de entero a float. El Big Muff sube a 88,2 kHz con 6 tomas en vez de 39, porque su
+  primer transistor ya ha quitado los agudos. Los historiales de la media banda van en línea, sin dar la vuelta. Sus tomas se probaron de dos en dos salidas, compartiendo lecturas, y salió
+  peor: los coeficientes ya no cabían en los registros (en el pedal, el Fuzz Face, 65 → 72 ‰). De una en una son 52 instrucciones por muestra, no 65;
+  misma salida bit a bit. Frente al circuito, el Big Muff
+  da la misma diferencia que antes (0,1 dB) y el mismo aliasing (como mucho 0,3 dB peor donde queda a −40 dB; 7 dB donde está a −80).
 - **Ecualizador y antirresonancias** (`fx_m_eq.c`, `fx_m_dereso.c`): el ecualizador calcula sus coeficientes solo
   cuando se mueve un knob (17 ‰). Las antirresonancias miran el espectro cada cuatro bloques, con la FFT repartida en
   dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula.

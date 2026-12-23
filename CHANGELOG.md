@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The fuzz's Big Muff in `tankg_fx` is now the circuit of an NYC one** (not yet tried on a pedal): its four transistors, both pairs of
+  diodes and the tone control with the parts' values, instead of two generic clippers. Against the circuit in ngspice the difference
+  stays 24 dB or more under the sound at playing levels (`tests/muff_spice.py`); the old one's was 4 dB under. Same knobs, presets and
+  memory; presets that use it sound different. The Fuzz Face is untouched, bit for bit.
 - **RAM freed** (measured on a Tank-G over USB, not yet heard): the main loop's stack goes from 23.75 KiB to 3.75, for every example (they use at most
   0.4 KiB of it, `tankg_fx` 1.1: `tools/stack_use.py` adds it up from the binary, and the status line's `main_stack_free` measures
   it), so there are 452 KiB for data. `tankg_fx` also halves the buffers of its editor's spectrum: 23.8 KiB free, from 0.8. Its presets,

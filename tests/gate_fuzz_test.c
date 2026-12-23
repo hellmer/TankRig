@@ -5,7 +5,9 @@
  *      -lm -o gate_fuzz_test && ./gate_fuzz_test
  * Gate: the hiss between notes goes down by what the knob says; a note, a low B (31 Hz) ringing out included,
  * passes whole and does not chatter. Fuzz: both kinds, every knob at 0, in between and at 1, stay finite and
- * below +-2; a high note's harmonics folding back (aliasing) stay far under the note. Exit 0: all passed. */
+ * below +-2 (the Big Muff 5: its tone control lifts the highs well over its lows); a high note's harmonics folding back
+ * (aliasing) stay far under the note, below 16 kHz (over it is the half-band's slope). Exit 0: all passed.
+ * How close the Big Muff is to its circuit: tests/muff_spice.py. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,14 +74,14 @@ static void gate(void)
 static double alias_db(const float *y, unsigned n, double f)
 {
     double all = 0, off = 0;
-    for (unsigned b = 1; b < n / 2; b++) {
+    for (unsigned b = 1; b < n / 2; b++) {              /* (all: the whole band; off: up to 16 kHz) */
         double re = 0, im = 0, w = 2 * M_PI * b / n, hz = (double)b * SR / n, h = hz / f;
         for (unsigned i = 0; i < n; i++) {
             double win = 0.5 - 0.5 * cos(2 * M_PI * i / n);
             re += y[i] * win * cos(w * i); im += y[i] * win * sin(w * i);
         }
         all += re * re + im * im;
-        if (fabs(h - floor(h + 0.5)) * f > 40.0) off += re * re + im * im;
+        if (hz < 16000.0 && fabs(h - floor(h + 0.5)) * f > 40.0) off += re * re + im * im;
     }
     return 10 * log10(off / all);
 }
@@ -103,18 +105,28 @@ static void fuzz(void)
             run(&mfx_fuzz, st, x, N, k, 1);
             for (i = 0; i < N; i++) { if (!isfinite(x[i])) finite = 0; if (fabsf(x[i]) > worst) worst = fabsf(x[i]); }
         }
-        snprintf(line, sizeof line, "fuzz (%s): finite, peak %.2f under 2", kind ? "Fuzz Face" : "Big Muff", worst);
-        check(finite && worst < 2.0f, line);
-        {
-            const double f = 2489.0;              /* a high D# at full fuzz: harmonics far past 22 kHz */
+        snprintf(line, sizeof line, "fuzz (%s): finite, peak %.2f under %d", kind ? "Fuzz Face" : "Big Muff", worst, kind ? 2 : 5);
+        check(finite && worst < (kind ? 2.0f : 5.0f), line);
+        {                                         /* a note, then nothing: true silence, or NAM behind it would not rest */
+            struct mfx_knobs k = {1.0f, 0.5f, 1.0f, kind ? 0.75f : 0.25f, 0};
+            float left = 0;
+            for (i = 0; i < N; i++) x[i] = i < N / 10 ? 0.5f * sinf(2 * 3.14159265f * 41.2f * i / SR) : 0.0f;
+            memset(st, 0, sizeof st);
+            run(&mfx_fuzz, st, x, N, k, 0);
+            for (i = N * 9 / 10; i < N; i++) if (fabsf(x[i]) > left) left = fabsf(x[i]);
+            snprintf(line, sizeof line, "fuzz (%s): silence after a note (%.1g)", kind ? "Fuzz Face" : "Big Muff", left);
+            check(left < 1e-6f, line);
+        }
+        for (a = 0; a < 2; a++) {                 /* played normally, and as loud as it goes */
+            const double f = 2489.0, most = kind ? -35.0 : a ? -28.0 : -45.0;   /* a high D# at full fuzz */
             struct mfx_knobs k = {1.0f, 1.0f, 0.8f, kind ? 0.75f : 0.25f, 0};
             double db;
-            for (i = 0; i < N; i++) x[i] = 0.5f * sinf(2 * 3.14159265f * f * i / SR);
+            for (i = 0; i < N; i++) x[i] = (a ? 0.5f : 0.05f) * sinf(2 * 3.14159265f * f * i / SR);
             memset(st, 0, sizeof st);
             run(&mfx_fuzz, st, x, N, k, 0);
             db = alias_db(x + N - M, M, f);
-            snprintf(line, sizeof line, "fuzz (%s): aliasing on a 2.5 kHz note %.1f dB (under -35)", kind ? "Fuzz Face" : "Big Muff", db);
-            check(db < -35.0, line);
+            snprintf(line, sizeof line, "fuzz (%s): aliasing on a %s 2.5 kHz note %.1f dB (under %.0f)", kind ? "Fuzz Face" : "Big Muff", a ? "loud" : "normal", db, most);
+            check(db < most, line);
         }
     }
 }

@@ -723,7 +723,7 @@ static uint32_t preset_panel_word(uint32_t now_ms)
     return (uint32_t)(p < ST_PRESETS ? tg_digit_seg[p + 1u] : 0x40u) << 16;
 }
 
-static uint32_t knob_lights;                    /* the knob LEDs out of the tuner */
+static uint32_t knob_lights;                    /* the knob LEDs out of the tuner, and what lets them light */
 static void panel_poll(uint32_t now_ms)
 {
     static uint32_t shown = TG_PANEL_BOOT;
@@ -761,7 +761,8 @@ static void lights_poll(uint32_t now_ms)
     peak = (uint32_t)light_peak;
     light_peak = 0;
     lt_tick(now_ms, peak, 40u + 1140u * (v * v / 1023u) / 1023u);   /* (the delay's time, fx_chain.c) */
-    knob_lights = lt_knobs(kn_mask());
+    /* the knob LEDs need the indicator's bit (gx_board.h): steady, or it would blink with them */
+    knob_lights = lt_cfg[LT_K_ANIM] == LK_OFF ? 0u : lt_knobs(kn_mask()) | TG_PANEL_GREEN;
     for (sw = 0; sw < FS_SWITCHES; sw++) {
         static const uint8_t red[3] = {0xFF, 0, 0}, white[3] = {0xC0, 0xC0, 0xC0}, yellow[3] = {0xFF, 0xC0, 0}, cyan[3] = {0, 0xC0, 0xFF};
         const uint32_t a = fs_cfg[sw * FG_N + FG_TAP], t = a >> 7, arg = a & 0x7Fu;

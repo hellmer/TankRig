@@ -294,7 +294,8 @@ LED de los knobs (0 apagados, 1 fijos, 2 recorrido, 3 ida y vuelta, 4 llenar y v
 a D, 3 giro, 4 parpadeo, 5 nivel de salida, 6 al tempo del delay, 7 arcoíris); 5 su velocidad; 6 y 7 brillo de un pedal
 encendido y de uno apagado (0..100; a 100, un cuarto de lo que dan los LED); 8 a 11 color de los pedales A a D (0 el de su
 función, o `4096 | rojo << 8 | verde << 4 | azul`, de 0 a 15 cada uno). Se guardan en flash 1,5 s después del último cambio.
-Con el afinador encendido mandan sus luces. El editor las dibuja con las mismas cuentas (`lightKnobs`, `lightRings`;
+Con una animación en los LED de los knobs se enciende también, fijo y en verde, el piloto de encima de la pantalla: el
+firmware de fábrica no enciende esos LED sin él. Con el afinador encendido mandan sus luces. El editor las dibuja con las mismas cuentas (`lightKnobs`, `lightRings`;
 `tests/light_editor_test.mjs` las compara). Un firmware anterior no manda este bloque.
 
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye

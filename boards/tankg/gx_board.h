@@ -16,7 +16,8 @@
  *              set), PA3 data, active low (a 1 in the word is sent as a low), bit 28 first; PA1 low. Bits 0..14 the
  *              knob LEDs (each of a fixed colour: white, red, 2 purple, 2 blue, 2 green, 6 red, white), 16..22
  *              segments a..g, 23 the dot, 27 and 28 the indicator over the display (green, red: seen on a unit,
- *              2026-12-22), 24..26 unknown. gx_panel(word) sends one word, 1 = lit (about 0.1 ms, main loop)
+ *              2026-12-22), 24..26 unknown. The stock code never lights a knob LED without 27 or 28 (read from its
+ *              code, 2026-12-23: outside the tuner it always sets 27), so send one of the two with them. gx_panel(word) sends one word, 1 = lit (about 0.1 ms, main loop)
  *   LEDs       the footswitch RGB LEDs: 12, three a switch (switch * 3 + 0..2), WS2812-type on PC10 through SPI1 with
  *              DMA, as the stock firmware 099 drives them (read from its code): IOMAP_CON1
  *              |= 0x10, SPI1 CON 0x4021, BAUD 9, one SPI byte a bit (0x60 a 0, 0x7E a 1), 36 zero bytes (the reset)

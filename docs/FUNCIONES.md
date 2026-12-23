@@ -17,7 +17,8 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | No tocar los datos únicos (OTP 0xBE000) | Hecho | el instalador y el firmware no escriben fuera de sus zonas | Probado |
 | Watchdog | Parcial | el del runtime de GalaxiaSDK | Sin probar |
 | Modo seguro tras arranques fallidos | Falta | felucca-bsp tiene un guardián de arranque; sin activar en el Tank-G | — |
-| Comprobar modelo y versión antes de instalar | Falta | hoy lo hace la persona; se podría leer la versión del backup | — |
+| Comprobar modelo y versión antes de instalar | Hecho | el instalador lee el modelo en la flash del pedal y no mezcla copias del Tank-G y del Tank-B | Reconoce los dos pedales reales; el rechazo de copias, con un pedal simulado |
+| Instalador guiado para Linux, Windows y macOS | Parcial | `installer/` ([INSTALADOR.md](INSTALADOR.md)): copia de fábrica, instalar, actualizar y volver a fábrica, para los dos pedales | Probado en los dos pedales desde Linux (actualizar); falta instalar desde fábrica y volver a ella en un pedal real; sin ejecutar en Windows ni en macOS |
 
 ## 2. Motor de audio y capturas
 

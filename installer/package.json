@@ -1,0 +1,48 @@
+{
+  "name": "tank-fx-installer",
+  "productName": "Tank FX Installer",
+  "version": "0.1.0",
+  "description": "Instala tankg_fx en el Tank-G v2 y el Tank-B v2",
+  "license": "MPL-2.0",
+  "author": "tankg-fw contributors",
+  "private": true,
+  "main": "main.js",
+  "desktopName": "tank-fx-installer.desktop",
+  "scripts": {
+    "prepare-assets": "node prepare.js",
+    "start": "electron .",
+    "test": "node test/flash.test.js && node test/app.test.js",
+    "dist": "node dist.js"
+  },
+  "build": {
+    "appId": "fw.tankg.installer",
+    "publish": null,
+    "npmRebuild": false,
+    "icon": "icon.png",
+    "files": ["main.js", "preload.js", "flash/**", "page/**", "assets/**"],
+    "electronLanguages": ["es", "en-US", "en"],
+    "artifactName": "TankFX-Installer-${version}-${os}-${arch}.${ext}",
+    "toolsets": { "appimage": "1.0.3" },
+    "linux": {
+      "target": "AppImage",
+      "category": "AudioVideo",
+      "syncDesktopName": true,
+      "synopsis": "Instala Tank FX en el Tank-G v2 y el Tank-B v2",
+      "files": ["!node_modules/koffi/**", "!node_modules/@koromix/**", "!node_modules/usb/prebuilds/{android,darwin,win32}*/**", "!node_modules/usb/libusb*/**"]
+    },
+    "win": {
+      "target": "zip",
+      "files": ["!node_modules/usb/**", "!node_modules/koffi/vendor/**", "!node_modules/koffi/doc/**", "!node_modules/@koromix/koffi-{linux,darwin,freebsd,openbsd}*/**"]
+    }
+  },
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "usb": "^2.19.2"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

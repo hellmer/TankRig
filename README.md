@@ -23,7 +23,8 @@ M-VAVE Galaxia, que usa el mismo chip. Este repositorio empezó como una copia s
 | 1c. Passthrough de audio (`examples/tankg_passthrough`) | Hecha: suena (20 dic 2026) |
 
 Notas del Tank-G (chip, flash, procedimiento): [docs/TANKG.md](docs/TANKG.md). El mismo firmware para el **Tank-B v2** (aún sin
-probar en el pedal): [docs/TANKB.md](docs/TANKB.md).
+probar en el pedal): [docs/TANKB.md](docs/TANKB.md). Para instalarlo sin terminal en Linux, Windows o macOS:
+[docs/INSTALADOR.md](docs/INSTALADOR.md).
 
 ## Compilar
 

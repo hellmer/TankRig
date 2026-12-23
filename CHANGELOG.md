@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A guided installer for Linux, Windows and macOS** (`installer/`, `docs/INSTALADOR.md`; tried on both pedals from Linux; not yet run on Windows or macOS): it finds a
+  Tank-G v2 or a Tank-B v2, keeps a backup of its flash, installs or updates `tankg_fx`, and goes back to the factory firmware. It reads which pedal
+  it is from the flash and refuses another pedal's backup. In Spanish and English.
 - **A saturation block in `tankg_fx`, with five kinds** (measured on a Tank-G over USB, 5.5 % of a core whichever the kind; not yet heard): tape, triode, pentode, transformer and
   transistor, each a model of what that kind does (which harmonics, where in the spectrum, how it answers to playing hard), not of a
   particular machine. Drive, a tone that tilts and is flat at noon, level and a clean mix; more drive is not much louder. Changing kind

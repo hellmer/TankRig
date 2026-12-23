@@ -9,3 +9,7 @@ __pycache__/
 # the desktop editor
 desktop/node_modules/
 desktop/dist/
+# the firmware installer (assets/: what prepare.js gathers)
+installer/node_modules/
+installer/dist/
+installer/assets/

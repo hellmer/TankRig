@@ -33,6 +33,10 @@ MvaveFM1Unbricker (MIT)
   https://github.com/Quixotic7/MvaveFM1Unbricker
   Copyright (c) 2026 Michael P Jones. tools/gx_flash.py's loader upload follows its fm1_unbrick.py.
 
+The firmware installer (installer/) ports tools/gx_flash.py, tools/jl_package.py and the parts of jl-uboot-tool and
+MvaveFM1Unbricker they use. Its packages also carry node-usb (MIT) with libusb (LGPL-2.1-or-later) on Linux and macOS,
+Koffi (MIT) on Windows, Electron (MIT) with Chromium, and cfg_tool.bin from JieLi's AC79 SDK (Apache-2.0).
+
 M-VAVE FM1 Open SDK packaging (MIT)
   https://github.com/m-vave/fm1_open, sdk/Package.cs
   Copyright (c) 2023 Andrey Grigoryev (kagaimiq), 2026 M-VAVE. tools/jl_package.py follows its

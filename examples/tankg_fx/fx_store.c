@@ -77,6 +77,8 @@ static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : blk == FX_DERE
 enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG,
        J_PUT, J_DEL_IR, J_LOAD_IR };
 #define CFG_REC 64u
+#define CFG_LIGHT 40u                           /* the lights' settings in it, and their CRC */
+#define CFG_LCRC 60u
 struct job {
     uint8_t kind, arg, use_params;
     char name[ST_NAME];
@@ -93,6 +95,7 @@ static struct {                                 /* the job running: q[0] */
     uint8_t started, in_op;
 } run;
 static uint8_t page[P_PAGES * PAGE];            /* (a preset; the rest takes two. RAM: the flash is written from it) */
+static uint8_t light_blob[ST_LIGHT], light_have;
 static uint8_t cfg_blob[ST_CFG_MAX], cfg_len, cfg_queued, cfg_sector;
 static uint32_t cfg_pos, cfg_seq;
 uint8_t st_cfg_flags;
@@ -592,13 +595,15 @@ int st_preset_step(int dir)
 
 /* ---- the footswitch settings ---- */
 
-static uint32_t cfg_crc(const uint8_t *r)
+typedef char st_check_cfg[12u + ST_CFG_MAX <= CFG_LIGHT && CFG_LIGHT + ST_LIGHT <= CFG_LCRC && CFG_LCRC + 4u <= CFG_REC ? 1 : -1];
+static uint32_t crc_of(const uint8_t *r, uint32_t n)
 {
-    uint32_t c = 0xFFFFFFFFu, i;
-    for (i = 12; i < 12u + r[7]; i++)
-        c = crc32_byte(c, r[i]);
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--)
+        c = crc32_byte(c, *r++);
     return ~c;
 }
+static uint32_t cfg_crc(const uint8_t *r) { return crc_of(r + 12, r[7]); }
 
 int st_cfg_boot(void *dst, uint32_t n)
 {
@@ -623,6 +628,8 @@ int st_cfg_boot(void *dst, uint32_t n)
                     cfg_len = r[7];
                     st_cfg_flags = r[6];
                     bytes_cpy(cfg_blob, r + 12, r[7]);
+                    light_have = rd32(r + CFG_LCRC) == crc_of(r + CFG_LIGHT, CFG_LCRC - CFG_LIGHT);
+                    bytes_cpy(light_blob, r + CFG_LIGHT, ST_LIGHT);
                 }
             }
         }
@@ -631,6 +638,13 @@ int st_cfg_boot(void *dst, uint32_t n)
         return 0;
     bytes_cpy(dst, cfg_blob, n);
     return 1;
+}
+
+void st_light_save(const uint8_t *src) { bytes_cpy(light_blob, src, ST_LIGHT); light_have = 1; }
+int st_light_boot(uint8_t *dst)
+{
+    if (light_have) bytes_cpy(dst, light_blob, ST_LIGHT);
+    return light_have;
 }
 
 void st_cfg_save(const void *src, uint32_t n)
@@ -660,6 +674,10 @@ static void job_cfg(void)
         page[6] = st_cfg_flags; page[7] = cfg_len;
         bytes_cpy(page + 12, cfg_blob, cfg_len);
         wr32(page + 8, cfg_crc(page));
+        if (light_have) {
+            bytes_cpy(page + CFG_LIGHT, light_blob, ST_LIGHT);
+            wr32(page + CFG_LCRC, crc_of(page + CFG_LIGHT, CFG_LCRC - CFG_LIGHT));
+        }
         cfg_queued = 0;                         /* (a change from here on queues another) */
         run.idx = 1;
         return;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The lights of `tankg_fx` can be set in the editor** (tried on a computer only, not yet on a pedal): ten animations for the knob LEDs, over the knobs
+  chosen (each LED has a fixed colour and only goes on or off), eight modes for the footswitches' rings, their brightness, and a
+  colour of one's own for each switch. The editor draws the pedal with them. They are the same in every preset, and saved in
+  spare bytes of the footswitches' record, which older firmware still reads. Until they are changed, the lights are the same as before.
 - **The resonance remover in `tankg_fx` has four fixed cuts, and the editor finds where to put them** (tried on a computer only, not
   yet on a pedal): six seconds of playing mark what stands out whatever the note, any zone can be heard alone, and a press cuts it.
   Each cut has its own width, the automatic cuts can be switched off, and a shelf gives back some highs after them.

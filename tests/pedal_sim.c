@@ -20,6 +20,7 @@
 #include "fx_scene.h"
 #include "fx_store.h"
 #include "fx_switch.h"
+#include "fx_light.h"
 #include "fx_tuner.h"
 #include "fx_view.h"
 #include "fx_multi.h"
@@ -105,6 +106,7 @@ int main(int argc, char **argv)
     memset(flash, 0xFF, sizeof flash);
     if (!fx_init()) return 2;
     fs_defaults();
+    lt_defaults();
     st_boot();
     fcntl(0, F_SETFL, O_NONBLOCK);
     for (;;) {

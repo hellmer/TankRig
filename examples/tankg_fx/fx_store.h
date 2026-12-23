@@ -11,6 +11,8 @@
  *   0xA7000 + p * 0x1000   preset p (15): name, chain, every block's parameters and its model
  * And 0x81000 / 0x82000 (also erased in the stock firmware, above what install writes): the footswitch settings,
  * 64-byte records with a sequence number, appended to one sector and moving to the other (erased first) when it fills.
+ * The lights' settings go in the bytes 40..59 of the same record, with a CRC-32 of their own in 60..63: a firmware from
+ * before them reads the footswitches' all the same, and a record of its own (erased there) means the default lights.
  * And 0x5C000 + k * 0x4000, IR k (8), in the end of the app area, which the app does not reach (runtime/app.ld keeps it
  * under) and tools/gx_flash.py install leaves alone when it finds IRs there: a 256-byte header page (magic, CRC-32 of
  * the rest of it and of the samples, how many, the sum of |sample|, the gain, name) and up to 4096 samples of 24 bits,
@@ -35,7 +37,8 @@
 #define ST_IRS 8u
 #define ST_IR_LO 0x5C000u                       /* the cabinet's responses */
 #define ST_IR_HI 0x7C000u
-#define ST_CFG_MAX 48u                          /* bytes of settings */
+#define ST_CFG_MAX 28u                          /* bytes of settings */
+#define ST_LIGHT 16u                            /* bytes of the lights' (room for 20) */
 extern uint8_t st_cfg_flags;                    /* saved with them, in a byte older versions write as 0: bit 0 the
                                                  * idle-noise remover is off */
 
@@ -59,6 +62,9 @@ int st_preset_step(int dir);                    /* the next (1) / previous (-1) 
 /* the footswitch settings: saved in the background (the latest wins); st_cfg_boot gives the saved ones back */
 void st_cfg_save(const void *src, uint32_t n);
 int st_cfg_boot(void *dst, uint32_t n);        /* 1: found (n bytes), 0: none saved */
+/* the lights' settings, ST_LIGHT bytes: written by the next st_cfg_save; and the saved ones, after st_cfg_boot */
+void st_light_save(const uint8_t *src);
+int st_light_boot(uint8_t *dst);                /* 0: none saved */
 int st_model_use(uint32_t k);                   /* load model k, with its input, output and 48 kHz settings */
 int st_model_delete(uint32_t k);
 void st_model_target(uint32_t k);               /* where the next upload is saved (ST_NONE: nowhere) */

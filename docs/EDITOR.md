@@ -271,6 +271,16 @@ dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada p
 actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay
 ahora, con los tiempos, se guarda además en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
 
+Bloque 24, lectura y escritura: las luces (examples/tankg_fx/fx_light.h), iguales en todos los presets. 0 animación de los
+LED de los knobs (0 apagados, 1 fijos, 2 recorrido, 3 ida y vuelta, 4 llenar y vaciar, 5 parpadeo, 6 alternos, 7 al azar,
+8 nivel de salida, 9 al tempo del delay, 10 solo los que hacen algo); 1 su velocidad (0..100: una vuelta en 4 s a 0,3 s);
+2 y 3 qué knobs participan (bits de los knobs 1 a 8 y 9 a 15); 4 animación de los aros (0 fijos, 1 respiración, 2 ola de A
+a D, 3 giro, 4 parpadeo, 5 nivel de salida, 6 al tempo del delay, 7 arcoíris); 5 su velocidad; 6 y 7 brillo de un pedal
+encendido y de uno apagado (0..100; a 100, un cuarto de lo que dan los LED); 8 a 11 color de los pedales A a D (0 el de su
+función, o `4096 | rojo << 8 | verde << 4 | azul`, de 0 a 15 cada uno). Se guardan en flash 1,5 s después del último cambio.
+Con el afinador encendido mandan sus luces. El editor las dibuja con las mismas cuentas (`lightKnobs`, `lightRings`;
+`tests/light_editor_test.mjs` las compara). Un firmware anterior no manda este bloque.
+
 Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
 al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
 reserva de RAM (383 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no

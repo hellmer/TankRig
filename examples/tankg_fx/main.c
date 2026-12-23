@@ -33,6 +33,7 @@
 #include "fx_pitch.h"
 #include "fx_store.h"
 #include "fx_switch.h"
+#include "fx_light.h"
 #include "fx_scene.h"
 #include "fx_tuner.h"
 #include "fx_hum.h"
@@ -164,6 +165,7 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
 /* block 7: the store's commands (NRPN writes, value = preset or model number) */
 #define FX_STORE 7u
 #define FX_SWITCHES_BLOCK 8u                    /* block 8: the footswitches' settings (fx_switch.h) */
+#define FX_LIGHTS_BLOCK 24u                     /* block 24: the lights' settings (fx_light.h) */
 enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET, SC_IR_USE,
        SC_IR_DELETE };
 
@@ -255,6 +257,7 @@ static void ed_dump(void)
     st_ir_dirty = (1u << ST_IRS) - 1u;
     st_cur_dirty = 1;
     fs_dirty = (uint16_t)((1u << FS_PARAMS) - 1u);
+    lt_dirty = (uint16_t)((1u << LT_N) - 1u);
     ed_dump_end = 1;
 }
 
@@ -350,6 +353,16 @@ static void ed_send(void)                   /* a few messages a call, while the 
         ed_cc(CC_PARAM, q);
         ed_cc(CC_DATA_MSB, fs_cfg[q] >> 7);
         ed_cc(CC_DATA_LSB, fs_cfg[q] & 0x7Fu);
+        return;
+    }
+    if (lt_dirty) {                             /* the lights' settings, block 24 */
+        uint32_t q = 0;
+        while (!(lt_dirty >> q & 1u)) q++;
+        lt_dirty &= (uint16_t)~(1u << q);
+        ed_cc(CC_BLOCK, FX_LIGHTS_BLOCK);
+        ed_cc(CC_PARAM, q);
+        ed_cc(CC_DATA_MSB, lt_cfg[q] >> 7);
+        ed_cc(CC_DATA_LSB, lt_cfg[q] & 0x7Fu);
         return;
     }
     if (st_dir_dirty | st_ir_dirty) {                         /* a directory entry: CC 24 id, CC 25 its name's characters, CC 26 */
@@ -536,6 +549,11 @@ static void ed_message(uint32_t link, uint32_t pkt)
                 fs_dirty |= (uint16_t)(1u << param);    /* refused: the value that stands */
             break;
         }
+        if (block == FX_LIGHTS_BLOCK) {
+            if (!lt_set(param, val) && param < LT_N)
+                lt_dirty |= (uint16_t)(1u << param);
+            break;
+        }
         if (block == FX_SCENE) {
             scene_cmd(param, val);
             break;
@@ -584,6 +602,7 @@ static const struct { uint8_t knob, block, param; } knob_map[] = {
 #define KNOBS_USED (sizeof knob_map / sizeof knob_map[0])
 static uint32_t held[KNOBS_USED], last[KNOBS_USED];
 static volatile int32_t peak_in, peak_out;
+static volatile int32_t light_peak;             /* the output's, since the lights last looked */
 
 static int fx_ok;                               /* 0: a block's memory size disagrees with the pool (the status line says) */
 
@@ -594,6 +613,11 @@ static void app_init(void)
     fs_defaults();
     st_cfg_boot(fs_cfg, sizeof fs_cfg);         /* the saved footswitch settings, if any */
     fs_changed = 0;
+    lt_defaults();
+    {
+        uint8_t b[LT_BYTES];
+        if (st_light_boot(b)) lt_unpack(b);
+    }
     fx_p[FX_GLOBAL][G_HUM] = !(st_cfg_flags & 1u);
     st_boot();                                  /* (before the audio: the last preset's parameters) */
     if (GX_DBG[DBG_P3RST] & 4u) {               /* the watchdog reset us (P3 reset source, kept by the runtime
@@ -611,7 +635,7 @@ static uint32_t over_run;
 static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
 {
     uint32_t i;
-    int32_t pi = peak_in, po = peak_out;
+    int32_t pi = peak_in, po = 0;
     uint32_t t0 = fm1_ticks(), dt;
     fx_process(in, out, frames);
     dt = fm1_ticks() - t0;
@@ -637,7 +661,8 @@ static void app_audio(const int32_t *in, int32_t *out, uint32_t frames)
         if (mag(out[2 * i]) > po) po = mag(out[2 * i]);
     }
     peak_in = pi;
-    peak_out = po;
+    if (po > peak_out) peak_out = po;
+    if (po > light_peak) light_peak = po;
 }
 
 void fs_mark(uint32_t block, uint32_t param) { ed_mark(block, param); }
@@ -678,8 +703,8 @@ static uint32_t tuner_panel_word(uint32_t f)
            (in_tune ? TG_PANEL_GREEN : TG_PANEL_RED | 1u << p);
 }
 
-/* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none; the
- * knob LEDs dark. After a change of scene, its number (1..4) with the dot for a moment */
+/* the display out of the tuner: the preset loaded, 1..9 then A b C d E F (presets 0..14), a dash with none (the
+ * knob LEDs: lights_poll). After a change of scene, its number (1..4) with the dot for a moment */
 static const uint8_t tg_digit_seg[16] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F,
                                          0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71};   /* 0..9, A b C d E F */
 #define SCENE_SHOW_MS 1200u
@@ -699,10 +724,11 @@ static uint32_t preset_panel_word(uint32_t now_ms)
     return (uint32_t)(p < ST_PRESETS ? tg_digit_seg[p + 1u] : 0x40u) << 16;
 }
 
+static uint32_t knob_lights;                    /* the knob LEDs out of the tuner */
 static void panel_poll(uint32_t now_ms)
 {
     static uint32_t shown = TG_PANEL_BOOT;
-    uint32_t w = fx_p[FX_GLOBAL][G_TUNER] ? tuner_panel_word(tuner_chz) : preset_panel_word(now_ms);
+    uint32_t w = fx_p[FX_GLOBAL][G_TUNER] ? tuner_panel_word(tuner_chz) : preset_panel_word(now_ms) | knob_lights;
     if (w != shown) {
         shown = w;
         gx_panel(w);
@@ -712,51 +738,70 @@ static void panel_poll(uint32_t now_ms)
 /* ---- the footswitch LEDs: each switch shows what its tap does. A block: its colour in the editor, bright while on,
  * faint while off; the mute: red while muted; a preset change: white, bright on the preset it calls; tap tempo:
  * yellow; the tuner: cyan; a scene: its colour, bright while in use (dark if the preset has no such scene); the next or
- * the previous scene: the colour of the one in use; nothing: dark. While tuning, all red or green (dark with no note). ---- */
+ * the previous scene: the colour of the one in use; nothing: dark. The colours, the brightness and the animations can be
+ * changed in the editor (fx_light.c). While tuning, all red or green (dark with no note). ---- */
 static const uint8_t block_rgb[FX_BLOCKS][3] = {
     [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
     [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_IR] = {0xB0, 0x8A, 0x62}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
     [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9}, [FX_COMP] = {0xB8, 0x5C, 0xC8}, [FX_TS] = {0x3F, 0xB5, 0x4F},
 };
 static const uint8_t scene_rgb[SCENES][3] = {{0x00, 0xFF, 0x30}, {0xFF, 0x70, 0x00}, {0x00, 0x50, 0xFF}, {0xFF, 0x00, 0x90}};
-#define LED_BRIGHT 3u                           /* the colour >> this: a WS2812 at full is blinding */
-#define LED_FAINT 6u
 #define LED_TUNE 0x60u                          /* brighter: the knob LEDs' light leaks into the rings */
+#define LIGHT_MS 20u                            /* the animations' step */
+static uint8_t ring_lights[TG_LEDS * 3u];       /* the rings out of the tuner */
+
+typedef char light_check[LT_LEDS == TG_LEDS && LT_SWITCHES == FS_SWITCHES && LT_KNOBS == GX_KNOBS ? 1 : -1];
+static void lights_poll(uint32_t now_ms)
+{
+    static uint32_t last;
+    uint8_t c[FS_SWITCHES][3];
+    uint32_t sw, i, on = 0, peak, v = fx_p[FX_DLY][DLY_TIME];
+    if (now_ms - last < LIGHT_MS)
+        return;
+    last = now_ms;
+    peak = (uint32_t)light_peak;
+    light_peak = 0;
+    lt_tick(now_ms, peak, 40u + 1140u * (v * v / 1023u) / 1023u);   /* (the delay's time, fx_chain.c) */
+    knob_lights = lt_knobs(1u);                 /* (knob 1, the volume, is the one that does something) */
+    for (sw = 0; sw < FS_SWITCHES; sw++) {
+        static const uint8_t red[3] = {0xFF, 0, 0}, white[3] = {0xC0, 0xC0, 0xC0}, yellow[3] = {0xFF, 0xC0, 0}, cyan[3] = {0, 0xC0, 0xFF};
+        const uint32_t a = fs_cfg[sw * FG_N + FG_TAP], t = a >> 7, arg = a & 0x7Fu;
+        const uint8_t *rgb = 0;
+        uint32_t lit = 0;
+        if ((t == FA_TOGGLE || t == FA_MOMENTARY) && FX_IS_BLOCK(arg)) {
+            rgb = block_rgb[arg];
+            lit = fx_p[arg][P_ON] != 0;
+        } else if (t == FA_MUTE || t == FA_MUTE_MOM) {
+            rgb = red;
+            lit = fx_p[FX_GLOBAL][G_MUTE] != 0;
+        } else if (t == FA_PRESET_NEXT || t == FA_PRESET_PREV || t == FA_PRESET) {
+            rgb = white;
+            lit = t == FA_PRESET && arg == st_cur_preset;
+        } else if (t == FA_TAP_TEMPO) {
+            rgb = yellow;
+        } else if (t == FA_TUNER) {
+            rgb = cyan;
+        } else if (t == FA_SCENE || t == FA_SCENE_NEXT || t == FA_SCENE_PREV) {
+            const uint32_t now = fx_p[FX_SCENE][SN_CUR], s = t == FA_SCENE ? arg : now;
+            if (s < fx_p[FX_SCENE][SN_COUNT]) {
+                rgb = scene_rgb[s];
+                lit = s == now;
+            }
+        }
+        for (i = 0; i < 3u; i++) c[sw][i] = rgb ? rgb[i] : 0u;
+        on |= lit << sw;
+    }
+    lt_rings((const uint8_t (*)[3])c, on, ring_lights);
+}
 
 static void leds_poll(void)
 {
     static uint8_t shown[TG_LEDS * 3u], sent;
     uint8_t want[TG_LEDS * 3u];
-    uint32_t sw, i;
-    for (sw = 0; sw < FS_SWITCHES; sw++) {
-        const uint32_t a = fs_cfg[sw * FG_N + FG_TAP], t = a >> 7, arg = a & 0x7Fu;
-        uint8_t c[3] = {0, 0, 0};
-        uint32_t sh = LED_FAINT;
-        if ((t == FA_TOGGLE || t == FA_MOMENTARY) && FX_IS_BLOCK(arg)) {
-            c[0] = block_rgb[arg][0]; c[1] = block_rgb[arg][1]; c[2] = block_rgb[arg][2];
-            sh = fx_p[arg][P_ON] ? LED_BRIGHT : LED_FAINT;
-        } else if (t == FA_MUTE || t == FA_MUTE_MOM) {
-            c[0] = 0xFF;
-            sh = fx_p[FX_GLOBAL][G_MUTE] ? LED_BRIGHT : LED_FAINT;
-        } else if (t == FA_PRESET_NEXT || t == FA_PRESET_PREV || t == FA_PRESET) {
-            c[0] = c[1] = c[2] = 0xC0;
-            sh = t == FA_PRESET && arg == st_cur_preset ? LED_BRIGHT : LED_FAINT;
-        } else if (t == FA_TAP_TEMPO) {
-            c[0] = 0xFF; c[1] = 0xC0;
-        } else if (t == FA_TUNER) {
-            c[1] = 0xC0; c[2] = 0xFF;
-        } else if (t == FA_SCENE || t == FA_SCENE_NEXT || t == FA_SCENE_PREV) {
-            const uint32_t now = fx_p[FX_SCENE][SN_CUR], s = t == FA_SCENE ? arg : now;
-            if (s < fx_p[FX_SCENE][SN_COUNT]) {
-                c[0] = scene_rgb[s][0]; c[1] = scene_rgb[s][1]; c[2] = scene_rgb[s][2];
-                sh = s == now ? LED_BRIGHT : LED_FAINT;
-            }
-        }
-        for (i = 0; i < 9u; i++)
-            want[sw * 9u + i] = !fx_p[FX_GLOBAL][G_TUNER] ? (uint8_t)(c[i % 3u] >> sh) :
-                                (tune_state == TUNE_RED && i % 3u == 0u) || (tune_state == TUNE_GREEN && i % 3u == 1u) ?
-                                LED_TUNE : 0u;
-    }
+    uint32_t i;
+    for (i = 0; i < sizeof want; i++)
+        want[i] = !fx_p[FX_GLOBAL][G_TUNER] ? ring_lights[i] :
+                  (tune_state == TUNE_RED && i % 3u == 0u) || (tune_state == TUNE_GREEN && i % 3u == 1u) ? LED_TUNE : 0u;
     for (i = 0; i < sizeof want && want[i] == shown[i]; i++)
         ;
     if ((i < sizeof want || !sent) && tg_leds(want) == 0) {
@@ -771,12 +816,17 @@ static void app_poll(uint32_t now_ms)
     uint32_t sw = gx_in.switches, i;
     fs_poll((sw & GX_SW_A ? 1u : 0u) | (sw & GX_SW_B ? 2u : 0u) | (sw & GX_SW_C ? 4u : 0u) | (sw & GX_SW_D ? 8u : 0u),
             now_ms);
-    if (fs_changed) {                           /* the footswitch settings: saved 1.5 s after the last change */
-        fs_changed = 0;
+    if (fs_changed | lt_changed) {              /* the footswitches' and the lights' settings: saved 1.5 s after the last change */
+        fs_changed = lt_changed = 0;
         fs_since = now_ms | 1u;
     }
     if (fs_since && now_ms - fs_since >= 1500u) {
         fs_since = 0;
+        {
+            uint8_t b[LT_BYTES];
+            lt_pack(b);
+            st_light_save(b);
+        }
         st_cfg_save(fs_cfg, sizeof fs_cfg);
     }
     if (!settled && now_ms > 300u)          /* the knobs' first readings set their parameters */
@@ -797,6 +847,7 @@ static void app_poll(uint32_t now_ms)
         }
     }
     fx_poll(now_ms);
+    lights_poll(now_ms);
     panel_poll(now_ms);
     leds_poll();
     stats_update(now_ms);

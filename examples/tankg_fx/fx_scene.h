@@ -17,8 +17,9 @@
 
 #define SCENES 4u
 /* the values in a scene: by block number, so a new block goes at the end and older presets' scenes are its beginning */
-#define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 5u * M_N + EQ_N)
-#define SCENE_N7 (SCENE_N - M_N)                /* (those of TGP7: before the compressor) */
+#define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 5u * M_N + EQ_N + TS_N)
+#define SCENE_N8 (SCENE_N - TS_N)               /* (those of TGP8: before the Tube Screamer) */
+#define SCENE_N7 (SCENE_N8 - M_N)               /* (those of TGP7: before the compressor) */
 enum { SN_CUR, SN_COUNT,                        /* the editor's block 11: these two are sent, */
        SN_ADD, SN_DELETE, SN_COPY, SN_SAME };   /* and these are orders */
 #define SAME_ALL 15u                            /* scene_same: every parameter of the block */

@@ -23,7 +23,7 @@ try {
   await one.waitForTimeout(150); await one.evaluate(() => { state[21].fill(7); requestDump(); });
   await one.waitForFunction(() => state[21].join() === "1,300,387,665,512,600");
   await one.waitForFunction(() => state[6][memAt(21)] === 1);
-  assert.equal(await one.evaluate(() => new Set(BLOCK_IDS.flatMap((b) => [cpuAt(b), memAt(b)])).size), 24);
+  assert.equal(await one.evaluate(() => new Set(BLOCK_IDS.flatMap((b) => [cpuAt(b), memAt(b)])).size), 26);
   console.log("ok   added, its knobs in their units, there and back, with its meters");
 
   // -12 dBFS in, -9 out with the level at +13.5: it takes 10.5 off
@@ -39,7 +39,7 @@ try {
   await one.evaluate(() => { setParam(21, 4, 900); flush(); storeCmd(SC.PRESET_LOAD, 1); });
   await one.waitForFunction(() => state[11][0] === 0 && state[21].join() === "1,300,387,665,512,600");
   await one.evaluate(() => sceneCmd(SN.CUR, 1)); await one.waitForFunction(() => state[21].join() === "0,300,387,665,44,600");
-  const b = await piece(one, 1); assert.equal(b.length, 722); assert.equal(b[3], 56);
+  const b = await piece(one, 1); assert.equal(b.length, 752); assert.equal(b[3], 57);
   console.log("ok   in the scenes and in the preset, which goes to a file whole");
 
   await one.click('nav [data-tab="switches"]');

@@ -87,10 +87,16 @@ anterior, con la misma entrada.
 - **Big Muff y sobremuestreo, segunda pasada** (2026-12-23): Big Muff 115 → 103 ‰ en el pedal, antes de volver a las tomas de una en una, que está sin medir. Un 20 % menos de instrucciones por muestra. La división
   de la media solo se hace en los flancos: entre muestras cercanas basta el punto medio. Las tablas dan la recta entera (valor y
   pendiente), sin restas ni vuelta de entero a float. El Big Muff sube a 88,2 kHz con 6 tomas en vez de 39, porque su
-  primer transistor ya ha quitado los agudos. Los historiales de la media banda van en línea, sin dar la vuelta. Sus tomas se probaron de dos en dos salidas, compartiendo lecturas, y salió
-  peor: los coeficientes ya no cabían en los registros (en el pedal, el Fuzz Face, 65 → 72 ‰). De una en una son 52 instrucciones por muestra, no 65;
+  primer transistor ya ha quitado los agudos. Los historiales de la media banda van en línea, sin dar la vuelta. Sus tomas se probaron
+  de dos en dos salidas, compartiendo lecturas, y salió peor: los coeficientes ya no cabían en los registros (en el pedal, el Fuzz Face, 65 → 72 ‰). De una en una son 52 instrucciones por muestra, no 65;
   misma salida bit a bit. Frente al circuito, el Big Muff
   da la misma diferencia que antes (0,1 dB) y el mismo aliasing (como mucho 0,3 dB peor donde queda a −40 dB; 7 dB donde está a −80).
+- **Tube Screamer** (`fx_m_ts.c`, 2026-12-22): la realimentación (51 pF, dos diodos y de 51 a 551 k según el drive) también es una ecuación
+  implícita, y su curva cambia con el knob. En vez de una tabla por posición, una sola (`tools/gen_ts_diode.py`, 416 tramos, 5 KB de
+  flash): con un diodo cada vez, todas las curvas son la misma, desplazada. Un solo recorte a 88,2 kHz; los filtros, a 44,1. El sobremuestreo
+  es el del fuzz, ahora en `fx_twice.h` (el fuzz da la misma salida bit a bit). La señal limpia de la mezcla sale de un retardo de 19
+  muestras, así que no se cancela con el efecto. 1,3 KiB de la reserva. Aliasing de una nota de 2,5 kHz con todo el drive: −54 dB. Medido en
+  el pedal, en silencio: 74 ‰ (contando instrucciones se habían estimado 55), también antes de volver a las tomas de una en una.
 - **Ecualizador y antirresonancias** (`fx_m_eq.c`, `fx_m_dereso.c`): el ecualizador calcula sus coeficientes solo
   cuando se mueve un knob (17 ‰). Las antirresonancias miran el espectro cada cuatro bloques, con la FFT repartida en
   dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula.
@@ -164,9 +170,9 @@ anterior, con la misma entrada.
 3. Si está apagado, que no haga nada (o lo mínimo para volver sin ruido).
 4. Mono si la señal que le llega es mono (`stereo` en `fx_chain.c`).
 5. Mirar el bucle interior en ensamblador: sin spills, instrucciones por operación anotadas en el comentario.
-6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 7 medidores sin usar y cada
-   bloque gasta 2 (`stats_dirty` es de 64 bits): tres bloques más.
-7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 722. Cada parámetro nuevo son 2 B por escena, 8 en
+6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 5 medidores sin usar y cada
+   bloque gasta 2 (`stats_dirty` es de 64 bits): dos bloques más.
+7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 752 (con 768, tres páginas). Cada parámetro nuevo son 2 B por escena, 8 en
    total, y otros tantos de RAM; las páginas de más también ocupan RAM (`page` en fx_store.c). Cambiar el formato pide número nuevo
-   (`TGP9`), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
+   (`TGP9` es el último de una cifra), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
 8. Si el bucle principal estrena arrays locales grandes, `tools/stack_use.py`.

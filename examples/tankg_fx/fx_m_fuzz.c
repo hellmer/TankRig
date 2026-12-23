@@ -7,22 +7,19 @@
  * Big Muff (muff below): its four transistors one by one, with the parts' values, checked against the circuit in
  * SPICE (tests/muff_spice.py). Fuzz Face: one stage that clips each side differently (the negative one earlier and
  * harder: the even harmonics of a single biased transistor), a DC blocker, then a gentle low-pass; its low end goes in
- * from 25 Hz, for a bass. The clipping runs at twice the rate (a 39-tap half-band up and down, fx_fuzz_hb.h), so the
+ * from 25 Hz, for a bass. The clipping runs at twice the rate (a 39-tap half-band up and down, fx_twice.h), so the
  * harmonics above 22 kHz hardly fold back into the sound. */
 #include "fx_multi.h"
 #include "fx_dsp.h"
-#include "fx_fuzz_hb.h"
+#include "fx_twice.h"
 #include "fx_fuzz_diode.h"
-
-#define SUB 32u                                 /* samples a stage at a time: each stage's state fits the registers */
-#define PAST (HB_N - 1u)
 
 struct stage {                                  /* a clipping stage: the capacitor it comes in by, volts across its feedback */
     float in, across, held, vb, cap;            /* path, on the diodes' 1 uF, at its base, on the next stage's capacitor */
     float u, w;                                 /* the last sample's junction() */
 };
 struct side {
-    float up[PAST + SUB], dn[PAST + SUB], odd[HB_N / 2 + SUB];     /* the half-bands' samples: the past ones, then this stretch's */
+    struct twice hb;
     float hp, c1, dc_x, dc_y, t1, t2;
     float x1, f1;                               /* the Fuzz Face's clipper: its last input and its antiderivative there */
     float boost, vb, cap, z1, z2, out, out2;    /* the Big Muff's: first transistor (feedback, base, the next capacitor), tone, output */
@@ -41,24 +38,6 @@ _Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "fuzz: more than the are
 
 static inline float lp2(float hz) { const float w = 2.0f * MFX_PI * hz / SR2; return w / (1.0f + w); }   /* at 2x */
 
-/* the half-band's taps over HB_N samples from each of p's n (oldest first; symmetric: half the products). One output at a
- * time: two at once share their reads, but the taps then do not fit the registers, and it measured slower */
-static inline __attribute__((always_inline)) void taps(const float *p, float *y, uint32_t step, uint32_t n)
-{
-    uint32_t i;
-    for (; n; n--, p++, y += step) {
-        float a = 0.0f;
-        for (i = 0; i < HB_N / 2; i++) a += hb[i] * (p[i] + p[HB_N - 1u - i]);
-        *y = a;
-    }
-}
-
-static inline void keep(float *line, uint32_t past, uint32_t n)      /* the last ones, for the next stretch */
-{
-    uint32_t i;
-    for (i = 0; i < past; i++) line[i] = line[i + n];
-}
-
 /* the Fuzz Face's clipper: 1.5 x - 0.5 x^3 inside +-1, flat outside, the negative side 2.5 times sooner, at 0.6; G is
  * its antiderivative */
 static inline float clip(float x) { return x >= 1.0f ? 1.0f : x <= -1.0f ? -1.0f : x * (1.5f - 0.5f * x * x); }
@@ -72,7 +51,6 @@ static inline float gclip(float x) { return x >= 0.0f ? clip(x) : 0.6f * clip(2.
 
 /* antialiased (first-order antiderivative): the clipper's mean between the last input and this one, (G(x) - G(x1)) /
  * (x - x1): what a sharp edge does between two samples is spread instead of folding back as aliasing */
-#define INLINE static inline __attribute__((always_inline))
 INLINE float adaa(float *x1, float *f1, float x)
 {
     float fx = G(x), d = x - *x1, y;
@@ -80,43 +58,6 @@ INLINE float adaa(float *x1, float *f1, float x)
     *x1 = x;
     *f1 = fx;
     return y;
-}
-
-/* up: the even output is the taps' sum, the odd one the input from half the filter back (the center). y: 2 n samples. The
- * Big Muff's (is_muff) is six taps long, with the same delay: its first transistor has already taken the highs away (6 dB an
- * octave from 1.1 kHz), and its first clipper takes away what is left over 22 kHz */
-INLINE void twice(struct side *s, const float *x, float *y, uint32_t n, int is_muff)
-{
-    uint32_t i;
-    for (i = 0; i < n; i++) s->up[PAST + i] = x[i];
-    if (is_muff)
-        for (i = 0; i < n; i++) {
-            const float *p = &s->up[i + HB_N / 2 - 3u];
-            y[2 * i] = (150.0f / 256.0f) * (p[2] + p[3]) - (25.0f / 256.0f) * (p[1] + p[4]) + (3.0f / 256.0f) * (p[0] + p[5]);
-            y[2 * i + 1] = p[3];
-        }
-    else {
-        taps(s->up, y, 2u, n);
-        for (i = 0; i < n; i++) {
-            y[2 * i] *= 2.0f;
-            y[2 * i + 1] = s->up[i + HB_N / 2];
-        }
-    }
-    keep(s->up, PAST, n);
-}
-
-/* down: the even samples through the taps, the odd ones through the center */
-INLINE void half(struct side *s, const float *y, float *x, uint32_t n)
-{
-    uint32_t i;
-    for (i = 0; i < n; i++) {
-        s->dn[PAST + i] = y[2 * i];
-        s->odd[HB_N / 2 + i] = y[2 * i + 1];
-    }
-    taps(s->dn, x, 1u, n);
-    for (i = 0; i < n; i++) x[i] += 0.5f * s->odd[i];
-    keep(s->dn, PAST, n);
-    keep(s->odd, HB_N / 2, n);
 }
 
 static void face(struct side *s, float *x, uint32_t frames, float g, float tone, float vol)
@@ -134,7 +75,7 @@ static void face(struct side *s, float *x, uint32_t frames, float g, float tone,
             }
             s->hp = h;
         }
-        twice(s, x, up, m, 0);
+        twice(&s->hb, x, up, m, 0);
         {                                       /* at 2x: the clipper, a low-pass */
             float lp = s->c1, x1 = s->x1, f1 = s->f1;
             for (n = 0; n < 2u * m; n++) {
@@ -143,7 +84,7 @@ static void face(struct side *s, float *x, uint32_t frames, float g, float tone,
             }
             s->c1 = lp; s->x1 = x1; s->f1 = f1;
         }
-        half(s, up, x, m);
+        half(&s->hb, up, x, m);
         {
             float dx = s->dc_x, dy = s->dc_y, t1 = s->t1, t2 = s->t2;
             for (n = 0; n < m; n++) {
@@ -306,10 +247,10 @@ static void muff(const struct state *st, struct side *s, float *x, uint32_t fram
             }
             s->hp = h; s->boost = v; s->vb = vb; s->cap = cap;
         }
-        twice(s, x, up, m, 1);
+        twice(&s->hb, x, up, m, 1);
         clipper1(&s->q[0], up, 2u * m, r1, part);
         clipper2(&s->q[1], up, 2u * m);
-        half(s, up, x, m);
+        half(&s->hb, up, x, m);
         {                                       /* the tone control and the last transistor */
             float z1 = s->z1, z2 = s->z2, h = s->out, j = s->out2;
             for (n = 0; n < m; n++) {
@@ -331,14 +272,6 @@ static void wipe(struct side *s)                /* all but the half-band's histo
 {
     float *w = &s->hp;
     while (w < &s->end) *w++ = 0.0f;
-}
-
-static int quiet(const float *x, uint32_t frames, float most)   /* (playing, it stops at the first samples) */
-{
-    uint32_t n;
-    for (n = 0; n < frames; n++)
-        if (x[n] > most || x[n] < -most) return 0;
-    return 1;
 }
 
 static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)

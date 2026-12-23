@@ -11,7 +11,7 @@
 #define FRAMES_MAX 128u
 #define N_MFX (FX_BLOCKS - FX_MFX_FIRST)
 
-static const struct mfx_effect *const effect[N_MFX] = {&mfx_lofi, &mfx_gate, &mfx_fuzz, &mfx_eq, &mfx_dereso, &mfx_comp};
+static const struct mfx_effect *const effect[N_MFX] = {&mfx_lofi, &mfx_gate, &mfx_fuzz, &mfx_eq, &mfx_dereso, &mfx_comp, &mfx_ts};
 
 static struct mb {
     void *st;
@@ -60,7 +60,7 @@ static void block_run(uint32_t block, float *l, float *r, uint32_t frames, uint8
     const volatile uint16_t *p = fx_p[block];
     struct mfx_knobs kn;
     float on_t = p[P_ON] ? 1.0f : 0.0f, d_on, d_mix;
-    float mix_t = block == FX_EQ || block == FX_COMP ? 1.0f : (float)p[M_MIX] * k;   /* (no mix) */
+    float mix_t = block == FX_EQ || block >= FX_COMP ? 1.0f : (float)p[M_MIX] * k;   /* (no mix, or its own) */
     uint32_t n, j;
 
     if (!m->st || frames > FRAMES_MAX)

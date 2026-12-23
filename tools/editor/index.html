@@ -12,7 +12,7 @@
   :root {
     color-scheme: dark;
     --bg: #121416; --panel: #1b1e21; --panel2: #25292d; --line: #33383e; --text: #ebe9e5; --dim: #a0a5ab;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cab: #b08a62; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --com: #b85cc8; --ok: #4cc38a; --bad: #ec6a5e;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cab: #b08a62; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --com: #b85cc8; --ts: #3fb54f; --ok: #4cc38a; --bad: #ec6a5e;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -320,6 +320,7 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Cierre (release)": "Release",
     "Cuánto cierra": "Depth",
     "Big Muff o Fuzz Face": "Big Muff or Fuzz Face",
+    "El TS808, pieza a pieza": "The TS808, part by part",
     "Tipo": "Type",
     "Ecualizador": "Equalizer",
     "Paramétrico, 4 bandas": "Parametric, 4 bands",
@@ -637,10 +638,10 @@ const SCENE_COLORS = ["#4cc38a", "#e0953a", "#4a8ff0", "#e0589a"];      // (as t
 const hasScenes = () => state[SCN][SN.CUR] !== null;
 const parDb = (v) => v ? db((v - 96) / 2) : tr("Nada");
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
-const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 57 };
-const CAB = 10, COMP = 21, BLOCK_IDS = [17, COMP, 18, 19, 20, 1, 2, 3, 4, CAB, 5, 16];
-// the meters' place for each block: 8 + id and 25 + id up to 16; 17, 18 at 47, 48 and 49, 50; 19, 20 at 51, 52 and 53, 54; 21 at 56 and 55
-const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : id <= 20 ? 32 + id : 56, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : 34 + id;
+const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 59 };
+const CAB = 10, COMP = 21, TS = 22, BLOCK_IDS = [17, COMP, TS, 18, 19, 20, 1, 2, 3, 4, CAB, 5, 16];
+// the meters' place for each block: 8 + id and 25 + id up to 16; 17, 18 at 47, 48 and 49, 50; 19, 20 at 51, 52 and 53, 54; 21 at 56 and 55; 22 at 57 and 58
+const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : id <= 20 ? 32 + id : 35 + id, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : id <= 21 ? 34 + id : 58;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
 const pct = (v) => Math.round(v / 10.23) + " %";
@@ -710,6 +711,10 @@ const BLOCKS = {
         { p: 3, name: "Ataque", fmt: v => expo(v / 1023, 0.5, 50).toFixed(1) + " ms" },
         { p: 4, name: "Recuperación", fmt: v => { const t = expo(v / 1023, 40, 1000); return t < 999 ? Math.round(t) + " ms" : (t / 1000).toFixed(1) + " s"; } },
         { p: 5, name: "Nivel", fmt: v => db(-10 + 40 * v / 1023) } ] },
+  [TS]: { key: "ts", name: "Tube Screamer", about: "El TS808, pieza a pieza", color: "var(--ts)", params: [
+        { p: 1, name: "Drive", fmt: v => pct(v) },
+        { p: 2, name: "Tono", fmt: v => pct(v) },
+        { p: 3, name: "Nivel", fmt: v => pct(v) }, { ...MIX, p: 4 } ] },
 };
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
@@ -720,12 +725,12 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 60
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023],
-                [COMP]: [null, 409, 387, 665, 512, 460] };          // (null: a firmware without it)
+                [COMP]: [null, 409, 387, 665, 512, 460], [TS]: [null, 512, 512, 640, 1023] };          // (null: a firmware without it)
 // the names above are read in the language in use
 for (const B of Object.values(BLOCKS)) { trNames(B, "name", "about"); B.params.forEach(P => { if (P !== MIX) trNames(P, "name"); }); (B.groups || []).forEach(g => trNames(g, 0)); }
 trNames(MIX, "name");
 // a block the connected pedal's firmware does not have
-const lacks = (id) => !!out && (id === CAB ? curIr === null : id === COMP && state[COMP][0] === null);
+const lacks = (id) => !!out && (id === CAB ? curIr === null : (id === COMP || id === TS) && state[id][0] === null);
 const DEFAULTS = JSON.parse(JSON.stringify(state));      // (a knob's double click)
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
@@ -953,7 +958,7 @@ function dropPorts() {
   clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
   if (irAnswer) irAnswer(0);
   if (getRx) getRx.done("off");
-  hasFiles = false; heads.clear(); curIr = null; state[COMP][0] = null; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
+  hasFiles = false; heads.clear(); curIr = null; state[COMP][0] = state[TS][0] = null; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
   showLink(); render();
 }
 function onPorts() {
@@ -1118,7 +1123,7 @@ function dropOn(el, group, place) {
 }
 
 // every block there is, by what it does, in the chain or not
-const LIBRARY = [["Dinámica", [17, COMP]], ["Distorsión y ampli", [1, 18, 16, 4, CAB]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
+const LIBRARY = [["Dinámica", [17, COMP]], ["Distorsión y ampli", [1, TS, 18, 16, 4, CAB]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
 LIBRARY.forEach(l => trNames(l, 0));
 function renderLibrary() {
   const list = chainList(), g = groups(), el = document.getElementById("library"), end = isSplit(g) ? GROUPS[addTo(g)] : "";
@@ -1204,7 +1209,7 @@ function renderChain() {
 }
 
 // the memory each block takes while in the chain (KiB), for the list: what the firmware's pool lends it
-const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, [CAB]: 68, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6, [COMP]: 1 };
+const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, [CAB]: 68, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6, [COMP]: 1, [TS]: 2 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {
@@ -1301,7 +1306,7 @@ function renderPanel() {
   if (B.cab) panel.append(irPicker());
   if (B.eqGraph) panel.append(eqGraph());
   if (id === 20) panel.append(specGraph());
-  if (id >= 17 && id <= COMP) panel.append(levelMeter());
+  if (id >= 17 && id <= TS) panel.append(levelMeter());
   const box = document.createElement("div");
   if (B.groups) {
     box.className = "groups";
@@ -1435,7 +1440,7 @@ function gotView(r) {
 }
 function viewFresh(b) { return view && view.block === b && performance.now() - view.t < 1500; }
 setInterval(() => {
-  const want = out && protoVersion >= 4 && tab === "chain" && selected >= 17 && selected <= COMP ? selected : 0;
+  const want = out && protoVersion >= 4 && tab === "chain" && selected >= 17 && selected <= TS ? selected : 0;
   if (out && (want || viewAsked)) { out.send([0xB0 | CH, CC.VIEW, want]); viewAsked = want; }
   if (!want) view = null;
   for (const el of document.querySelectorAll("[data-view]")) el.redraw();   // (a view that went stale fades)
@@ -1943,7 +1948,7 @@ function renderPresets() {
 // cabinets: [{ name, data }] }. data: the bytes as the pedal's flash holds them (docs/TANKG.md), in base64; capture and
 // cabinet: places in the file's own lists, or null. Each piece carries its CRC-32, checked on both ways.
 const FILE_FORMAT = "tankg-fx-presets", FILE_VERSION = 1;
-const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
+const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
 const ID_MODEL = 64, ID_IR = 96;                          // (the directory's numbers; a preset's is its slot)
 const magic = (b) => String.fromCharCode(...b.subarray(0, 4)), u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
 const nameAt = (b, at) => String.fromCharCode(...b.subarray(at, at + 16)).split("\0")[0];
@@ -2043,7 +2048,7 @@ function readPresetFile(text) {
   const pieces = (list, kind) => (Array.isArray(list) ? list : []).map((x) => {
     let b;
     try { b = fromBase64(x.data); } catch { b = new Uint8Array(0); }
-    if (kind === PIECES.preset && b.length > 4 && /^TGP9/.test(magic(b))) throw new Error(tr("el archivo es de una versión más nueva: actualiza el editor"));
+    if (kind === PIECES.preset && b.length > 4 && /^TGP./.test(magic(b)) && !PRESET_BYTES[magic(b)[3]]) throw new Error(tr("el archivo es de una versión más nueva: actualiza el editor"));
     if (!whole(kind, b)) throw new Error(tr("el archivo está dañado"));
     return { name: kind.name(b), data: b, slot: x.slot, capture: x.capture ?? null, cabinet: x.cabinet ?? null };
   });
@@ -2159,14 +2164,14 @@ function renderFiles() {
 // what a gesture can do, in groups. What acts only while held (the tap alone can) has its own list.
 function actions() {
   return [["", [[0, tr("Nada")]]],
-    [tr("Encender y apagar"), [...BLOCK_IDS.filter(id => id !== COMP || !lacks(id)).map(id => [FA.TOGGLE << 7 | id, BLOCKS[id].name]), [FA.MUTE << 7, "Mute"], [FA.TUNER << 7, tr("Afinador")]]],
+    [tr("Encender y apagar"), [...BLOCK_IDS.filter(id => (id !== COMP && id !== TS) || !lacks(id)).map(id => [FA.TOGGLE << 7 | id, BLOCKS[id].name]), [FA.MUTE << 7, "Mute"], [FA.TUNER << 7, tr("Afinador")]]],
     ["Tempo", [[FA.TAP_TEMPO << 7, tr("Tap tempo del delay")]]],
     ...(hasScenes() ? [[tr("Cambiar de escena"), [...Array.from({ length: SCENES }, (_, k) => [FA.SCENE << 7 | k, tr(k < state[SCN][SN.COUNT] ? "Escena {0}" : "Escena {0} (sin crear)", k + 1)]),
       [FA.SCENE_NEXT << 7, tr("Escena siguiente")], [FA.SCENE_PREV << 7, tr("Escena anterior")]]]] : []),
     [tr("Cambiar de preset"), [[FA.NEXT << 7, tr("Preset siguiente")], [FA.PREV << 7, tr("Preset anterior")],
       ...presets.map((n, i) => [FA.PRESET << 7 | i, "Preset " + (i + 1) + (n ? ": " + n : "")])]]];
 }
-const heldActions = () => [["", [[0, tr("Nada")], ...BLOCK_IDS.filter(id => id !== COMP || !lacks(id)).map(id => [FA.MOM << 7 | id, BLOCKS[id].name]), [FA.MUTE_MOM << 7, "Mute"]]]];
+const heldActions = () => [["", [[0, tr("Nada")], ...BLOCK_IDS.filter(id => (id !== COMP && id !== TS) || !lacks(id)).map(id => [FA.MOM << 7 | id, BLOCKS[id].name]), [FA.MUTE_MOM << 7, "Mute"]]]];
 const isMom = (v) => (v >> 7) === FA.MOM || (v >> 7) === FA.MUTE_MOM;
 function renderSwitches() {
   const el = document.getElementById("switches"), S = state[SWB];

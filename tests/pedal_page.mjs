@@ -76,6 +76,6 @@ export const load = async (page, file) => { const [c] = await Promise.all([page.
 export const download = async (page, click) => { const [d] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click(click)]); const f = path.join(tmp, d.suggestedFilename()); await d.saveAs(f); return f; };
 export const settle = (page) => page.waitForFunction(() => !pedalBusy);
 // what the pedal plays: the chain and the parameters of its blocks
-export const playing = (page) => page.evaluate(() => JSON.stringify([state[0].slice(4, 12), ...[1, 2, 3, 4, 5, 9, 10, 16, 17, 18, 19, 20, 21].map((b) => state[b]), state[8].slice(0, 12)]));
+export const playing = (page) => page.evaluate(() => JSON.stringify([state[0].slice(4, 12), ...[1, 2, 3, 4, 5, 9, 10, 16, 17, 18, 19, 20, 21, 22].map((b) => state[b]), state[8].slice(0, 12)]));
 export const piece = (page, id) => page.evaluate(async (i) => [...await readPiece(i, "x", () => {})], id);
 export async function finish() { for (const p of open) p.stdin.end(); await browser.close(); server.close(); }

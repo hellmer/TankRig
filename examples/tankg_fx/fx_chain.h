@@ -24,16 +24,17 @@
  *   block 10 cabinet (fx_ir.c): 0 on, 1 level (-24..+24 dB); which impulse response: fx_store.h
  *   block 11 the preset's scenes (fx_scene.h; neither a block of the chain): 0 the one in use, 1 how many; fx_set refuses
  *                   them, fx_scene.c sets them
- *   blocks 16..21, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
+ *   blocks 16..22, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
  *     20 resonance remover (fx_m_dereso.c), 21 compressor (fx_m_comp.c; its 5 is the output level, it has no mix);
- *     the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c) */
+ *     the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c);
+ *     22 Tube Screamer (fx_m_ts.c): 0 on, 1 drive, 2 tone, 3 level, 4 mix */
 #pragma once
 #include <stdint.h>
 
 /* (9..15 were GalaxiaSDK's chorus, flanger, phaser, tremolo, tape echo, ping-pong and plate, taken out 2026-12-22:
  * 9 is the parallel paths now, 10 the cabinet and 11 the scenes, 12..15 stay unused, so presets and the editor keep the others' numbers) */
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_SCENE, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_COMP, FX_BLOCKS };
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_SCENE, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_COMP, FX_TS, FX_BLOCKS };
 #define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
 #define FX_PARAMS 13u
@@ -49,6 +50,7 @@ enum { PAR_A, PAR_B, PAR_LEVEL_A, PAR_LEVEL_B, PAR_INVERT, PAR_N };
 #define PAR_LEVEL 84u                           /* the levels' default, -6 dB: two equal paths add up to the signal */
 #define PAR_LEVEL_MAX 120u
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
+enum { TS_DRIVE = 1, TS_TONE, TS_LEVEL, TS_MIX, TS_N };
 #define EQ_N 12u                                /* the equaliser: on and its eleven (fx_m_eq.c), no mix */
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];

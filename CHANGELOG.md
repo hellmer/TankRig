@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A Tube Screamer in `tankg_fx`** (runs on the pedal, 7.4 % of a core; not yet judged by ear): the circuit of a TS808 with its parts' values, a new block next to the
+  overdrive. Against the circuit in ngspice the difference stays 30 dB or more under the sound (`tests/ts_spice.py`). Drive, tone, level
+  and a mix whose clean signal is lined up with the effect. Presets saved by this version (`TGP9`) are not read by earlier ones; it
+  reads all the earlier ones.
 - **The fuzz's Big Muff in `tankg_fx` is now the circuit of an NYC one** (not yet tried on a pedal): its four transistors, both pairs of
   diodes and the tone control with the parts' values, instead of two generic clippers. Against the circuit in ngspice the difference
   stays 24 dB or more under the sound at playing levels (`tests/muff_spice.py`); the old one's was 4 dB under. Same knobs, presets and

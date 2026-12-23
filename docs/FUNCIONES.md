@@ -45,8 +45,8 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 | Orden libre de los bloques | Hecho | arrastrar en el editor; un bloque que se repite se intercambia | Sin probar la v4 |
 | Bloques por sonido | Parcial | 8 a la vez (UltraRig: 16), limitados también por los 383 KiB de memoria | Sin probar |
 | Memoria solo para los bloques de la cadena | Hecho | reserva común; el editor desactiva los que no caben | Sin probar |
-| Efectos disponibles | Parcial | 12: overdrive, delay, reverb, NAM, pantalla (IR), pitch shifter, lo-fi, puerta de ruido, fuzz, ecualizador, antirresonancias, compresor (UltraRig: 40). Chorus, flanger, phaser, trémolo, eco de cinta, ping-pong y plate se quitaron el 2026-12-22 (siguen en la historia de git) | Sin oír los nuevos |
-| Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Parcial | un overdrive genérico y un fuzz con dos tipos, Big Muff (el circuito del NYC, comparado con su simulación en SPICE) y Fuzz Face, genérico (`fx_m_fuzz.c`: sobremuestreo 2x y recorte antialiasing); TS9, Klon y RAT faltan | Sin oír |
+| Efectos disponibles | Parcial | 13: overdrive, Tube Screamer, delay, reverb, NAM, pantalla (IR), pitch shifter, lo-fi, puerta de ruido, fuzz, ecualizador, antirresonancias, compresor (UltraRig: 40). Chorus, flanger, phaser, trémolo, eco de cinta, ping-pong y plate se quitaron el 2026-12-22 (siguen en la historia de git) | Sin oír los nuevos |
+| Pedales clásicos (TS9, Klon, RAT, Big Muff, Fuzz Face…) | Parcial | Tube Screamer (`fx_m_ts.c`: el circuito del TS808, comparado con su simulación en SPICE; en el pedal, 74 ‰ de CPU), un overdrive genérico y un fuzz con dos tipos, Big Muff (el circuito del NYC, comparado con su simulación en SPICE) y Fuzz Face, genérico (`fx_m_fuzz.c`: sobremuestreo 2x y recorte antialiasing); Klon y RAT faltan | Sin oír |
 | Puerta de ruido | Hecho | `fx_m_gate.c`: umbral, cierre y cuánto cierra; histéresis de 6 dB y 40 ms de espera, sin cortar un si grave que se apaga | Sin oír |
 | Quitar el zumbido en silencio | Hecho | `fx_hum.c`, antes de la cadena, encendido de fábrica y para todos los presets (interruptor en la pestaña «Sistema» del editor): aprende solo el nivel del ruido en 1 s de silencio y cierra la entrada; distingue el zumbido de 50 Hz de una nota (compara con lo que sonaba 80 ms antes), así que no corta una nota que se apaga por debajo del zumbido. Mientras tocas, el zumbido sigue debajo. No quita ruido de la salida analógica, de la alimentación ni del ampli | Instalado: aprende el ruido real y cierra; sin oír |
 | NAM callado en silencio | Hecho | tras 0,25 s de silencio a la entrada del bloque, su salida se funde a cero: antes dejaba un pitido flojo en múltiplos de 344,5 Hz (el redondeo de sus capas de 16 bits, que se repite en cada sub-bloque) | Medido en el pedal: salida a cero exacto en silencio |
@@ -103,7 +103,7 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 |---|---|---|---|
 | Editor en el ordenador | Hecho | página web (Chrome/Chromium) servida en localhost; Linux, Windows y macOS | Probado con un pedal simulado |
 | Aplicación de escritorio | Hecho | `desktop/` (Electron) para Linux, Windows y macOS: el mismo editor, se conecta y reconecta solo | Probada con un pedal simulado |
-| Interfaz por secciones | Hecho | Cadena, Presets, Capturas, Pantallas, Pedales, Afinador y Sistema; lista fija con los 12 bloques, para añadir con un clic o arrastrando | Probada con un pedal simulado |
+| Interfaz por secciones | Hecho | Cadena, Presets, Capturas, Pantallas, Pedales, Afinador y Sistema; lista fija con los 13 bloques, para añadir con un clic o arrastrando | Probada con un pedal simulado |
 | Medidores de CPU y memoria | Hecho | por bloque, reserva de memoria, segundo núcleo | Sin probar la v4 |
 | Idiomas: español e inglés | Hecho | selector abajo a la derecha; también en el menú de la aplicación; preparado para añadir más | Probado con un pedal simulado |
 | Editor en el móvil por Bluetooth | Hecho | la misma página, adaptada a pantallas pequeñas; en iPhone, con la app gratuita Bluefy y la página en una dirección `https://` (docs/EDITOR.md) | Funciona (22 dic) |
@@ -114,4 +114,4 @@ simulado); lo que aún no se ha oído o medido en el Tank-G real lo indica la ú
 
 1. Probar en el pedal lo de hoy: CPU de cada bloque nuevo, el segundo núcleo y que los presets sobreviven a un reinicio.
 2. Program Change por MIDI: poco trabajo y muy útil.
-3. Más pedales de distorsión con sobremuestreo (TS9, Klon, RAT).
+3. Más pedales de distorsión con sobremuestreo (Klon, RAT).

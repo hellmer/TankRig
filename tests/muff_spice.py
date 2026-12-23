@@ -78,15 +78,19 @@ RV out 0 100k
 """
 
 
-def spice(name, x, sustain, tone):
+def muff(sustain, tone):
+    s, t = np.clip(sustain, 0.001, 0.999), np.clip(tone, 0.005, 0.995)
+    return CIRCUIT.format(sus_a=100e3 * (1 - s), sus_b=100e3 * s, tone_a=100e3 * t, tone_b=100e3 * (1 - t))
+
+
+def spice(name, x, circuit):
     """the circuit's output, in volts, for x in volts"""
     base = os.path.join(TMP, name)
-    s, t = np.clip(sustain, 0.001, 0.999), np.clip(tone, 0.005, 0.995)
     dt, step = 1 / (FS * OVER), 1 / (FS * OVER * 2)
     with open(base + ".in", "w") as f:
         f.writelines(f"{i * dt:.9e} {v:.7e}\n" for i, v in enumerate(resample_poly(x, OVER, 1)))
     with open(base + ".cir", "w") as f:
-        f.write(CIRCUIT.format(sus_a=100e3 * (1 - s), sus_b=100e3 * s, tone_a=100e3 * t, tone_b=100e3 * (1 - t)))
+        f.write(circuit)
         f.write(f"""A1 %v([in]) src
 .model src filesource (file="{base}.in" amploffset=[0] amplscale=[1])
 .option reltol=1e-4
@@ -110,21 +114,21 @@ class Knobs(ctypes.Structure):
     _fields_ = [(n, ctypes.c_float) for n in ("main", "a", "b", "c", "tempo")] + [("p", ctypes.c_void_p)]
 
 
-def build():
+def build(effect):
     c, so = os.path.join(TMP, "go.c"), os.path.join(TMP, "go.so")
     with open(c, "w") as f:
-        f.write('#include "fx_multi.h"\nunsigned size(void) { return mfx_fuzz.bytes; }\n'
+        f.write('#include "fx_multi.h"\nunsigned size(void) { return mfx_%s.bytes; }\n'
                 "void go(void *s, float *x, unsigned n, const struct mfx_knobs *k)\n"
-                "{ for (unsigned i = 0; i < n; i += 128) mfx_fuzz.process(s, x + i, x + i, n - i < 128 ? n - i : 128, k); }\n")
-    subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-I" + FX, c, os.path.join(FX, "fx_m_fuzz.c"), "-o", so], check=True)
+                "{ for (unsigned i = 0; i < n; i += 128) mfx_%s.process(s, x + i, x + i, n - i < 128 ? n - i : 128, k); }\n" % (effect, effect))
+    subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-I" + FX, c, os.path.join(FX, f"fx_m_{effect}.c"), "-o", so], check=True)
     return ctypes.CDLL(so)
 
 
-def block(lib, x, sustain, tone):
+def block(lib, x, *knobs):
     y = np.ascontiguousarray(x / VOLTS, dtype=np.float32)
-    state, k = ctypes.create_string_buffer(lib.size() + 8), Knobs(sustain, tone, 1.0, 0.0, 0.0, None)
+    state, k = ctypes.create_string_buffer(lib.size() + 8), Knobs(*knobs, 0.0, None)
     lib.go(state, y.ctypes.data_as(ctypes.c_void_p), len(y), ctypes.byref(k))
-    return y.astype(float) / GAIN
+    return y.astype(float)
 
 
 def note(hz, volts, n):                         # a plucked string: eight harmonics, the high ones dying sooner
@@ -136,30 +140,36 @@ def note(hz, volts, n):                         # a plucked string: eight harmon
 def octaves(y, n=4096):
     p = np.mean([abs(np.fft.rfft(y[i:i + n] * np.hanning(n))) ** 2 for i in range(0, len(y) - n + 1, n // 2)], 0)
     hz = np.arange(len(p)) * FS / n
-    return 10 * np.log10([p[(hz >= c / 2 ** 0.5) & (hz < c * 2 ** 0.5)].sum() for c in (85, 170, 340, 680, 1360, 2720)])
+    return 10 * np.log10([1e-6 * p.sum() + p[(hz >= c / 2 ** 0.5) & (hz < c * 2 ** 0.5)].sum() for c in (85, 170, 340, 680, 1360, 2720)])
+
+
+def compare(what, r, y, hz, most):
+    """the block's output y against the circuit's r, printed; False if they are further apart than they should"""
+    m = min(len(r), len(y)) - 64
+    fy, fr = np.fft.rfft(y[:m], 2 * m), np.fft.rfft(r[:m], 2 * m)
+    late = np.argmax(np.fft.irfft(fy * fr.conj(), 16 * m)[:480]) / 8     # (the half-band filters)
+    y = np.fft.irfft(fy * np.exp(1j * np.pi * np.arange(m + 1) * late / m), 2 * m)[300:m - 100]
+    r = r[300:m - 100]
+    g = (y @ r) / (y @ y)
+    diff, level = 10 * np.log10(np.sum((g * y - r) ** 2) / np.sum(r ** 2)), -20 * np.log10(g)
+    off = np.abs(octaves(y * g) - octaves(r))[0 if hz < 90 else 1:].max()
+    ok = diff < most and abs(level) < 1 and off < 1.5
+    print(f"{'ok  ' if ok else 'FAIL'} {what}: difference {diff:.1f} dB (under {most}), "
+          f"level {level:+.1f} dB, octaves within {off:.1f} dB, {late:.1f} samples late", flush=True)
+    return ok
 
 
 def main():
-    lib, bad, n = build(), False, int(FS * 0.5)
+    lib, bad, n = build("fuzz"), False, int(FS * 0.5)
     # note, volts at the jack, sustain, tone, most the difference may be
     for i, (hz, volts, s, t, most) in enumerate((
             (41.2, 0.3, 0.6, 0.5, -24), (82.4, 0.3, 0.6, 0.5, -24), (82.4, 0.05, 0.3, 0.5, -24), (196, 0.3, 0.6, 1.0, -24),
             (110, 0.3, 1.0, 0.0, -23), (82.4, 0.02, 1.0, 0.5, -23), (82.4, 1.0, 1.0, 0.5, -18))):
         x = note(hz, volts, n)
-        r, y = spice(f"n{i}", x, s, t), block(lib, x, s, t)
-        m = min(len(r), n) - 64
-        fy, fr = np.fft.rfft(y[:m], 2 * m), np.fft.rfft(r[:m], 2 * m)
-        late = np.argmax(np.fft.irfft(fy * fr.conj(), 16 * m)[:480]) / 8     # (the half-band filters)
-        y = np.fft.irfft(fy * np.exp(1j * np.pi * np.arange(m + 1) * late / m), 2 * m)[300:m - 100]
-        r = r[300:m - 100]
-        g = (y @ r) / (y @ y)
-        diff, level = 10 * np.log10(np.sum((g * y - r) ** 2) / np.sum(r ** 2)), -20 * np.log10(g)
-        off = np.abs(octaves(y * g) - octaves(r))[0 if hz < 90 else 1:].max()
-        ok = diff < most and abs(level) < 1 and off < 1.5
-        bad |= not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {hz:5.1f} Hz, {volts} V, sustain {s}, tone {t}: difference {diff:.1f} dB (under {most}), "
-              f"level {level:+.1f} dB, octaves within {off:.1f} dB, {late:.1f} samples late", flush=True)
+        r, y = spice(f"n{i}", x, muff(s, t)), block(lib, x, s, t, 1.0, 0.0) / GAIN
+        bad |= not compare(f"{hz:5.1f} Hz, {volts} V, sustain {s}, tone {t}", r, y, hz, most)
     sys.exit(bad)
 
 
-main()
+if __name__ == "__main__":
+    main()

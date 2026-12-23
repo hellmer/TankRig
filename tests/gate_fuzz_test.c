@@ -2,7 +2,7 @@
  * Copyright (C) 2026 tankg-fw contributors */
 /* The noise gate and the fuzz (examples/tankg_fx/fx_m_gate.c, fx_m_fuzz.c) on a computer, in 128-frame blocks.
  *   cc -O2 -Iexamples/tankg_fx tests/gate_fuzz_test.c examples/tankg_fx/fx_m_gate.c examples/tankg_fx/fx_m_fuzz.c \
- *      -lm -o gate_fuzz_test && ./gate_fuzz_test
+ *      examples/tankg_fx/fx_twice.c -lm -o gate_fuzz_test && ./gate_fuzz_test
  * Gate: the hiss between notes goes down by what the knob says; a note, a low B (31 Hz) ringing out included,
  * passes whole and does not chatter. Fuzz: both kinds, every knob at 0, in between and at 1, stay finite and
  * below +-2 (the Big Muff 5: its tone control lifts the highs well over its lows); a high note's harmonics folding back

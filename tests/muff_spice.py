@@ -120,7 +120,7 @@ def build(effect):
         f.write('#include "fx_multi.h"\nunsigned size(void) { return mfx_%s.bytes; }\n'
                 "void go(void *s, float *x, unsigned n, const struct mfx_knobs *k)\n"
                 "{ for (unsigned i = 0; i < n; i += 128) mfx_%s.process(s, x + i, x + i, n - i < 128 ? n - i : 128, k); }\n" % (effect, effect))
-    subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-I" + FX, c, os.path.join(FX, f"fx_m_{effect}.c"), "-o", so], check=True)
+    subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-I" + FX, c, os.path.join(FX, f"fx_m_{effect}.c"), os.path.join(FX, "fx_twice.c"), "-o", so], check=True)
     return ctypes.CDLL(so)
 
 

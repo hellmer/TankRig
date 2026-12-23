@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The reverb, the fuzz and the Tube Screamer in `tankg_fx` take less CPU** (measured on a Tank-G over USB, not yet heard): the reverb goes from 8.0 % of
+  a core to 6.2, the Big Muff from 10.1 to 9.0, the Fuzz Face from 6.3 to 5.4 and the Tube Screamer from 6.8 to 5.5: fewer copies, two or four samples a turn, and more loads that go together with arithmetic. The output is the same, bit for bit
+  (`tests/post_test.sh` runs the pedal's own instructions on a computer).
+- **`tankg_fx` takes about 10 points less CPU with an amp capture on** (measured on a Tank-G over USB, not yet heard): NAM at 48 kHz goes from 48 % to
+  38 %, a chain of eight blocks from 78 % to 68 %. Its inner loops, the resampler's and the oversampling's now read memory while they
+  multiply; the output is the same, bit for bit, also compared on the pedal (`tools/lab`). Nothing changes in presets or captures.
 - **The tuner in `tankg_fx` lights one knob LED**, the needle, while out of tune (not yet seen on a pedal); it used to light all the others. In
   tune, as before: the knobs dark, the footswitch rings green.
 - **The tuner in `tankg_fx` ignores 50 Hz mains hum** (tried on a computer only, not yet on a pedal): from about -50 dBFS up, hum read as a G 35 cents

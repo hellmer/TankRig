@@ -1,0 +1,25 @@
+diff --git a/examples/tankg_fx/main.c b/examples/tankg_fx/main.c
+index 5b13f34..2dd2969 100644
+--- a/examples/tankg_fx/main.c
++++ b/examples/tankg_fx/main.c
+@@ -802,8 +802,20 @@ static void app_poll(uint32_t now_ms)
+     st_poll();
+ }
+ 
++const char *lab(uint32_t t, uint32_t *a, uint32_t *b, uint32_t *bad);
++static uint32_t lab_t;
+ static int app_command(const char *line, uint32_t n)
+ {
++    if (n >= 1u && line[0] == 'L') {            /* one test each time */
++        uint32_t a, b, bad, f;
++        const char *name;
++        if (n >= 2u) lab_t = 0;
++        f = irq_save(); name = lab(lab_t, &a, &b, &bad); irq_restore(f);
++        lab_t++;
++        gx_puts("LAB "); gx_puts(name ? name : "END"); gx_puts(" ");
++        gx_putd("a=", a); gx_putd("b=", b); gx_putd("bad=", bad); gx_puts("\r\n");
++        return 0;
++    }
+     if (line[0] == 'h' && n == 1u) {
+         gx_puts("tankg_fx: q status line off / on, b Bluetooth off / on\r\n");
+         return 0;

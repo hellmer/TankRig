@@ -164,6 +164,35 @@ anterior, con la misma entrada.
   - Medido en el pedal (en silencio): la pila principal usó 1076 B como mucho (`main_stack_free` 2764); un preset con NAM, 594 → 601 ‰
     de media y 637 → 632 de pico, sin causa buscada para la subida; `tools/tg_cpu.py changes`, dos pasadas, ningún bloque tarde y 918 ‰ de pico (antes 907).
 
+- **Leer y calcular a la vez** (2026-12-23): el pi32v2 empieza dos instrucciones juntas («#») si la primera es de cálculo y la segunda una
+  lectura o escritura corta con registros r0..r7. El compilador casi no lo usa (1.021 pares en 41.800 instrucciones). `tools/pi32v2_pack.py` ordena un
+  tramo de código para que salgan pares, elige los registros y lo ejecuta en un simulador. Lo usan `tools/gen_nam_conv.py` (NAM y el remuestreo) y
+  `tools/gen_fuzz_halfband.py` (la media banda del fuzz y del Tube Screamer, `fx_twice.c`); los dos tienen un modo `test`. Misma salida bit a bit,
+  también comparada en el pedal con los bucles anteriores (`tools/lab`). Tiempo de cada bucle: convolución de NAM 386 → 292 (6 tomas) y 664 → 496
+  (15), historial 89 → 68, cabeza 360 → 286, remuestreo 1004 → 855 y 1179 → 999, media banda 239 → 166. En milésimas del bloque: NAM a 48 kHz
+  481 → 384, a 44,1 kHz 402 → 317; Fuzz Face 72 → 64; Tube Screamer 73 → 68; Big Muff 103 → 101. Preset 1, de 589 / 630 (media / pico) a
+  497 / 520; preset 2, de 806 / 866 a 702 / 754; ocho bloques con NAM a 48 kHz, de 776 / 819 a 676 / 708. `tg_cpu.py changes`: ninguno tarde.
+  El pitch, sin tocarlo, marcó 43 en la primera medida y 55 en las siguientes, también con el firmware anterior vuelto a instalar.
+- **Lo que tarda cada cosa** (`tools/lab`, ciclos): leer una palabra de la RAM 2, y dos (`d[...]`) 4; de la flash, si está en la caché, 1; un producto-suma
+  doble de 16 bits 1 (2 si el siguiente espera su suma); uno de 64 bits 2 (3 si espera); suma o producto float, `smax`, `umin` 2;
+  `r += r * r (f)` 4, sin ventaja; lo demás 1. Una lectura en pareja con un float sale gratis.
+- **Lo que no funcionó**: una segunda pasada a NAM con menos lecturas de RAM y el orden elegido por esa cuenta de ciclos prometía un
+  10 % menos y gastó de 7 a 19 milésimas más (convolución 292 → 310). Lo que manda es el número de pares e instrucciones sueltas.
+- **Reverb, Big Muff, Fuzz Face y Tube Screamer** (2026-12-23; misma salida bit a bit en el ordenador):
+  - `fx_twice.h` ya no copia: el bloque escribe directamente en la historia de la media banda, lee de ella las muestras impares y deja las
+    suyas en la siguiente. Los recortadores hacen dos muestras por vuelta, sin pasarse valores de un registro a otro.
+  - La reverb escribe dos líneas por vuelta (comparten las lecturas) y hace cuatro muestras por vuelta en los demás bucles.
+  - `held(x)`: una constante que el compilador no conoce. Si no, la vuelve a escribir en cada uso (1,4 ciclos); así la guarda en un registro o
+    en la pila, de donde leerla junto a un cálculo casi no cuesta. Solo si está en los primeros 128 bytes de la pila: los bucles
+    grandes van en función propia (`ALONE`) y los arrays de trabajo en el estado, no en la pila.
+  - `tools/pi32v2_post.py` reordena lo que escribe el compilador para que salgan más pares (la reverb y el Tube Screamer: 5 y 4 % menos; en el fuzz
+    no ganaba y no se usa). `APART` en un bucle le dice que sus punteros no se pisan.
+  - `tests/post_test.sh` traduce a C el ensamblador de cada bloque (`tools/pi32v2_to_c.py`), lo compara bit a bit con el C y cuenta lo que gasta según los
+    tiempos de `tools/lab`. En ciclos por muestra, sin la media banda: reverb 538 → 454, Big Muff 688 → 594, Fuzz Face 207 → 152, Tube Screamer
+    330 → 250. Medido en el pedal, en milésimas del bloque: reverb 80 → 62, Big Muff 101 → 90, Fuzz Face 63 → 54, Tube Screamer 68 → 55.
+    Preset 2 (media / pico), 690 / 772 → 670 / 748; ocho bloques con NAM a 48 kHz, 646 / 705 → 631 / 682. `tg_cpu.py changes`: ninguno tarde
+    en 96 cambios, pico 968. Con un zumbido fuerte en la entrada, que sube el antirresonancias (8 → 34): no comparar con las medidas de antes.
+
 ## Para un bloque nuevo
 
 1. Estado mínimo y del tamaño exacto; nada de buffers "por si acaso". Los buffers grandes, de la reserva común

@@ -50,7 +50,13 @@ fi
 for f in "$SRC"/*.c; do
     o="$O/$(basename "$f" .c).o"
     case "$(basename "$f")" in fx_*) OPT=-O2 ;; *) OPT=-Os ;; esac
-    $CC $CFLAGS $OPT $INC -c "$f" -o "$o"
+    case "$(basename "$f")" in
+    fx_reverb.c|fx_m_ts.c)                      # the loops that gain by it are packed (tools/pi32v2_post.py): the same results
+        $CC $CFLAGS $OPT $INC -S "$f" -o "${o%.o}.s"
+        python3 "$ROOT/tools/pi32v2_post.py" "${o%.o}.s" "${o%.o}.packed.s" $CC -mcpu=r3 -mfprev1
+        $CC -mcpu=r3 -mfprev1 -mllvm -pi32v2-large-program=true -x assembler -c "${o%.o}.packed.s" -o "$o" ;;
+    *) $CC $CFLAGS $OPT $INC -c "$f" -o "$o" ;;
+    esac
     OBJS="$OBJS $o"
 done
 "$TC/pi32v2/bin/ld" -T "$ROOT/runtime/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $OBJS -o "$O/$NAME.elf"

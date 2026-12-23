@@ -110,23 +110,33 @@ static float rv_expf(float x)
     return p * s.f;
 }
 
-/* the stages, each over m samples (up to SUB). A line's run ends at its end: the rest, from its start */
+/* the stages, each over m samples (up to SUB). A line's run ends at its end: the rest, from its start.
+ * Four samples a turn: a quarter of the turns' own cost, and more to choose from for what goes together
+ * (tools/pi32v2_post.py) */
+#define BY_FOUR(n, ...) do { \
+        uint32_t turns = (n) >> 2, rest = (n) & 3u; \
+        for (; turns; turns--) { __VA_ARGS__ __VA_ARGS__ __VA_ARGS__ __VA_ARGS__ } \
+        for (; rest; rest--) { __VA_ARGS__ } \
+    } while (0)
+/* in a loop: what its pointers point at is never the same memory (for tools/pi32v2_post.py) */
+#define APART __asm__ volatile("/* @apart */")
+/* a constant the compiler does not know: it keeps it in a register, where it would write it again at each use */
+static inline float held(float x) { __asm__("" : "+r"(x)); return x; }
+/* a pointer that moves here and now: not one move of all four samples at the end, whose places would be too far away */
+#define NOW(p) __asm__("" : "+r"(p))
 
 static void predelay(float *x, const float *l, const float *r, uint32_t m, uint32_t pre)
 {
     uint32_t p = pre_pos, q = p >= pre ? p - pre : p + PREDELAY_MAX - pre;
     while (m) {
-        uint32_t run = PREDELAY_MAX - (p > q ? p : q), n;
+        uint32_t run = PREDELAY_MAX - (p > q ? p : q);
         int16_t *w = pre_buf + p;
         const int16_t *b = pre_buf + q;
         if (run > m) run = m;
         m -= run;
         p += run;
         q += run;
-        for (n = run; n; n--) {                 /* (in first, out after: a predelay of 0 is none) */
-            *w++ = q16(0.5f * Q * (*l++ + *r++));
-            *x++ = f16(*b++);
-        }
+        BY_FOUR(run, *w++ = q16(0.5f * Q * (*l++ + *r++)); *x++ = f16(*b++););     /* (in first, out after: a predelay of 0 is none) */
         if (p >= PREDELAY_MAX) p = 0;
         if (q >= PREDELAY_MAX) q = 0;
     }
@@ -170,16 +180,12 @@ static void allpass(uint32_t i, float *x, uint32_t m)
     const float g = 0.6f;
     uint32_t p = ap_pos[i];
     while (m) {
-        uint32_t run = ap_len[i] - p, n;
+        uint32_t run = ap_len[i] - p;
         float *b = ap_buf[i] + p;
         if (run > m) run = m;
         m -= run;
         p += run;
-        for (n = run; n; n--) {
-            const float d = *b, v = *x + g * d;
-            *b++ = v;
-            *x++ = d - g * v;
-        }
+        BY_FOUR(run, { APART; const float d = *b, v = *x + g * d; *b++ = v; *x++ = d - g * v; });
         if (p >= ap_len[i]) p = 0;
     }
     ap_pos[i] = (uint16_t)p;
@@ -190,39 +196,49 @@ static void line_read(uint32_t i, float *y, uint32_t m, uint32_t len, float damp
     uint32_t p = line_pos[i], q = p >= len ? p - len : p + line_max[i] - len;
     float lp = line_lp[i];
     while (m) {
-        uint32_t run = line_max[i] - q, n;
-        const int16_t *b = line_buf[i] + q;
+        uint32_t run = line_max[i] - q;
+        const int16_t *b = line_buf[i] + q, *end;
         if (run > m) run = m;
         m -= run;
         q = 0;
-        for (n = run; n; n--) {
-            lp += damp * (f16(*b++) - lp);
-            *y = lp;
-            y += LINES;
+#define ONE(at) lp += damp * (f16(*b++) - lp); NOW(b); y[at] = lp;
+        for (end = b + (run & ~3u); b != end; ) {
+            ONE(0) ONE(LINES) y += 2 * LINES; NOW(y);
+            ONE(0) ONE(LINES) y += 2 * LINES; NOW(y);
         }
+        for (end = b + (run & 3u); b != end; y += LINES) { ONE(0) }
+#undef ONE
     }
     line_lp[i] = lp;
 }
 
-/* line i's input, h[0] + top x h[LINES / 2] (the transform's last stage; h: every LINES-th), and x, subtracted for the
- * odd lines */
+/* lines i and j = i + LINES / 2: their inputs, the transform's last stage (h[0] + and - h[LINES / 2]; h: every LINES-th),
+ * and x, subtracted for the odd ones */
 static inline __attribute__((always_inline)) void line_write(uint32_t i, const float *h, const float *x, uint32_t m,
-                                                             float gain, int lower, int odd)
+                                                             float gi, float gj, int odd)
 {
-    uint32_t p = line_pos[i];
+    const uint32_t j = i + LINES / 2;
+    const float scale = held(0.35355339f);
+    uint32_t p = line_pos[i], q = line_pos[j];
     while (m) {
-        uint32_t run = line_max[i] - p, n;
-        int16_t *b = line_buf[i] + p;
+        uint32_t run = line_max[i] - p, n = line_max[j] - q;
+        int16_t *a = line_buf[i] + p, *b = line_buf[j] + q;
+        if (run > n) run = n;
         if (run > m) run = m;
         m -= run;
         p += run;
+        q += run;
         for (n = run; n; n--, h += LINES) {
-            const float v = (lower ? h[0] - h[LINES / 2] : h[0] + h[LINES / 2]) * 0.35355339f * gain;
-            *b++ = q16(odd ? v - *x++ : v + *x++);
+            const float u = h[0], v = h[LINES / 2], in = *x++;
+            const float s = (u + v) * scale * gi, d = (u - v) * scale * gj;
+            *a++ = q16(odd ? s - in : s + in);
+            *b++ = q16(odd ? d - in : d + in);
         }
         if (p >= line_max[i]) p = 0;
+        if (q >= line_max[j]) q = 0;
     }
     line_pos[i] = (uint16_t)p;
+    line_pos[j] = (uint16_t)q;
 }
 
 /* the two outputs from the eight lines (y) */
@@ -312,17 +328,14 @@ void rv_process_f(float *l, float *r, uint32_t frames)
         outputs(y, wl, wr, m);
         hadamard(y, m);
         for (i = 0; i < LINES / 2; i += 2) {
-            line_write(i, &y[i], x, m, co.gain[i], 0, 0);
-            line_write(i + 1, &y[i + 1], x, m, co.gain[i + 1], 0, 1);
-            line_write(i + 4, &y[i], x, m, co.gain[i + 4], 1, 0);
-            line_write(i + 5, &y[i + 1], x, m, co.gain[i + 5], 1, 1);
+            line_write(i, &y[i], x, m, co.gain[i], co.gain[i + 4], 0);
+            line_write(i + 1, &y[i + 1], x, m, co.gain[i + 1], co.gain[i + 5], 1);
         }
         if (d_mix == 0.0f && d_level == 0.0f && d_byp == 0.0f && s_bypass == 0.0f) {   /* nothing moving */
             const float wet = s_mix, dry = 1.0f - s_mix, level = s_level;
-            for (n = 0; n < m; n++) {
-                l[n] = (dry * l[n] + wet * wl[n]) * level;
-                r[n] = (dry * r[n] + wet * wr[n]) * level;
-            }
+            float *a = l, *b = r;
+            const float *u = wl, *v = wr;
+            BY_FOUR(m, *a = (dry * *a + wet * *u++) * level; a++; *b = (dry * *b + wet * *v++) * level; b++;);
         } else
             for (n = 0; n < m; n++) {
                 float dry, ol, or_;

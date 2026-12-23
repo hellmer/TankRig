@@ -70,17 +70,18 @@ int nam_loading(void) { return w_state == W_LOADING; }
  * by one that starts high and halves when a sample does not fit (h_scale), with the rounding error carried to the next
  * sample. Compared with the float model on seven captures, the error stays under what noise of -87 dBFS at the input
  * makes. */
-#define TAPS 156
-#define KN 17                                   /* a layer's constants: 0 layer1x1 [out][in], 9 mixin, 12 sums -> sz,
-                                                 * 13 the leak, 14 biases */
+#define W16_WORDS 703                            /* two weights a word, each layer from a new one: (9 K + 1) / 2 */
+#define LAYER_WORDS(l) ((kern[l] * 9u + 1u) / 2u)
+#define KN 20                                   /* a layer's constants: 0 layer1x1 [out][in], 9 mixin, 12 sums -> sz,
+                                                 * 13 the leak, 14 biases (each twice: the two frames of a pair) */
 #ifdef __PI32V2__                               /* in the code's RAM, where there is room for it */
 #define STR_(x) #x
 #define STR(x) STR_(x)
-extern uint32_t w16[];                          /* per tap: w1:w0 w3:w2 w5:w4 w7:w6 0:w8 */
+extern uint32_t w16[];                          /* w1:w0 w3:w2... */
 extern int32_t kc[][KN];
-__asm__(".section .ram_text,\"ax\",@progbits\n.align 4\nw16:\n.space " STR(TAPS) " * 20\nkc:\n.space " STR(LAYERS) " * " STR(KN) " * 4\n.text\n");
+__asm__(".section .ram_text,\"ax\",@progbits\n.align 8\nw16:\n.space " STR(W16_WORDS) " * 4\n.align 8\nkc:\n.space " STR(LAYERS) " * " STR(KN) " * 4\n.text\n");
 #else
-static uint32_t w16[TAPS * 5];
+static uint32_t w16[W16_WORDS];
 static int32_t kc[LAYERS][KN];
 #endif
 static float w16_scale[LAYERS], h_scale[LAYERS];
@@ -264,9 +265,8 @@ static void prepare(const float *w)
         while (s > 1.0f / 1048576.0f && (top * s > 32767.0f || sum * s > 65000.0f))
             s *= 0.5f;
         w16_scale[l] = s;
-        for (k = 0; k < kern[l]; k++, c += 9)
-            for (i = 0; i < 9u; i += 2u)
-                w16[n++] = (round_bits(c[i] * s) & 0xFFFFu) | (i < 8u ? round_bits(c[i + 1u] * s) << 16 : 0u);
+        for (k = 0; k < kern[l] * 9u; k += 2u)
+            w16[n++] = (round_bits(c[k] * s) & 0xFFFFu) | (k + 1u < kern[l] * 9u ? round_bits(c[k + 1u] * s) << 16 : 0u);
     }
 }
 
@@ -281,7 +281,7 @@ static NOINLINE void constants(const float *w, uint32_t l)
     for (o = 0; o < 3u; o++) {
         float b = cb[o];
         for (i = 0; i < K * 3u; i++) b += w[i * 3u + o] * lin_bias[l][i % 3u];
-        k[14u + o] = fix(b * sum);
+        k[14u + 2u * o] = k[15u + 2u * o] = fix(b * sum);
         k[9u + o] = fix(mw[o] * (z / SC * 4294967296.0f));
         for (i = 0; i < 3u; i++)                /* (the last layer has no layer1x1) */
             k[o * 3u + i] = l == LAYERS - 1u ? 0 : fix(lw[i * 3u + o] * (4294967296.0f / 8.0f));
@@ -391,11 +391,11 @@ static void pairs_c(struct pairs *j, uint32_t K)
         const int32_t *kt = j->k;
         int32_t z[6];
         uint32_t low[2] = {0, 0}, k, i, fr;
-        for (i = 0; i < 6u; i++) z[i] = kt[14u + i / 2u];
-        for (k = 0; k < K; k++, w += 5) {
+        for (i = 0; i < 6u; i++) z[i] = kt[14u + i];
+        for (k = 0; k < K; k++) {
             for (i = 0; i < 9u; i++)
                 for (fr = 0; fr < 2u; fr++) {   /* (saturated) */
-                    int64_t s = (int64_t)z[i % 3u * 2u + fr] + (int16_t)(w[i / 2u] >> (i % 2u * 16u)) * (int16_t)(j->taps[k][i / 3u] >> (fr * 16u));
+                    int64_t s = (int64_t)z[i % 3u * 2u + fr] + (int16_t)(w[(k * 9u + i) / 2u] >> ((k * 9u + i) % 2u * 16u)) * (int16_t)(j->taps[k][i / 3u] >> (fr * 16u));
                     z[i % 3u * 2u + fr] = s > 2147483647 ? 2147483647 : s < -2147483647 - 1 ? -2147483647 - 1 : (int32_t)s;
                 }
             j->taps[k] += 6;
@@ -423,7 +423,8 @@ static void pairs_c(struct pairs *j, uint32_t K)
 static void layers(int32_t *rec, const float *w, uint32_t from, uint32_t to, uint32_t nf)
 {
     uint32_t l;
-    const uint32_t *w16_at = &w16[from ? (w_at[from] - CH - 18u * from) / 9u * 5u : 0u];
+    const uint32_t *w16_at = w16;
+    for (l = 0; l < from; l++) w16_at += LAYER_WORDS(l);
     for (l = from; l < to; l++) {
         const uint32_t K = kern[l], size = h_size[l];
         const uint32_t *taps[15];
@@ -439,7 +440,7 @@ static void layers(int32_t *rec, const float *w, uint32_t from, uint32_t to, uin
         if (h_wp[l] + nf >= size) h_full[l] = 1;
         h_wp[l] = (uint16_t)(h_wp[l] + nf >= size ? h_wp[l] + nf - size : h_wp[l] + nf);
         if (K == 6u) nam_pairs6(&j); else nam_pairs15(&j);
-        w16_at += K * 5u;
+        w16_at += LAYER_WORDS(l);
     }
 }
 

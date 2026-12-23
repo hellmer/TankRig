@@ -32,6 +32,7 @@ struct state {
     float drive, p, k, t, g0, f0;                 /* the drive knob, and what it gives */
     float tone, b0, b1, a1, a2;             /* the tone knob, likewise */
     float wet, clean;                           /* the gains they are at */
+    float even[2][SUB];                         /* (a stretch's work: here, not on the stack, whose first 128 bytes are the fast ones) */
     uint8_t awake;
 };
 _Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "tube screamer: more than the arena");
@@ -51,11 +52,12 @@ static float ln(float x)
 INLINE float curve(float t, float *area)
 {
     union { float f; uint32_t u; } v = {t};
-    uint32_t i = (v.u >> 18) - TS_FIRST;
-    if (i >= TS_N) i = TS_N - 1u;
+    uint32_t i = v.u >> 18;                     /* (t >= 1, where the table begins: TS_OFFSET sees to it) */
+    if (i > TS_FIRST + TS_N - 1u) i = TS_FIRST + TS_N - 1u;
     {
-        const float a = ts_diode[i][0], b = ts_diode[i][1] * t;
-        *area = ts_diode[i][2] + (a + 0.5f * b) * t;
+        const float *d = (const float *)((uintptr_t)ts_diode - sizeof ts_diode[0] * TS_FIRST + sizeof ts_diode[0] * i);
+        const float a = d[0], b = d[1] * t;
+        *area = d[2] + (a + 0.5f * b) * t;
         return a + b;
     }
 }
@@ -103,56 +105,62 @@ static void tone_set(struct state *s, float tone)
     s->tone = tone;
 }
 
-/* n samples at 2x, in volts. The feedback's voltage goes out as its mean between two samples, its antiderivative's
- * difference over u's, so its edges hardly fold back as aliasing; the note under it as its mean too.
- * (Both twice as large: tone_set halves them) */
-INLINE void clipper(const struct state *st, struct side *s, float *y, uint32_t n)
+/* n samples, two each at 2x, in volts: even (half as large) and the half-band's in, its next one's out. The feedback's voltage goes out as
+ * its mean between two samples, its antiderivative's difference over u's, so its edges hardly fold back as aliasing; the
+ * note under it as its mean too. (Both twice as large: tone_set halves them) */
+ALONE void clipper(const struct state *st, struct side *s, const float *even, uint32_t n)
 {
     const float wl = 0.5f / (4.7e3f * 47e-9f * SR2), gl = wl / (1.0f + wl);
-    const float g2 = 2.0f * gl, p = st->p, k = st->k * (1.0f - gl), t = st->t, g0 = st->g0, f0 = st->f0;
+    const float g2 = held(2.0f * gl), to = held(2.0f * NVT), p = st->p, k = st->k * (1.0f - gl), t = st->t, g0 = st->g0, f0 = st->f0;
+    const float *odd = s->hb.up + HALF;
+    float *ye = s->hb.dn + PAST, *yo = s->hb.odd + HALF;
     float leg = s->leg, z = s->z, x1 = s->x1, u1 = s->u, f1 = s->area;
+#define ONE(in, out, x, x1, z, w, u, u1, f, f1) \
+        const float x = in, d##x = x - leg, u = p * z + k * d##x, du##x = u - u1; \
+        const union { float f; uint32_t u; } size##x = {du##x}; \
+        float f, w = feedback(u, t, g0, f0, &f), m##x; \
+        leg += g2 * d##x; \
+        m##x = (size##x.u & 0x7FFFFFFFu) > 0x3E800000u ? (f - f1) / du##x : 0.5f * (w + z);   /* (within 0.25, a straight line) */ \
+        out = x + x1 + to * m##x;
     for (; n; n--) {
-        const float x = *y, d = x - leg, u = p * z + k * d, du = u - u1;
-        const union { float f; uint32_t u; } size = {du};
-        float f, w = feedback(u, t, g0, f0, &f), m;
-        leg += g2 * d;
-        m = (size.u & 0x7FFFFFFFu) > 0x3E800000u ? (f - f1) / du : 0.5f * (w + z);      /* (within 0.25, a straight line) */
-        z = w; u1 = u; f1 = f;
-        *y++ = x + x1 + 2.0f * NVT * m;
-        x1 = x;
+        APART;
+        ONE(2.0f * *even++, *ye++, xa, x1, z, wa, ua, u1, fa, f1)
+        ONE(*odd++, *yo++, xb, xa, wa, wb, ub, ua, fb, fa)
+        x1 = xb; z = wb; u1 = ub; f1 = fb;
     }
+#undef ONE
     s->leg = leg; s->z = z; s->x1 = x1; s->u = u1; s->area = f1;
 }
 
 /* SUB samples or fewer; wet and clean: the gains, and how much they move a sample */
-static void screamer(const struct state *st, struct side *s, float *x, uint32_t m, float wet, float d_wet, float clean, float d_clean)
+static void screamer(struct state *st, struct side *s, float *x, uint32_t m, float wet, float d_wet, float clean, float d_clean)
 {
     const float c1 = mfx_lp_coef(18.2f), c2 = mfx_lp_coef(15.9f), c3 = mfx_lp_coef(8.0f);
     const int mix = clean != 0.0f || d_clean != 0.0f;
-    float up[2 * SUB], dry[SUB];
+    float *const dry = st->even[1];
     uint32_t n;
     if (mix)
         for (n = 0; n < m; n++) dry[n] = n < TWICE_LATE ? s->dry[n] : x[n - TWICE_LATE];
     for (n = 0; n < TWICE_LATE; n++) s->dry[n] = n + m < TWICE_LATE ? s->dry[n + m] : x[n + m - TWICE_LATE];
     {
-        float h1 = s->h1, h2 = s->h2;
+        float h1 = s->h1, h2 = s->h2, *in = s->hb.up + PAST;
         for (n = 0; n < m; n++) {
             float y = VOLTS * x[n];
             h1 += c1 * (y - h1);
             y -= h1;
             h2 += c2 * (y - h2);
-            x[n] = y - h2;
+            *in++ = y - h2;
         }
         s->h1 = h1; s->h2 = h2;
     }
-    twice(&s->hb, x, up, m, 0);
-    clipper(st, s, up, 2u * m);
-    half(&s->hb, up, x, m);
+    twice(&s->hb, st->even[0], m);
+    clipper(st, s, st->even[0], m);
+    half(&s->hb, x, m);
     {
-        const float b0 = st->b0, b1 = st->b1, a1 = st->a1, a2 = st->a2;
+        const float b0 = st->b0, b1 = st->b1, a1 = st->a1, a2 = st->a2, *odd = s->hb.odd;
         float z1 = s->z1, z2 = s->z2, h = s->out;
         for (n = 0; n < m; n++) {
-            const float i = x[n], y = b0 * i + z1;
+            const float i = x[n] + 0.5f * *odd++, y = b0 * i + z1;
             z1 = b1 * i - a1 * y + z2;
             z2 = -a2 * y;
             h += c3 * (y - h);
@@ -161,6 +169,7 @@ static void screamer(const struct state *st, struct side *s, float *x, uint32_t 
         }
         s->z1 = z1; s->z2 = z2; s->out = h;
     }
+    twice_keep(&s->hb, m);
     if (mix)
         for (n = 0; n < m; n++) {
             clean += d_clean;

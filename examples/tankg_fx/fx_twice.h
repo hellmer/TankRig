@@ -16,7 +16,7 @@ struct twice {                                  /* the half-bands' samples: the 
 };
 
 /* the half-band's taps over HB_N samples from each of p's n (oldest first; symmetric: half the products). One output at a
- * time: two at once share their reads, but the taps then do not fit the registers, and it measured slower */
+ * time: two at once share their reads, but it measured the same on the pedal */
 INLINE void taps(const float *p, float *y, uint32_t step, uint32_t n)
 {
     uint32_t i;

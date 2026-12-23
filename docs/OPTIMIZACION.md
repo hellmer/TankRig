@@ -84,19 +84,19 @@ anterior, con la misma entrada.
   paso. La salida es la media entre dos muestras (con la primitiva de la tabla): el aliasing por debajo de 16 kHz baja de 10 a
   17 dB frente a no hacerlo. El control de tono es un filtro de segundo orden que solo se recalcula al mover el knob. Medido en
   el pedal, en silencio: 115 ‰ (el anterior, 69).
-- **Big Muff y sobremuestreo, segunda pasada** (2026-12-23): Big Muff 115 → 103 ‰ en el pedal, antes de volver a las tomas de una en una, que está sin medir. Un 20 % menos de instrucciones por muestra. La división
+- **Big Muff y sobremuestreo, segunda pasada** (2026-12-23): Big Muff 115 → 103 ‰ en el pedal. Un 20 % menos de instrucciones por muestra. La división
   de la media solo se hace en los flancos: entre muestras cercanas basta el punto medio. Las tablas dan la recta entera (valor y
   pendiente), sin restas ni vuelta de entero a float. El Big Muff sube a 88,2 kHz con 6 tomas en vez de 39, porque su
   primer transistor ya ha quitado los agudos. Los historiales de la media banda van en línea, sin dar la vuelta. Sus tomas se probaron
-  de dos en dos salidas, compartiendo lecturas, y salió peor: los coeficientes ya no cabían en los registros (en el pedal, el Fuzz Face, 65 → 72 ‰). De una en una son 52 instrucciones por muestra, no 65;
-  misma salida bit a bit. Frente al circuito, el Big Muff
+  de dos en dos salidas, compartiendo lecturas (65 instrucciones por muestra), y de una en una (52, como quedan): en el pedal gastan
+  lo mismo, Fuzz Face 72 ‰ en los dos casos (antes de esta pasada, 65; causa sin encontrar). Contar instrucciones no lo predijo. Misma salida bit a bit. Frente al circuito, el Big Muff
   da la misma diferencia que antes (0,1 dB) y el mismo aliasing (como mucho 0,3 dB peor donde queda a −40 dB; 7 dB donde está a −80).
 - **Tube Screamer** (`fx_m_ts.c`, 2026-12-22): la realimentación (51 pF, dos diodos y de 51 a 551 k según el drive) también es una ecuación
   implícita, y su curva cambia con el knob. En vez de una tabla por posición, una sola (`tools/gen_ts_diode.py`, 416 tramos, 5 KB de
   flash): con un diodo cada vez, todas las curvas son la misma, desplazada. Un solo recorte a 88,2 kHz; los filtros, a 44,1. El sobremuestreo
   es el del fuzz, ahora en `fx_twice.h` (el fuzz da la misma salida bit a bit). La señal limpia de la mezcla sale de un retardo de 19
   muestras, así que no se cancela con el efecto. 1,3 KiB de la reserva. Aliasing de una nota de 2,5 kHz con todo el drive: −54 dB. Medido en
-  el pedal, en silencio: 74 ‰ (contando instrucciones se habían estimado 55), también antes de volver a las tomas de una en una.
+  el pedal, en silencio: 73 ‰ (contando instrucciones se habían estimado 55).
 - **Ecualizador y antirresonancias** (`fx_m_eq.c`, `fx_m_dereso.c`): el ecualizador calcula sus coeficientes solo
   cuando se mueve un knob (17 ‰). Las antirresonancias miran el espectro cada cuatro bloques, con la FFT repartida en
   dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **A Tube Screamer in `tankg_fx`** (runs on the pedal, 7.4 % of a core; not yet judged by ear): the circuit of a TS808 with its parts' values, a new block next to the
+- **A Tube Screamer in `tankg_fx`** (runs on the pedal, 7.3 % of a core; not yet judged by ear): the circuit of a TS808 with its parts' values, a new block next to the
   overdrive. Against the circuit in ngspice the difference stays 30 dB or more under the sound (`tests/ts_spice.py`). Drive, tone, level
   and a mix whose clean signal is lined up with the effect. Presets saved by this version (`TGP9`) are not read by earlier ones; it
   reads all the earlier ones.

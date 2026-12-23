@@ -106,6 +106,13 @@ anterior, con la misma entrada.
   pico no cambia, ni los tiempos si los knobs están quietos. 72 B de la reserva, 48 B para sus mandos en las cuatro escenas. Medido en el pedal, en silencio: 9 ‰.
   Rehacer de golpe una cadena de ocho bloques con fuzz a 48 kHz deja de 3 a 5 bloques tarde en seis cambios, igual con la puerta en
   lugar del compresor; con siete bloques, ninguno.
+- **Saturación** (`fx_m_sat.c`, 2026-12-23): los cinco tipos son un solo bucle con otra tabla (`tools/gen_sat_curve.py`, 192 tramos y 2,3 KB de flash
+  cada una) y otras constantes: un filtro de primer orden, la curva a 88,2 kHz (con antialiasing por primitiva) y el filtro inverso.
+  La tabla guarda media pendiente: una multiplicación menos por muestra que la del Tube Screamer. Lo que cambia al tocar fuerte (la
+  polarización del triodo, la caída del pentodo) se calcula cada 32 muestras. 1,7 KiB de la reserva. Aliasing de una nota de 2,5 kHz con todo el
+  drive: −50 a −54 dB. Estimado con `tests/post_test.sh`, sin la media banda: 233 a 244 ciclos por muestra (el Tube Screamer, 250). Medido en el
+  pedal, en silencio: 55 a 56 ‰ los cinco.
+  El tono no va en una bicuadrática: con los coeficientes en movimiento daba un pico de una muestra en cada paso.
 - **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
   y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
   misma salida bit a bit. La segunda mitad del último trozo pasa al bloque siguiente: 4 pasos por bloque en vez de 5
@@ -202,9 +209,9 @@ anterior, con la misma entrada.
 3. Si está apagado, que no haga nada (o lo mínimo para volver sin ruido).
 4. Mono si la señal que le llega es mono (`stereo` en `fx_chain.c`).
 5. Mirar el bucle interior en ensamblador: sin spills, instrucciones por operación anotadas en el comentario.
-6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 5 medidores sin usar y cada
-   bloque gasta 2 (`stats_dirty` es de 64 bits): dos bloques más.
-7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 884 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
+6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 3 medidores sin usar y cada
+   bloque gasta 2 (`stats_dirty` es de 64 bits): un bloque más. El número 24 es de las luces.
+7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 920 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
    total, y otros tantos de RAM; las páginas de más también ocupan RAM (`page` en fx_store.c). Cambiar el formato pide número nuevo
-   (`TGPC` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
+   (`TGPD` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
 8. Si el bucle principal estrena arrays locales grandes, `tools/stack_use.py`.

@@ -19,13 +19,13 @@ import time
 
 CH = 0xBF
 NAME = {1: "od", 2: "delay", 3: "reverb", 4: "nam", 5: "pitch", 9: "split", 10: "cab", 16: "lofi", 17: "gate", 18: "fuzz",
-        19: "eq", 20: "dereso", 21: "comp", 22: "ts"}
+        19: "eq", 20: "dereso", 21: "comp", 22: "ts", 23: "sat"}
 SLOTS = range(4, 12)
 SKIP = {(4, 3), (6, 0), (11, 0), (11, 1)}                             # read only
 
 
 def stat_of(b):
-    return 8 + b if b <= 16 else 30 + b if b <= 18 else 32 + b if b <= 20 else 35 + b
+    return 8 + b if b <= 16 else 30 + b if b <= 18 else 32 + b if b <= 20 else 56 if b == 21 else 2 * b + 13
 
 
 def port():
@@ -157,6 +157,9 @@ def blocks(d):
         d.chain([21]); d.measure("comp")
     if (22, 0) in d.v:                              # (with the Tube Screamer)
         d.chain([22]); d.measure("tube screamer")
+    if (23, 0) in d.v:                              # (with the saturation)
+        d.chain([23])
+        for k, n in enumerate(("tape", "triode", "pentode", "transformer", "transistor")): d.set(23, 5, k); d.measure("saturation, " + n)
     d.chain([4])
     for r in (0, 1): d.set(4, 4, r); d.measure(f"nam {'48' if r else '44.1'} kHz")
     for c in ([5, 4, 10], [5, 4, 10, 3], [5, 1, 4, 10, 2, 3], [5, 18, 4, 10, 19, 3], [17, 5, 18, 4, 19, 10, 2, 3]):

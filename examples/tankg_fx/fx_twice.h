@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* Up to twice the rate and back, for the blocks that clip (the fuzz, the Tube Screamer): the 39-tap half-band of
+/* Up to twice the rate and back, for the blocks that clip (the fuzz, the Tube Screamer, the saturation): the 39-tap half-band of
  * fx_fuzz_hb.h each way, 19 samples late in all. */
 #pragma once
 #include <stdint.h>

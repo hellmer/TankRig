@@ -2,7 +2,7 @@
  * Copyright (C) 2026 tankg-fw contributors */
 /* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter, a cabinet (impulse
  * responses, .wav files loaded from the editor and kept in the pedal, 8), GalaxiaSDK's lo-fi, a noise gate, a
- * fuzz, a Tube Screamer, an equaliser, a resonance remover and a compressor, up to eight in any order (fx_chain.c; the
+ * fuzz, a Tube Screamer, a saturation of five kinds, an equaliser, a resonance remover and a compressor, up to eight in any order (fx_chain.c; the
  * reverb is GalaxiaSDK's examples/reverb), and a tuner, edited from the browser (tools/editor, the protocol in
  * docs/EDITOR.md). NAM can run on both cores (the editor's switch; fx_nam.c).
  * NAM models are loaded from the editor and kept in the pedal (16), with presets (15) of the chain and its
@@ -184,7 +184,7 @@ static uint32_t ed_now_ms;
  *   5 the second core (0 off, 1 working, 2 retired: one core), 6 the blocks' memory pool used and 7 its size (KiB),
  *   8 + b each block's CPU (per mille), 25 + b its memory (KiB), b = 1..16; for b = 17, 18: 30 + b and 32 + b;
  *   for b = 19..21: 32 + b and 34 + b, but for 21's CPU, 56 (53 is 19's memory);
- *   for b = 22: 57 and 58
+ *   for b = 22: 57 and 58; for b = 23: 59 and 60
  * and the tuner, as soon as it has a new reading: 42 / 43 the frequency in hundredths of a hertz (high / low 14
  * bits), then 44 its counter (the reading is complete when the counter arrives) */
 #define FX_STATS 6u
@@ -193,8 +193,8 @@ static uint32_t ed_now_ms;
 #define ST_TUNER 42u
 #define ST_OVERLOAD 45u                     /* 45: times the overload guard switched blocks off; 46: started after a
                                              * watchdog reset (NAM left off) */
-#define ST_HI_B 30u                         /* blocks 17 and 18: CPU 47, 48, memory 49, 50; 19, 20: 51, 52 and 53, 54; 21: 56 and 55; 22: 57 and 58 */
-#define STATS_N 59u
+#define ST_HI_B 30u                         /* blocks 17 and 18: CPU 47, 48, memory 49, 50; 19, 20: 51, 52 and 53, 54; 21: 56 and 55; 22: 57 and 58; 23: 59 and 60 */
+#define STATS_N 61u
 #define TUNER_BITS (7ull << ST_TUNER)
 static uint16_t stats[STATS_N];
 static uint64_t stats_dirty;
@@ -499,8 +499,8 @@ static void stats_update(uint32_t now_ms)
     stats[ST_OVERLOAD] = (uint16_t)(overloads > 16383u ? 16383u : overloads);
     stats[ST_OVERLOAD + 1u] = wdt_boot;
     for (b = 1; b < FX_BLOCKS; b++) {
-        uint32_t c = b <= 16u ? ST_CPU_B + b : b <= 18u ? ST_HI_B + b : b <= 20u ? ST_HI_B + 2u + b : b == 21u ? 56u : 57u;
-        uint32_t m = b <= 16u ? ST_MEM_B + b : b <= 18u ? ST_HI_B + 2u + b : b <= 21u ? ST_HI_B + 4u + b : 58u;
+        uint32_t c = b <= 16u ? ST_CPU_B + b : b <= 18u ? ST_HI_B + b : b <= 20u ? ST_HI_B + 2u + b : b == 21u ? 56u : 2u * b + 13u;
+        uint32_t m = b <= 16u ? ST_MEM_B + b : b <= 18u ? ST_HI_B + 2u + b : b <= 21u ? ST_HI_B + 4u + b : 2u * b + 14u;
         stats[c] = (uint16_t)((uint64_t)blk[b] * 1000u / span);
         stats[m] = (uint16_t)((fx_bytes(b) + 1023u) / 1024u);
     }
@@ -742,7 +742,7 @@ static void panel_poll(uint32_t now_ms)
 static const uint8_t block_rgb[FX_BLOCKS][3] = {
     [FX_OD] = {0xE0, 0x80, 0x3A}, [FX_DLY] = {0x3A, 0x9B, 0xE0}, [FX_RV] = {0x9A, 0x6B, 0xE0},
     [FX_NAM] = {0xD4, 0xB1, 0x3A}, [FX_PITCH] = {0x3A, 0xC0, 0xB0}, [FX_IR] = {0xB0, 0x8A, 0x62}, [FX_LOFI] = {0xE0, 0x7A, 0x9A}, [FX_GATE] = {0x8F, 0xBF, 0x5A}, [FX_FUZZ] = {0xE0, 0x56, 0x3A},
-    [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9}, [FX_COMP] = {0xB8, 0x5C, 0xC8}, [FX_TS] = {0x3F, 0xB5, 0x4F},
+    [FX_EQ] = {0xC9, 0xC3, 0x6A}, [FX_DERESO] = {0x6A, 0xD0, 0xC9}, [FX_COMP] = {0xB8, 0x5C, 0xC8}, [FX_TS] = {0x3F, 0xB5, 0x4F}, [FX_SAT] = {0xD0, 0x5A, 0x86},
 };
 static const uint8_t scene_rgb[SCENES][3] = {{0x00, 0xFF, 0x30}, {0xFF, 0x70, 0x00}, {0x00, 0x50, 0xFF}, {0xFF, 0x00, 0x90}};
 #define LED_TUNE 0x60u                          /* brighter: the knob LEDs' light leaks into the rings */

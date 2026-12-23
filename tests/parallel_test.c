@@ -128,6 +128,13 @@ int main(void)
     d = behind(in, out[0]); step = behind(in, other[0]);
     sprintf(t, "tube screamer: %.2f samples late, the clean path waits %.2f", d, step);
     check(fabs(d - step) < 0.1, t);
+    chain(FX_SAT, 0, 0, 0, 1, 0);               /* and the saturation, likewise */
+    fx_p[FX_SAT][P_ON] = 1; fx_p[FX_SAT][SAT_MIX] = 0;
+    only(0); run(out, N); run(out, N);
+    only(1); run(other, N); run(other, N);
+    d = behind(in, out[0]); step = behind(in, other[0]);
+    sprintf(t, "saturation: %.2f samples late, the clean path waits %.2f", d, step);
+    check(fabs(d - step) < 0.1, t);
     for (i = 0; i < N; i++) in[i] *= 20.0f;
 
     /* the reverb in B alone: stereo out, A's side in both; then a block after the paths takes both sides */

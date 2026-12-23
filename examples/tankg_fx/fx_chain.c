@@ -13,14 +13,15 @@
  * NAM: fx_nam.c, an A2-Lite amp capture, on the mono sum; switching crossfades. Without a model it passes.
  * Pitch: fx_pitch.c, on the mono sum; switching crossfades.
  * Cabinet: fx_ir.c, an impulse response, on the mono sum; switching crossfades. Without a response it passes.
- * Blocks 16..22: GalaxiaSDK's lo-fi, the noise gate, the fuzz, the equaliser, the resonance remover, the compressor and the Tube Screamer, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
+ * Blocks 16..23: GalaxiaSDK's lo-fi, the noise gate, the fuzz, the equaliser, the resonance remover, the compressor, the
+ * Tube Screamer and the saturation, fx_mfx.c. The tuner (global parameter 2) listens to the input and silences
  * the output. NAM's work can be shared with the second core (global parameter 3; fx_nam.c).
  * Switching the overdrive or the mute crossfades over one block (about 3 ms): no clicks. A new chain order
  * fades out, swaps and fades back in, 12 ms each way; NAM, the pitch and the cabinet crossfade over 12 ms too.
  *
  * Parallel paths (block 9): the signal splits ahead of the first slot in a path, path A's blocks run on it, then
  * path B's on a copy, and the two are added. Each block exists once, so two paths cost the CPU of their blocks and
- * 1.3 % more (measured). Some blocks answer late (NAM on two cores or at 48 kHz, the fuzz's and the Tube Screamer's oversampling) and the
+ * 1.3 % more (measured). Some blocks answer late (NAM on two cores or at 48 kHz, the oversampling of the fuzz, the Tube Screamer and the saturation) and the
  * paths would cancel at some frequencies when added, so the path that is ahead starts from an older signal. Not the
  * pitch shifter: its delay moves all the time, and what it plays is another note.
  *
@@ -64,9 +65,10 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
                    344, 0, 492, 0, 640, 0, 770, 0, 520, 520, 520, 520, 0},   /* 500 Hz, 1, 2 and 3.7 kHz, none cut yet; Q 5 */
     [FX_COMP] = {0, 409, 387, 665, 512, 460},   /* -30 dBFS, 4:1, 10 ms, 200 ms, +8 dB */
     [FX_TS] = {0, 512, 512, 640, 1023},         /* all wet */
+    [FX_SAT] = {0, 512, 512, 640, 1023, 0},     /* tape, all wet */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N, [FX_SCENE] = 2, [FX_KNOBS] = KN_N,
-                                       [FX_LOFI] = M_N, M_N, M_N, EQ_N, DR_N, M_N, TS_N};
+                                       [FX_LOFI] = M_N, M_N, M_N, EQ_N, DR_N, M_N, TS_N, SAT_N};
 const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_GLOBAL] = {1023, 1, 1, 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1,
                    FX_BLOCKS - 1, FX_BLOCKS - 1, FX_BLOCKS - 1, 1},   /* (slots: 0 empty) */
@@ -81,6 +83,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_LOFI] = MFX_MAX,
     [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_COMP] = MFX_MAX,
     [FX_TS] = {1, 1023, 1023, 1023, 1023},
+    [FX_SAT] = {1, 1023, 1023, 1023, 1023, 4},
     [FX_DERESO] = {1, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023},
     [FX_EQ] = {1, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023},
 };
@@ -98,7 +101,7 @@ static uint8_t nam_rate, nam_idle = 1;        /* the rate NAM runs at; it was of
 static uint8_t stereo;                          /* the two sides differ (after the reverb): until then, work on one */
 static uint8_t dly_idle, rv_off;                /* switched off and silent: skipped */
 static uint32_t dly_quiet;
-#define FUZZ_LATE 19u                           /* how late the fuzz and the Tube Screamer answer (fx_twice.h), samples; */
+#define FUZZ_LATE 19u                           /* how late the fuzz, the Tube Screamer and the saturation answer (fx_twice.h), samples; */
 #define RS_LATE 19u                             /* and NAM's resampling (tests/parallel_test.c measures both) */
 #define NAM_STILL 11025u
 #define LIM_CEIL 0.97724f                       /* -0.2 dBFS */
@@ -574,7 +577,7 @@ static uint32_t late(uint32_t block)            /* how late a block answers, in 
 {
     if (!fx_p[block][P_ON])
         return 0;
-    if (block == FX_FUZZ || block == FX_TS)
+    if (block == FX_FUZZ || block == FX_TS || block == FX_SAT)
         return FUZZ_LATE;
     if (block == FX_NAM && nam_loaded())
         return nam_rate ? RS_LATE + nam_late() * 147u / 160u : nam_late();

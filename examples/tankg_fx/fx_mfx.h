@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* The effects with four knobs as blocks of the chain, 16..22 (fx_chain.h): GalaxiaSDK's lo-fi (examples/multifx,
- * copied unchanged as fx_m_lofi.c) and ours (fx_m_gate.c, fx_m_fuzz.c, fx_m_eq.c, fx_m_dereso.c, fx_m_comp.c, fx_m_ts.c). Each has its four
+/* The effects with four knobs as blocks of the chain, 16..23 (fx_chain.h): GalaxiaSDK's lo-fi (examples/multifx,
+ * copied unchanged as fx_m_lofi.c) and ours (fx_m_gate.c, fx_m_fuzz.c, fx_m_eq.c, fx_m_dereso.c, fx_m_comp.c, fx_m_ts.c, fx_m_sat.c). Each has its four
  * knobs and a mix, its state in the chain's pool while it is in the chain.
  *
  * Around each effect, as GalaxiaSDK's frame does it: the knobs smoothed once a block, and the mix (the dry at full

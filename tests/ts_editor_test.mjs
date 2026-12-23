@@ -29,7 +29,7 @@ try {
   await one.evaluate(() => { setParam(22, 2, 900); flush(); storeCmd(SC.PRESET_LOAD, 1); });
   await one.waitForFunction(() => state[11][0] === 0 && state[22].join() === "1,300,512,640,600");
   await one.evaluate(() => sceneCmd(SN.CUR, 1)); await one.waitForFunction(() => state[22].join() === "0,300,44,640,600");
-  const b = await piece(one, 1); assert.equal(b.length, 884); assert.equal(b[3], 67);
+  const b = await piece(one, 1); assert.equal(b.length, 920); assert.equal(b[3], 68);
   console.log("ok   in the scenes and in the preset, which goes to a file whole");
 
   await one.click('nav [data-tab="switches"]');

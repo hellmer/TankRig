@@ -25,19 +25,22 @@
  *   block 11 the preset's scenes (fx_scene.h; neither a block of the chain): 0 the one in use, 1 how many; fx_set refuses
  *                   them, fx_scene.c sets them
  *   block 12 what the pedal's knobs 2..15 do (fx_knob.h; nor this one); fx_set refuses them, fx_knob.c sets them
- *   blocks 16..22, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
+ *   blocks 16..23, effects with four knobs (fx_mfx.c): 0 on, 1..4 its knobs (main, a, b, c), 5 mix
  *     16 lo-fi (GalaxiaSDK's), 17 noise gate (fx_m_gate.c), 18 fuzz (fx_m_fuzz.c), 19 equaliser (fx_m_eq.c),
  *     20 resonance remover (fx_m_dereso.c), 21 compressor (fx_m_comp.c; its 5 is the output level, it has no mix);
  *     the resonance remover has thirteen more: 6..13 its four fixed cuts, frequency and depth each, 14..17 the width of
  *     each, 18 the highs given back after them;
  *     the equaliser has its own twelve instead: 0 on, 1..11 (fx_m_eq.c);
- *     22 Tube Screamer (fx_m_ts.c): 0 on, 1 drive, 2 tone, 3 level, 4 mix */
+ *     22 Tube Screamer (fx_m_ts.c): 0 on, 1 drive, 2 tone, 3 level, 4 mix;
+ *     23 saturation (fx_m_sat.c): 0 on, 1 drive, 2 tone, 3 level, 4 mix, 5 its kind (0 tape, 1 triode, 2 pentode,
+ *     3 transformer, 4 transistor)
+ *   block 24 is the editor's for the lights (main.c): one more effect goes at 25 or in 13..15 */
 #pragma once
 #include <stdint.h>
 
 /* (9..15 were GalaxiaSDK's chorus, flanger, phaser, tremolo, tape echo, ping-pong and plate, taken out 2026-12-22:
  * 9 is the parallel paths now, 10 the cabinet, 11 the scenes and 12 the knobs, 13..15 stay unused, so presets and the editor keep the others' numbers) */
-enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_SCENE, FX_KNOBS, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_COMP, FX_TS, FX_BLOCKS };
+enum { FX_GLOBAL, FX_OD, FX_DLY, FX_RV, FX_NAM, FX_PITCH, FX_PAR = 9, FX_IR, FX_SCENE, FX_KNOBS, FX_LOFI = 16, FX_GATE, FX_FUZZ, FX_EQ, FX_DERESO, FX_COMP, FX_TS, FX_SAT, FX_BLOCKS };
 #define FX_MFX_FIRST FX_LOFI
 #define FX_SLOTS 8u
 #define FX_PARAMS 19u                            /* (32 at most: ed_dirty in main.c has a bit for each) */
@@ -55,6 +58,7 @@ enum { PAR_A, PAR_B, PAR_LEVEL_A, PAR_LEVEL_B, PAR_INVERT, PAR_N };
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
 enum { DR_CUT1 = M_N, DR_Q = DR_CUT1 + 8, DR_BRIGHT = DR_Q + 4, DR_N };  /* the resonance remover: after M_MIX, four pairs, four widths */
 enum { TS_DRIVE = 1, TS_TONE, TS_LEVEL, TS_MIX, TS_N };
+enum { SAT_DRIVE = 1, SAT_TONE, SAT_LEVEL, SAT_MIX, SAT_KIND, SAT_N };
 #define EQ_N 12u                                /* the equaliser: on and its eleven (fx_m_eq.c), no mix */
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];

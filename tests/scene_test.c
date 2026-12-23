@@ -163,7 +163,7 @@ int main(void)
     scene_go(1); k = fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_RV][RV_MIX] == 777 && fx_p[FX_EQ][11] == 512;
     scene_go(2); check(k && fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_EQ][11] == 700, "with the others behind");
     st_boot(); check(NOW == 0 && COUNT == 3 && scene_go(2) && fx_p[FX_EQ][11] == 700, "and at power-up too");
-    {                                           /* the same as TGPA, TGP9, TGP8 and TGP7: with one width for the cuts, without the fixed cuts, the Tube Screamer, and the compressor, their scenes shorter, with their own CRC */
+    {                                           /* the same as TGPC, TGPA, TGP9, TGP8 and TGP7: with one width for the cuts, without the fixed cuts, the Tube Screamer, and the compressor, their scenes shorter, with their own CRC */
         uint8_t *f = flash + 0xA7000 + 2 * 0x1000, keep[1024];
         uint32_t c, j, ver;
         memcpy(keep, f, sizeof keep);
@@ -175,12 +175,31 @@ int main(void)
         check(fx_p[FX_DERESO][DR_CUT1 + 3] == 333 && fx_p[FX_DERESO][DR_Q] == 44 && fx_p[FX_DERESO][DR_BRIGHT] == 55 && scene_go(0) && fx_p[FX_DERESO][DR_CUT1 + 3] == 0, "and the fixed cuts");
         fx_set(FX_DERESO, DR_CUT1 + 1, 555); st_preset_save(2); jobs(); fx_set(FX_DERESO, DR_CUT1 + 1, 0); st_preset_load(2); jobs();
         check(fx_p[FX_DERESO][DR_CUT1 + 1] == 555, "in the first scene too");
+        fx_set(FX_SAT, P_ON, 1); fx_set(FX_SAT, SAT_KIND, 2); fx_set(FX_KNOBS, 0, 0); fx_p[FX_KNOBS][3] = FX_SAT << 5 | SAT_KIND;
+        scene_go(1); fx_set(FX_SAT, P_ON, 1); fx_set(FX_SAT, SAT_KIND, 4); fx_set(FX_SAT, SAT_DRIVE, 321); st_preset_save(2); jobs();
+        scene_go(0); fx_set(FX_SAT, SAT_KIND, 1); st_preset_load(2); jobs();
+        check(f[3] == 'D' && fx_p[FX_SAT][P_ON] && fx_p[FX_SAT][SAT_KIND] == 2 && fx_p[FX_KNOBS][3] == (FX_SAT << 5 | SAT_KIND) && scene_go(1) && fx_p[FX_SAT][SAT_KIND] == 4 && fx_p[FX_SAT][SAT_DRIVE] == 321, "the saturation too, its kind for each scene and on a knob");
+        {   /* TGPC: scenes of 174 bytes, the cuts and the knobs after them; no block 23 */
+            uint8_t now[1024];
+            memcpy(now, f, sizeof now);
+            memset(f, 0xFF, 1024); memcpy(f, now, 308); f[3] = 'C'; memset(f + 148, 0xFF, 12);
+            for (i = 1; i < 4; i++) memcpy(f + 308 + (i - 1) * 174, now + 308 + (i - 1) * 186, 174);
+            memcpy(f + 830, now + 866, 54);
+            for (c = 0xFFFFFFFFu, i = 8; i < 884; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
+            for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));
+            fx_set(FX_DERESO, DR_CUT1 + 1, 0); fx_set(FX_DERESO, DR_BRIGHT, 9); fx_p[FX_KNOBS][3] = 0; st_preset_load(2); jobs();
+            k = fx_p[FX_DERESO][DR_CUT1 + 1] == 555 && fx_p[FX_DERESO][DR_BRIGHT] == 0 && !fx_p[FX_SAT][P_ON] && fx_p[FX_KNOBS][3] == (FX_SAT << 5 | SAT_KIND);
+            scene_go(1);
+            check(k && fx_p[FX_DERESO][DR_CUT1 + 3] == 333 && fx_p[FX_DERESO][DR_Q] == 44 && fx_p[FX_DERESO][DR_BRIGHT] == 55 && fx_p[FX_TS][TS_MIX] == 77 && !fx_p[FX_SAT][P_ON],
+                  "a preset from before the saturation: its cuts, its knobs and its scenes, with it off");
+            memcpy(f, now, sizeof now); fx_p[FX_KNOBS][3] = 0;
+        }
         {   /* TGPA: scenes of 166 bytes, then 9 values */
             uint8_t now[1024];
             memcpy(now, f, sizeof now);
             memset(f, 0xFF, 1024); memcpy(f, now, 308); f[3] = 'A';
-            for (i = 1; i < 4; i++) memcpy(f + 308 + (i - 1) * 166, now + 308 + (i - 1) * 174, 166);
-            memcpy(f + 806, now + 830, 18); f[806 + 16] = 33; f[806 + 17] = 0;
+            for (i = 1; i < 4; i++) memcpy(f + 308 + (i - 1) * 166, now + 308 + (i - 1) * 186, 166);
+            memset(f + 148, 0xFF, 12); memcpy(f + 806, now + 866, 18); f[806 + 16] = 33; f[806 + 17] = 0;
             for (c = 0xFFFFFFFFu, i = 8; i < 824; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
             for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));
             fx_set(FX_DERESO, DR_CUT1 + 1, 0); fx_set(FX_DERESO, DR_BRIGHT, 9); st_preset_load(2); jobs();
@@ -194,10 +213,11 @@ int main(void)
             fx_set(FX_TS, P_ON, 1); fx_set(FX_COMP, P_ON, 1);
             memset(f, 0xFF, 1024); fx_set(FX_DERESO, DR_CUT1 + 1, 555); memcpy(f, keep, 308);
             f[3] = (uint8_t)('0' + ver);
+            memset(f + 148, 0xFF, 12);
             if (ver < 9) memset(f + 172, 0xFF, 12);
             if (ver == 7) memset(f + 244, 0xFF, 12);
             else { f[244] = 1; f[245] = 0; }    /* (its compressor, on) */
-            for (i = 1; i < 3; i++) memcpy(f + 308 + (i - 1) * size, keep + 308 + (i - 1) * 174, size);
+            for (i = 1; i < 3; i++) memcpy(f + 308 + (i - 1) * size, keep + 308 + (i - 1) * 186, size);
             for (c = 0xFFFFFFFFu, i = 8; i < all; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
             for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));
             st_preset_load(2); jobs();
@@ -290,6 +310,11 @@ int main(void)
             {FX_TS, "tube screamer, off to on", {0, 512, 512, 640, 1023}, {1, 512, 512, 640, 1023}},
             {FX_TS, "tube screamer, other knobs", {1, 0, 100, 400, 1023}, {1, 1023, 900, 900, 1023}},
             {FX_TS, "tube screamer, mix", {1, 512, 512, 640, 0}, {1, 512, 512, 640, 700}},
+            {FX_SAT, "saturation, off to on", {0, 512, 512, 640, 1023, 1}, {1, 512, 512, 640, 1023, 1}},
+            {FX_SAT, "saturation, other knobs", {1, 0, 100, 400, 1023, 0}, {1, 1023, 900, 900, 1023, 0}},
+            {FX_SAT, "saturation, mix", {1, 512, 512, 640, 0, 2}, {1, 512, 512, 640, 700, 2}},
+            {FX_SAT, "saturation, tape to triode", {1, 512, 512, 640, 1023, 0}, {1, 700, 512, 640, 1023, 1}},
+            {FX_SAT, "saturation, transformer to transistor", {1, 512, 512, 640, 1023, 3}, {1, 512, 512, 640, 1023, 4}},
             {FX_LOFI, "lo-fi, off to on", {0, 500, 500, 600, 300, 1023}, {1, 500, 500, 600, 300, 1023}},
         };
         for (i = 0; i < sizeof t / sizeof t[0]; i++) {

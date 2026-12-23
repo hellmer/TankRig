@@ -10,7 +10,7 @@
 #define FRAMES_MAX 128u
 #define N_MFX (FX_BLOCKS - FX_MFX_FIRST)
 
-static const struct mfx_effect *const effect[N_MFX] = {&mfx_lofi, &mfx_gate, &mfx_fuzz, &mfx_eq, &mfx_dereso, &mfx_comp, &mfx_ts};
+static const struct mfx_effect *const effect[N_MFX] = {&mfx_lofi, &mfx_gate, &mfx_fuzz, &mfx_eq, &mfx_dereso, &mfx_comp, &mfx_ts, &mfx_sat};
 
 static struct mb {
     void *st;

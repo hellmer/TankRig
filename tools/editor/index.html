@@ -12,7 +12,7 @@
   :root {
     color-scheme: dark;
     --bg: #121416; --panel: #1b1e21; --panel2: #25292d; --line: #33383e; --text: #ebe9e5; --dim: #a0a5ab;
-    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cab: #b08a62; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --com: #b85cc8; --ts: #3fb54f; --ok: #4cc38a; --bad: #ec6a5e;
+    --od: #e0803a; --dly: #3a9be0; --rv: #9a6be0; --nam: #d4b13a; --ps: #3ac0b0; --cab: #b08a62; --lof: #e07a9a; --gat: #8fbf5a; --fuz: #e0563a; --eq: #c9c36a; --res: #6ad0c9; --com: #b85cc8; --ts: #3fb54f; --sat: #d05a86; --ok: #4cc38a; --bad: #ec6a5e;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -127,6 +127,7 @@
   .knob .dial:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
   .knob .l { color: var(--dim); line-height: 1.25; } .knob .v { font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
   .choice { min-width: 104px; font-size: 12.5px; } .choice .l { color: var(--dim); margin-bottom: 8px; max-width: 200px; }
+  .choice p { margin: 8px 0 0; max-width: 560px; } .choice .seg { flex-wrap: wrap; } .choice.wide { flex-basis: 100%; grid-column: 1 / -1; }
   .seg { display: inline-flex; } .seg button { border-radius: 0; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
   .nam-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; } .nam-row select { min-width: 190px; }
 
@@ -385,6 +386,20 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Cuánto cierra": "Depth",
     "Big Muff o Fuzz Face": "Big Muff or Fuzz Face",
     "El TS808, pieza a pieza": "The TS808, part by part",
+    "Saturación": "Saturation",
+    "plano": "flat",
+    "{0} dB agudos": "{0} dB highs",
+    "Cinta, válvula y otras": "Tape, tubes and others",
+    "Cinta": "Tape",
+    "Triodo": "Triode",
+    "Pentodo": "Pentode",
+    "Transformador": "Transformer",
+    "Transistor": "Transistor",
+    "Los agudos se redondean antes que el resto y los graves ganan un poco de cuerpo.": "The highs round off before the rest, and the lows gain a little body.",
+    "Armónicos pares, cálidos. Cuanto más fuerte tocas, más asimétrica se vuelve.": "Warm, even harmonics. The harder you play, the more lopsided it gets.",
+    "Armónicos impares, más firme. Deja pasar el ataque y luego cede.": "Odd harmonics, firmer. It lets the attack through, then gives in.",
+    "Saturan los graves y los agudos quedan casi limpios.": "The lows saturate and the highs stay almost clean.",
+    "Limpio hasta casi el final, y entonces recorta de golpe.": "Clean almost to the end, and then it clips at once.",
     "Tipo": "Type",
     "Ecualizador": "Equalizer",
     "Paramétrico, 4 bandas": "Parametric, 4 bands",
@@ -761,10 +776,10 @@ const SCENE_COLORS = ["#4cc38a", "#e0953a", "#4a8ff0", "#e0589a"];      // (as t
 const hasScenes = () => state[SCN][SN.CUR] !== null;
 const parDb = (v) => v ? db((v - 96) / 2) : tr("Nada");
 // block 6, the meters (protocol v4): 8 + block its CPU, 25 + block its memory, 42..44 the tuner
-const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 59 };
-const CAB = 10, COMP = 21, TS = 22, BLOCK_IDS = [17, COMP, TS, 18, 19, 20, 1, 2, 3, 4, CAB, 5, 16];
-// the meters' place for each block: 8 + id and 25 + id up to 16; 17, 18 at 47, 48 and 49, 50; 19, 20 at 51, 52 and 53, 54; 21 at 56 and 55; 22 at 57 and 58
-const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : id <= 20 ? 32 + id : 35 + id, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : id <= 21 ? 34 + id : 58;
+const ST = { CPU1: 5, POOL: 6, POOL_ALL: 7, CPU_B: 8, MEM_B: 25, TUNER: 42, OVERLOAD: 45, WDT_BOOT: 46, N: 61 };
+const CAB = 10, COMP = 21, TS = 22, SAT = 23, BLOCK_IDS = [17, COMP, TS, SAT, 18, 19, 20, 1, 2, 3, 4, CAB, 5, 16];
+// the meters' place for each block: 8 + id and 25 + id up to 16; 17, 18 at 47, 48 and 49, 50; 19, 20 at 51, 52 and 53, 54; 21 at 56 and 55; 22 at 57 and 58; 23 at 59 and 60
+const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : id <= 20 ? 32 + id : id === COMP ? 56 : 2 * id + 13, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : id <= 21 ? 34 + id : 2 * id + 14;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
 const cutHz = (v) => expo(v / 1023, 100, 12000), cutV = (f) => Math.max(0, Math.min(1023, Math.round(1023 * Math.log(f / 100) / Math.log(120))));
@@ -846,7 +861,17 @@ const BLOCKS = {
         { p: 1, name: "Drive", fmt: v => pct(v) },
         { p: 2, name: "Tono", fmt: v => pct(v) },
         { p: 3, name: "Nivel", fmt: v => pct(v) }, { ...MIX, p: 4 } ] },
+  // (the kinds of examples/tankg_fx/fx_m_sat.c; note: what each does, under its buttons)
+  [SAT]: { key: "sat", name: "Saturación", about: "Cinta, válvula y otras", color: "var(--sat)", params: [
+        { p: 5, name: "Tipo", max: 4, each: true, choices: [["Cinta", 0], ["Triodo", 1], ["Pentodo", 2], ["Transformador", 3], ["Transistor", 4]],
+          notes: ["Los agudos se redondean antes que el resto y los graves ganan un poco de cuerpo.", "Armónicos pares, cálidos. Cuanto más fuerte tocas, más asimétrica se vuelve.",
+                  "Armónicos impares, más firme. Deja pasar el ataque y luego cede.", "Saturan los graves y los agudos quedan casi limpios.", "Limpio hasta casi el final, y entonces recorta de golpe."] },
+        { p: 1, name: "Drive", fmt: v => db(-6 + 36 * v / 1023) },
+        { p: 2, name: "Tono", fmt: v => { const g = 12.04 * v / 1023 - 6.02; return Math.abs(g) < 0.05 ? tr("plano") : tr("{0} dB agudos", (g > 0 ? "+" : "") + g.toFixed(1)); } },
+        { p: 3, name: "Nivel", fmt: v => v ? db(20 * Math.log10(2.56 * (v / 1023) ** 2)) : tr("Nada") }, { ...MIX, p: 4 } ] },
 };
+// which of its choices a value is: each has a number (each), or half of the way
+const choiceAt = (P, v) => P.each ? v : v < 512 ? 0 : 1;
 function db(x) { return (x >= 0 ? "+" : "") + x.toFixed(1) + " dB"; }
 // state[block][param]: the firmware's defaults until the pedal answers
 const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 600, 512], 2: [0, 400, 400, 400, 700], 3: [0, 512, 512, 400, 0, 768],
@@ -857,12 +882,14 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 60
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
                 19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023, null, 0, 492, 0, 640, 0, 770, 0, 520, 520, 520, 520, null],
                 [LGT]: [null, ...LIGHT_DEFAULTS.slice(1)],
-                [COMP]: [null, 409, 387, 665, 512, 460], [TS]: [null, 512, 512, 640, 1023] };          // (null: a firmware without it)
+                [COMP]: [null, 409, 387, 665, 512, 460], [TS]: [null, 512, 512, 640, 1023],
+                [SAT]: [null, 512, 512, 640, 1023, 0] };          // (null: a firmware without it)
 // the names above are read in the language in use
 for (const B of Object.values(BLOCKS)) { trNames(B, "name", "about"); B.params.forEach(P => { if (P !== MIX) trNames(P, "name"); }); (B.groups || []).forEach(g => trNames(g, 0)); }
 trNames(MIX, "name");
 // a block the connected pedal's firmware does not have
-const lacks = (id) => !!out && (id === CAB ? curIr === null : (id === COMP || id === TS) && state[id][0] === null);
+const NEWER = [COMP, TS, SAT];
+const lacks = (id) => !!out && (id === CAB ? curIr === null : NEWER.includes(id) && state[id][0] === null);
 const DEFAULTS = JSON.parse(JSON.stringify(state));      // (a knob's double click)
 DEFAULTS[20][6] = 344; DEFAULTS[20][18] = 0;
 const hasCuts = () => state[20][18] !== null;           // (null: a firmware from before the resonance remover's fixed cuts, or with only one width for all)
@@ -1095,7 +1122,7 @@ function dropPorts() {
   clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
   if (irAnswer) irAnswer(0);
   if (getRx) getRx.done("off");
-  hasFiles = false; heads.clear(); curIr = null; state[COMP][0] = state[TS][0] = state[20][18] = state[LGT][0] = null; stopFinding(); ear.on = ear.sent = false; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
+  hasFiles = false; heads.clear(); curIr = null; state[COMP][0] = state[TS][0] = state[SAT][0] = state[20][18] = state[LGT][0] = null; stopFinding(); ear.on = ear.sent = false; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
   showLink(); render();
 }
 function onPorts() {
@@ -1260,7 +1287,7 @@ function dropOn(el, group, place) {
 }
 
 // every block there is, by what it does, in the chain or not
-const LIBRARY = [["Dinámica", [17, COMP]], ["Distorsión y ampli", [1, TS, 18, 16, 4, CAB]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
+const LIBRARY = [["Dinámica", [17, COMP]], ["Distorsión y ampli", [1, TS, SAT, 18, 16, 4, CAB]], ["Tono y afinación", [19, 20, 5]], ["Eco y espacio", [2, 3]]];
 LIBRARY.forEach(l => trNames(l, 0));
 function renderLibrary() {
   const list = chainList(), g = groups(), el = document.getElementById("library"), end = isSplit(g) ? GROUPS[addTo(g)] : "";
@@ -1346,7 +1373,7 @@ function renderChain() {
 }
 
 // the memory each block takes while in the chain (KiB), for the list: what the firmware's pool lends it
-const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, [CAB]: 68, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6, [COMP]: 1, [TS]: 2 };
+const blockKiB = { 1: 0, 2: 104, 3: 62, 4: 91, 5: 21, [CAB]: 68, 16: 1, 17: 1, 18: 1, 19: 1, 20: 6, [COMP]: 1, [TS]: 2, [SAT]: 2 };
 const S6free = () => state[6][ST.POOL_ALL] - state[6][ST.POOL];
 
 function slider(label, value, fmt, color, oninput, max, min) {
@@ -1398,9 +1425,9 @@ function control(id, P, label) {
     return k;
   }
   const d = document.createElement("div");
-  d.className = "choice"; d.style.setProperty("--c", B.color);
-  const opts = P.choices || [["OFF", 0], ["ON", 1]], now = P.choices ? (v < 512 ? 0 : 1) : v ? 1 : 0;
-  d.innerHTML = `<div class="l">${P.name}</div><div class="seg">${opts.map(([t], k) => `<button class="toggle${k === now ? " on" : ""}" aria-pressed="${k === now}">${t}</button>`).join("")}</div>`;
+  d.className = P.notes ? "choice wide" : "choice"; d.style.setProperty("--c", B.color);
+  const opts = P.choices || [["OFF", 0], ["ON", 1]], now = P.choices ? choiceAt(P, v) : v ? 1 : 0;
+  d.innerHTML = `<div class="l">${P.name}</div><div class="seg">${opts.map(([t], k) => `<button class="toggle${k === now ? " on" : ""}" aria-pressed="${k === now}">${tr(t)}</button>`).join("")}</div>${P.notes ? `<p class="dim">${tr(P.notes[now])}</p>` : ""}`;
   d.querySelectorAll("button").forEach((b, k) => { b.onclick = () => { setParam(id, P.p, opts[k][1]); render(); }; });
   byKnob(d, id, P.p);
   return d;
@@ -2275,7 +2302,7 @@ function renderPresets() {
 // cabinets: [{ name, data }] }. data: the bytes as the pedal's flash holds them (docs/TANKG.md), in base64; capture and
 // cabinet: places in the file's own lists, or null. Each piece carries its CRC-32, checked on both ways.
 const FILE_FORMAT = "tankg-fx-presets", FILE_VERSION = 1;
-const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752, A: 824, B: 856, C: 884 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
+const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752, A: 824, B: 856, C: 884, D: 920 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
 const ID_MODEL = 64, ID_IR = 96;                          // (the directory's numbers; a preset's is its slot)
 const magic = (b) => String.fromCharCode(...b.subarray(0, 4)), u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
 const nameAt = (b, at) => String.fromCharCode(...b.subarray(at, at + 16)).split("\0")[0];
@@ -2491,14 +2518,14 @@ function renderFiles() {
 // what a gesture can do, in groups. What acts only while held (the tap alone can) has its own list.
 function actions() {
   return [["", [[0, tr("Nada")]]],
-    [tr("Encender y apagar"), [...BLOCK_IDS.filter(id => (id !== COMP && id !== TS) || !lacks(id)).map(id => [FA.TOGGLE << 7 | id, BLOCKS[id].name]), [FA.MUTE << 7, "Mute"], [FA.TUNER << 7, tr("Afinador")]]],
+    [tr("Encender y apagar"), [...BLOCK_IDS.filter(id => !NEWER.includes(id) || !lacks(id)).map(id => [FA.TOGGLE << 7 | id, BLOCKS[id].name]), [FA.MUTE << 7, "Mute"], [FA.TUNER << 7, tr("Afinador")]]],
     ["Tempo", [[FA.TAP_TEMPO << 7, tr("Tap tempo del delay")]]],
     ...(hasScenes() ? [[tr("Cambiar de escena"), [...Array.from({ length: SCENES }, (_, k) => [FA.SCENE << 7 | k, tr(k < state[SCN][SN.COUNT] ? "Escena {0}" : "Escena {0} (sin crear)", k + 1)]),
       [FA.SCENE_NEXT << 7, tr("Escena siguiente")], [FA.SCENE_PREV << 7, tr("Escena anterior")]]]] : []),
     [tr("Cambiar de preset"), [[FA.NEXT << 7, tr("Preset siguiente")], [FA.PREV << 7, tr("Preset anterior")],
       ...presets.map((n, i) => [FA.PRESET << 7 | i, "Preset " + (i + 1) + (n ? ": " + n : "")])]]];
 }
-const heldActions = () => [["", [[0, tr("Nada")], ...BLOCK_IDS.filter(id => (id !== COMP && id !== TS) || !lacks(id)).map(id => [FA.MOM << 7 | id, BLOCKS[id].name]), [FA.MUTE_MOM << 7, "Mute"]]]];
+const heldActions = () => [["", [[0, tr("Nada")], ...BLOCK_IDS.filter(id => !NEWER.includes(id) || !lacks(id)).map(id => [FA.MOM << 7 | id, BLOCKS[id].name]), [FA.MUTE_MOM << 7, "Mute"]]]];
 const isMom = (v) => (v >> 7) === FA.MOM || (v >> 7) === FA.MUTE_MOM;
 function renderSwitches() {
   const el = document.getElementById("switches"), S = state[SWB];
@@ -2533,7 +2560,7 @@ const onOff = (v) => tr(v ? "encendido" : "apagado");
 function knobParams(id) {
   if (id === PAR) return [{ p: PAR_LEVEL, name: tr("Nivel del camino A"), fmt: parDb }, { p: PAR_LEVEL + 1, name: tr("Nivel del camino B"), fmt: parDb }, { p: PAR_INVERT, name: tr("Invertir la fase de B"), fmt: onOff }];
   return [...BLOCKS[id].params.filter(P => !(id === 4 && P.p === 4) && !(id === 20 && P.p > 5 && !hasCuts()))      // (the capture's rate is not a knob's)
-    .map(P => ({ p: P.p, name: P.name, fmt: P.choices ? (v) => P.choices[v < 512 ? 0 : 1][0] : P.fmt })), { p: 0, name: tr("Encender / apagar"), fmt: onOff }];
+    .map(P => ({ p: P.p, name: P.name, fmt: P.choices ? (v) => tr(P.choices[choiceAt(P, v)][0]) : P.fmt })), { p: 0, name: tr("Encender / apagar"), fmt: onOff }];
 }
 function knobGroups() {
   const list = chainList(), group = (id, name) => [name, knobParams(id).map(P => [id << 5 | P.p, P.name])];
@@ -2633,7 +2660,7 @@ function lightRings(L, now, colors, on) {                    // -> 12 x [red, gr
 }
 // what each footswitch does gives its ring a colour, and lights it or not (main.c, lights_poll)
 const rgbOf = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-const BLOCK_RGB = { 1: "#e0803a", 2: "#3a9be0", 3: "#9a6be0", 4: "#d4b13a", 5: "#3ac0b0", [CAB]: "#b08a62", 16: "#e07a9a", 17: "#8fbf5a", 18: "#e0563a", 19: "#c9c36a", 20: "#6ad0c9", [COMP]: "#b85cc8", [TS]: "#3fb54f" };
+const BLOCK_RGB = { 1: "#e0803a", 2: "#3a9be0", 3: "#9a6be0", 4: "#d4b13a", 5: "#3ac0b0", [CAB]: "#b08a62", 16: "#e07a9a", 17: "#8fbf5a", 18: "#e0563a", 19: "#c9c36a", 20: "#6ad0c9", [COMP]: "#b85cc8", [TS]: "#3fb54f", [SAT]: "#d05a86" };
 const SCENE_RGB = ["#00ff30", "#ff7000", "#0050ff", "#ff0090"];
 function ringOf(s) {
   const v = state[SWB][s * 3], t = v >> 7, arg = v & 127, now = state[SCN][SN.CUR] || 0;

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* What the pedal runs of the reverb, the fuzz and the Tube Screamer, instruction by instruction: the code as clang
+/* What the pedal runs of the reverb, the fuzz, the Tube Screamer and the saturation, instruction by instruction: the code as clang
  * writes it (old) and as tools/pi32v2_post.py leaves it (new), against the C (the same bits), and what each costs by the
- * model of tools/pi32v2_pack.py. tests/post_test.sh builds and runs it: -DWHICH=1 reverb, 2 fuzz, 3 Tube Screamer. */
+ * model of tools/pi32v2_pack.py. tests/post_test.sh builds and runs it: -DWHICH=1 reverb, 2 fuzz, 3 Tube Screamer, 4 saturation. */
 #define _GNU_SOURCE
 #include <math.h>
 #include <stdio.h>
@@ -13,8 +13,10 @@
 #include "fx_reverb.c"
 #elif WHICH == 2
 #include "fx_m_fuzz.c"
-#else
+#elif WHICH == 3
 #include "fx_m_ts.c"
+#else
+#include "fx_m_sat.c"
 #endif
 
 static uint8_t *low;                                        /* 4 MiB under 4 GiB: the addresses are 32 bits */
@@ -83,6 +85,12 @@ int main(void)
 #else
         if (t % 40 == 0) kn = (struct mfx_knobs){(float)(rand() % 101) / 100, (float)(rand() % 101) / 100, (float)(rand() % 101) / 100, (float)(rand() % 101) / 100, 0, 0};
         *lk = (struct lowknobs){kn.main, kn.a, kn.b, kn.c, 0, 0};
+#if WHICH == 4
+        static uint16_t kinds[6];
+        uint16_t *const lkinds = (void *)(low + (3 << 20) + 256);
+        kinds[5] = lkinds[5] = (uint16_t)(t / 700 % 5);
+        kn.p = kinds; lk->p = at(lkinds);
+#endif
 #endif
         for (k = 0; k < 2; k++) {
             for (n = 0; n < 2; n++) memcpy(lo[k][n], buf[2][n], sizeof buf[2][n]);
@@ -112,12 +120,15 @@ int main(void)
     }
     printf("%s against the C: old %ld, new %ld of %ld samples differ (peak %.2f, by up to %g); new and old: %ld\n", apart ? "FAIL" : "ok  ", differ[0], differ[1], total, (double)peak, (double)worst, apart);
     /* what a mono block costs, the note sounding and no knob moving */
-    for (int mode = 0; mode < (WHICH == 2 ? 2 : 1); mode++) {
+    for (int mode = 0; mode < (WHICH == 2 ? 2 : WHICH == 4 ? 5 : 1); mode++) {
 #if WHICH == 1
         rv_ctl = (struct rv_controls){512, 512, 0, 400, 512, 6, 0, 0};
         for (k = 0; k < 2; k++) *ctl[k] = rv_ctl;
 #else
-        *lk = (struct lowknobs){0.6f, 0.5f, 0.5f, mode || WHICH == 3 ? 1.0f : 0.0f, 0, 0};
+        *lk = (struct lowknobs){0.6f, 0.5f, 0.5f, mode || WHICH > 2 ? 1.0f : 0.0f, 0, 0};
+#if WHICH == 4
+        lk->p = at(low + (3 << 20) + 256); ((uint16_t *)(low + (3 << 20) + 256))[5] = (uint16_t)mode;
+#endif
 #endif
         for (t = 0; t < 60; t++) {
             if (t == 10) { CLEAR(old); CLEAR(new); }
@@ -137,6 +148,9 @@ int main(void)
         }
 #if WHICH == 2
         puts(mode ? "     Fuzz Face" : "     Big Muff");
+#endif
+#if WHICH == 4
+        printf("     kind %d\n", mode);
 #endif
         COSTS(old, 50 * 128.0); COSTS(new, 50 * 128.0);
     }

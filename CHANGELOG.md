@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A saturation block in `tankg_fx`, with five kinds** (measured on a Tank-G over USB, 5.5 % of a core whichever the kind; not yet heard): tape, triode, pentode, transformer and
+  transistor, each a model of what that kind does (which harmonics, where in the spectrum, how it answers to playing hard), not of a
+  particular machine. Drive, a tone that tilts and is flat at noon, level and a clean mix; more drive is not much louder. Changing kind
+  does not click, and can be done by a scene or a knob. **Presets saved from now on (`TGPD`) are not read by older firmware or an
+  older editor**; older presets load as before, with the block off.
 - **Knobs 2 to 15 can be given a function in `tankg_fx`** (tried on a computer only, not yet on a pedal): in the editor's new «Knobs» section, any
   parameter of a block, its switch, or the parallel paths' levels, for each preset; without one they do nothing, as before, and knob 1
   is always the master volume. A knob takes its parameter over when it is turned, not when a preset loads. Turning one marks it in the

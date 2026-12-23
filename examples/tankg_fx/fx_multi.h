@@ -27,4 +27,4 @@ struct mfx_effect {
  * (main.c sets it and lets it go; it is in no preset) */
 extern volatile uint8_t mfx_listen;
 
-extern const struct mfx_effect mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso, mfx_comp, mfx_ts;
+extern const struct mfx_effect mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso, mfx_comp, mfx_ts, mfx_sat;

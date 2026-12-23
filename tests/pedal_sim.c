@@ -3,7 +3,8 @@
 /* The pedal on a computer, for the editor's tests: the firmware's own chain, store and MIDI protocol (the part of main.c
  * that speaks it, cut out by the test as ed_protocol.inc) with a simulated flash. Standard input and output carry the
  * messages, two bytes each: the controller and its value. With an argument, over the Bluetooth link instead of USB.
- * With TONE in the environment something plays; if not, silence.
+ * With TONE in the environment something plays; if not, silence. TONE=resonance: buzzing notes, a new one every 0.3 s,
+ * through a resonance of 12 dB, Q 8, at 3.2 kHz.
  * Built and run by tests/pedal_page.mjs. */
 #include <errno.h>
 #include <fcntl.h>
@@ -13,6 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "fx_chain.h"
+#include "fx_biquad.h"
 #include "fx_ir.h"
 #include "fx_nam.h"
 #include "fx_scene.h"
@@ -20,6 +22,7 @@
 #include "fx_switch.h"
 #include "fx_tuner.h"
 #include "fx_view.h"
+#include "fx_multi.h"
 
 static struct { uint32_t blocks, late; } load;
 static uint32_t fm1_ticks(void)                 /* 24 MHz, of real time: the editor is slower than this program */
@@ -72,7 +75,19 @@ void st_hw_sync(void)
     static int32_t in[256], out[256];
     static uint32_t at;
     uint32_t n;
-    if (getenv("TONE"))                         /* a -12 dBFS sine, 300 Hz */
+    if (getenv("TONE") && getenv("TONE")[0] == 'r')
+        for (n = 0; n < 128u; n++, at++) {
+            static const uint8_t note[8] = {0, 5, 3, 10, 7, 12, 2, 8};
+            static struct bq res;
+            static struct bq_st z;
+            static double ph, low;
+            if (res.b0 == 0.0f) res = bq_design(0, 3200.0f, 12.0f, 8.0f);
+            ph += 82.4 * pow(2.0, note[at / 13000u % 8u] / 12.0) / 44118.0;
+            ph -= floor(ph);
+            low += 0.5 * (0.1 * (2.0 * ph - 1.0) - low);
+            in[2 * n] = in[2 * n + 1] = (int32_t)(8388607.0 * bq_run(&res, &z, (float)low));
+        }
+    else if (getenv("TONE"))                         /* a -12 dBFS sine, 300 Hz */
         for (n = 0; n < 128u; n++, at++) in[2 * n] = in[2 * n + 1] = (int32_t)(2097152.0 * sin(at % 147u * 6.283185307 / 147.0));
     load.blocks++;
     fx_process(in, out, 128);

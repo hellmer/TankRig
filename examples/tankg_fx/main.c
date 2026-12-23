@@ -27,6 +27,7 @@
 #define GX_BLE 1                            /* the editor over Bluetooth LE too (gx_ble.c) */
 #include "gx_runtime.c"
 #include "fx_view.h"
+#include "fx_multi.h"
 #include "fx_chain.h"
 #include "fx_nam.h"
 #include "fx_pitch.h"
@@ -148,9 +149,11 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
        CC_ENTRY = 24, CC_CHAR = 25, CC_ENTRY_END = 26, CC_STORE_RESULT = 27, CC_NAME_CLEAR = 28,
        CC_CUR_PRESET = 30, CC_CUR_MODEL = 31, CC_VIEW = 32, CC_VIEW_DATA = 33, CC_PACKET = 34,
        CC_CUR_IR = 35, CC_IR_BEGIN = 36, CC_IR_DATA = 37, CC_IR_PAGE = 39,
-       CC_PUT = 40, CC_GET = 41, CC_GET_PAGE = 42 };
+       CC_PUT = 40, CC_GET = 41, CC_GET_PAGE = 42, CC_LISTEN = 43 };
 /* CC 32 (editor): watch block v (0 none), asked again every second while it looks; CC 33 (pedal): a view frame,
  * VIEW_LEN values one after another, after a CC 32 with the block (fx_view.h).
+ * CC 43 (editor): the resonance remover lets only the zone round v be heard (1..127: 100 Hz to 12 kHz), 0 no more; asked
+ * again every second, or it lets go after three.
  * CC 35 (pedal): the IR in use. An IR upload: CC 36 (editor) the place; then, each time the pedal says CC 39 = 1, a page of
  * 256 bytes in CC 37s, 7 bits each, the low ones first, and CC 39 with their sum mod 128; the header page goes first
  * (fx_store.c). The pedal ends with CC 39 = 4 (saved), 2 (refused) or 3 (busy)
@@ -164,7 +167,7 @@ enum { CC_DATA_MSB = 6, CC_DATA_LSB = 38, CC_PARAM = 98, CC_BLOCK = 99, CC_HELLO
 enum { SC_PRESET_LOAD, SC_PRESET_SAVE, SC_PRESET_DELETE, SC_MODEL_USE, SC_MODEL_DELETE, SC_MODEL_TARGET, SC_IR_USE,
        SC_IR_DELETE };
 
-static uint16_t ed_dirty[FX_BLOCKS];        /* bit p: parameter p to send */
+static uint32_t ed_dirty[FX_BLOCKS];        /* bit p: parameter p to send */
 static uint8_t ed_hello, ed_dump_end;
 /* the two ways in: each reads its own messages, and the answers go to the one used last */
 enum { L_USB, L_BLE, LINKS };
@@ -234,13 +237,13 @@ static void nam_rx(uint32_t cc, uint32_t v)
     }
 }
 
-static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= (uint16_t)(1u << param); }
+static void ed_mark(uint32_t block, uint32_t param) { ed_dirty[block] |= 1u << param; }
 
 static void ed_all_params(void)
 {
     uint32_t b;
     for (b = 0; b < FX_BLOCKS; b++)
-        ed_dirty[b] = (uint16_t)((1u << fx_nparams[b]) - 1u);
+        ed_dirty[b] = (1u << fx_nparams[b]) - 1u;
 }
 
 static void ed_dump(void)
@@ -415,7 +418,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         for (p = 0; p < fx_nparams[b]; p++)
             if (ed_dirty[b] & (1u << p)) {
                 uint32_t v = fx_p[b][p];
-                ed_dirty[b] &= (uint16_t)~(1u << p);
+                ed_dirty[b] &= ~(1u << p);
                 ed_cc(CC_BLOCK, b);
                 ed_cc(CC_PARAM, p);
                 ed_cc(CC_DATA_MSB, v >> 7);
@@ -427,7 +430,7 @@ static void ed_send(void)                   /* a few messages a call, while the 
         const uint8_t *f;
         uint32_t len = view_frame(&f);
         if (len) {
-            if (at == 0u) ed_cc(CC_VIEW, view_block);   /* (again if the ring filled before the first value: harmless) */
+            if (at == 0u) ed_cc(CC_VIEW, view_which());   /* (again if the ring filled before the first value: harmless) */
             while (at < len && ed_room() >= 2u) ed_cc(CC_VIEW_DATA, f[at++]);
             if (at >= len) { at = 0; view_sent(); }
             return;
@@ -491,13 +494,14 @@ static void stats_update(uint32_t now_ms)
         stats_dirty |= ((1ull << STATS_N) - 1u) & ~TUNER_BITS;
 }
 
+static uint32_t listen_ms;                      /* when the editor last asked to listen */
 static void ed_message(uint32_t link, uint32_t pkt)
 {
     uint32_t st = (pkt >> 8) & 0xFFu, cc = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
     if (st != (0xB0u | ED_CH))
         return;
     if (link != ed_link) {
-        if (cc == CC_VIEW)                      /* (asked again every second by an open page: not a use of it) */
+        if (cc == CC_VIEW || (cc == CC_LISTEN && !v))                      /* (asked again every second by an open page: not a use of it) */
             return;
         ed_get.on = 0;
         ed_link = (uint8_t)link;                /* the other editor from now on: with the state as it is */
@@ -552,6 +556,7 @@ static void ed_message(uint32_t link, uint32_t pkt)
         if (v == 1u) ed_dump();
         break;
     case CC_VIEW: view_watch(v, ed_now_ms); break;
+    case CC_LISTEN: mfx_listen = (uint8_t)v; listen_ms = ed_now_ms; break;
     }
 }
 
@@ -566,6 +571,8 @@ static void ed_receive(void)
     }
     while (gx_ble_receive(&pkt))
         ed_message(L_BLE, pkt);
+    if (mfx_listen && ed_now_ms - listen_ms > 3000u)
+        mfx_listen = 0;                         /* the editor went away */
     if (ed_link == L_BLE && !gx_ble_connected())
         ed_link = L_USB;                        /* the phone left */
 }

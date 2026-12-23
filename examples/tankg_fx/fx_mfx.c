@@ -62,6 +62,8 @@ void mfx_block(uint32_t block, float *l, float *r, uint32_t frames, uint8_t *ste
     float mix_t = block == FX_EQ || block >= FX_COMP ? 1.0f : (float)p[M_MIX] * k;   /* (no mix, or its own) */
     uint32_t n, j;
 
+    if (block == FX_DERESO && mfx_listen)       /* (what it lets hear, without the dry signal over it) */
+        mix_t = 1.0f;
     if (!m->st || frames > FRAMES_MAX)
         return;
     if (on_t == 0.0f && m->on == 0.0f) {        /* off and faded: nothing */

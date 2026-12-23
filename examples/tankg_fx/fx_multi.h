@@ -23,4 +23,8 @@ struct mfx_effect {
     void (*process)(void *state, float *l, float *r, uint32_t frames, const struct mfx_knobs *k);
 };
 
+/* the resonance remover lets one zone be heard alone, while the editor asks: 0 no, 1..127 where, 100 Hz to 12 kHz
+ * (main.c sets it and lets it go; it is in no preset) */
+extern volatile uint8_t mfx_listen;
+
 extern const struct mfx_effect mfx_lofi, mfx_gate, mfx_fuzz, mfx_eq, mfx_dereso, mfx_comp, mfx_ts;

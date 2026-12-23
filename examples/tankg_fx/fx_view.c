@@ -11,14 +11,18 @@ volatile uint8_t view_block, view_full;
 int16_t view_pre[VIEW_N], view_post[VIEW_N];
 #define HALF (VIEW_N / 2u)
 static float re[HALF], im[HALF];
-static uint8_t frame[VIEW_LEN], ready;
+static uint8_t frame[VIEW_LEN], ready, fine, frame_of;
 static uint32_t asked_ms, last_ms;
-static uint16_t edge[VIEW_BANDS + 1u];          /* each band's first bin */
+static uint16_t edge[2u * VIEW_BANDS + 1u];     /* each band's first bin, */
+static uint8_t edge_for;                        /* for 1 the 48 bands, 2 the fine ones */
 
 void view_watch(uint32_t block, uint32_t now_ms)
 {
-    if (block != view_block) {
+    const uint8_t f = block >= VIEW_FINE;
+    if (f) block -= VIEW_FINE;
+    if (block != view_block || f != fine) {
         view_full = 1;                          /* (no capture while it changes) */
+        fine = f;
         view_block = (uint8_t)(block < FX_BLOCKS ? block : 0u);
         view_full = 0;
     }
@@ -91,7 +95,7 @@ static void powers(void)
     }
 }
 
-static void spectrum(const int16_t *x, uint8_t *out)
+static void spectrum(const int16_t *x, uint8_t *out, uint32_t bands)
 {
     uint32_t i, b;
     float c = 1.0f, s = 0.0f, ws, wc;
@@ -104,7 +108,7 @@ static void spectrum(const int16_t *x, uint8_t *out)
     }
     fft();
     powers();
-    for (b = 0; b < VIEW_BANDS; b++) {
+    for (b = 0; b < bands; b++) {
         float m = 0.0f;
         for (i = edge[b]; i < edge[b + 1u] || i == edge[b]; i++)
             if (re[i] > m) m = re[i];
@@ -133,19 +137,26 @@ void view_poll(uint32_t now_ms)
         view_watch(0, now_ms);                  /* the editor stopped asking */
     if (!view_full || ready || now_ms - last_ms < 66u)
         return;
-    if (!edge[VIEW_BANDS])                      /* 30 Hz to 16 kHz, a bin at least each */
-        for (b = 0; b <= VIEW_BANDS; b++)
-            edge[b] = (uint16_t)(mfx_expo((float)b / (float)VIEW_BANDS, 30.0f, 16000.0f) * (float)VIEW_N / MFX_SR + 0.5f);
-    if (view_block == FX_EQ || view_block == FX_DERESO) {
-        spectrum(view_pre, frame);
-        spectrum(view_post, frame + VIEW_BANDS);
+    if (edge_for != fine + 1u) {                /* 30 Hz to 16 kHz (the fine ones, 200 Hz to 12 kHz), a bin at least each */
+        const uint32_t n = fine ? 2u * VIEW_BANDS : VIEW_BANDS;
+        for (b = 0; b <= n; b++)
+            edge[b] = (uint16_t)((fine ? 200.0f * mfx_exp2((float)b / (float)n * 5.9068906f) : mfx_expo((float)b / (float)n, 30.0f, 16000.0f)) * (float)VIEW_N / MFX_SR + 0.5f);
+        edge_for = fine + 1u;
+    }
+    if (fine)
+        spectrum(view_pre, frame, 2u * VIEW_BANDS);
+    else if (view_block == FX_EQ || view_block == FX_DERESO) {
+        spectrum(view_pre, frame, VIEW_BANDS);
+        spectrum(view_post, frame + VIEW_BANDS, VIEW_BANDS);
     } else
         for (b = 0; b < 2u * VIEW_BANDS; b++) frame[b] = 0;
     levels(view_pre, &frame[2u * VIEW_BANDS], &frame[2u * VIEW_BANDS + 2u]);
     levels(view_post, &frame[2u * VIEW_BANDS + 1u], 0);
+    frame_of = (uint8_t)(view_block + (fine ? VIEW_FINE : 0u));
     ready = 1;
     last_ms = now_ms;
 }
 
+uint32_t view_which(void) { return frame_of; }
 uint32_t view_frame(const uint8_t **f) { *f = frame; return ready ? VIEW_LEN : 0u; }
 void view_sent(void) { ready = 0; view_full = 0; }

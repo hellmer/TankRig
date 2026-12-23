@@ -14,8 +14,9 @@ static int in_scene(uint32_t b, uint32_t p)
 {
     return b == FX_PAR ? p >= PAR_LEVEL_A : FX_IS_BLOCK(b) && !(b == FX_NAM && p >= NAM_LOADED);
 }
-/* every parameter in the scenes: block b, parameter p, at place i */
-#define EACH(b, p, i) for (b = FX_OD, i = 0; b < FX_BLOCKS; b++) for (p = 0; p < fx_nparams[b]; p++) if (in_scene(b, p))
+/* every parameter in the scenes: block b, parameter p, at place i; the resonance remover's cuts after all the blocks */
+#define EACH(b, p, i) for (uint32_t last_ = i = 0; last_ < 2u; last_++) for (b = last_ ? FX_DERESO : FX_OD; b < (last_ ? FX_DERESO + 1u : FX_BLOCKS); b++) \
+    for (p = last_ ? M_N : 0; p < (b == FX_DERESO && !last_ ? M_N : fx_nparams[b]); p++) if (in_scene(b, p))
 
 static void tell(void) { fs_mark(FX_SCENE, SN_CUR); fs_mark(FX_SCENE, SN_COUNT); }
 
@@ -131,7 +132,8 @@ void scene_load(const uint8_t *f, uint32_t n, uint32_t held)
     for (s = 1; s < count; s++)
         EACH(b, p, i) {
             const uint32_t x = i < held ? f[0] | (uint32_t)f[1] << 8 : 0xFFFFu;
-            v[s][i] = (uint16_t)(x <= fx_pmax[b][p] ? x : fx_p[b][p]);
+            v[s][i] = held == SCENE_N10 && i >= held && p < DR_BRIGHT ? v[s][held - 1u] :     /* (the one width, for each) */
+                      (uint16_t)(x <= fx_pmax[b][p] ? x : fx_p[b][p]);
             if (i++ < held) f += 2;
         }
 }

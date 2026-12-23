@@ -18,19 +18,20 @@
 #define M_HDR 32u
 #define M_STREAM (M_HDR + NAM_WEIGHTS * 4u)     /* 7516 bytes: 30 pages, 15 to a sector */
 #define M_PAGES ((M_STREAM + PAGE - 1u) / PAGE)
-/* a preset (TGP9; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
+/* a preset (TGPB, the eleventh; TGP1/TGP2, with five slots and five blocks, were never released): 0 magic, 4 CRC-32 of 8.., 8 name,
  * 24 model, 25 the 8 slots, 33 the IR + 1 (0: none, as in presets from before them), 40 the parameters of the 13 blocks (1..5, 9..16; 9 the parallel paths, erased (0xFFFF) in
  * presets from before them; 10 the cabinet, erased likewise; 12 holds block 22, erased or a phaser until TGP8; 11, 13..15 unused now) [13][6] u16, 196 the footswitches' 12
  * actions u16, 220 the parameters of blocks 17 and 18 [2][6] u16, 244 those of block 21 (erased until TGP7), 256 those of blocks 19 (unused
  * since TGP6) and 20, 280 the equaliser's 12 u16, 304 how many scenes, (erased to 308), 308 the scenes after the first,
- * room for three, SCENE_N u16 each (fx_scene.h; the first is the parameters above); three pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
- * equaliser had three bands) and TGP6 at 304 (one scene); TGP7 has no compressor and TGP8 no Tube
- * Screamer, and their scenes are SCENE_N7 and SCENE_N8 long: the
- * blocks they do not hold come in off. */
+ * room for three, SCENE_N u16 each (fx_scene.h; the first is the parameters above); then the first scene's fixed cuts of the resonance remover, [13] u16 (its parameters 6..18); four pages. TGP3 ends at 220, TGP4 at 244, TGP5 at 280 (its
+ * equaliser had three bands) and TGP6 at 304 (one scene); TGP7 has no compressor, TGP8 no Tube
+ * Screamer and TGP9 no fixed cuts, and their scenes are SCENE_N7, SCENE_N8 and SCENE_N9 long: the
+ * blocks they do not hold come in off, and the cuts at none.
+ * TGPA has one width for the four cuts and no highs given back: 9 values, scenes SCENE_N10 long. */
 #define P_SLOTS 25u
 #define P_IR 33u
 #define P_PARAMS 40u
-#define P_PER 6u                                /* parameters kept per block (the most any block has) */
+#define P_PER 6u                                /* parameters kept per block (the equaliser and the resonance remover have more) */
 #define P_NBLK 13u
 #define P_SW (P_PARAMS + P_NBLK * P_PER * 2u)
 #define P_V3 (P_SW + 24u)
@@ -41,7 +42,11 @@
 #define P_SCENE(s) (P_SCENES + 4u + ((s) - 1u) * SCENE_N * 2u)
 #define P_V7 (P_SCENES + 4u + (SCENES - 1u) * SCENE_N7 * 2u)
 #define P_V8 (P_SCENES + 4u + (SCENES - 1u) * SCENE_N8 * 2u)
-#define P_BYTES P_SCENE(SCENES)
+#define P_V9 (P_SCENES + 4u + (SCENES - 1u) * SCENE_N9 * 2u)
+#define P_CUTS10 (P_SCENES + 4u + (SCENES - 1u) * SCENE_N10 * 2u)
+#define P_V10 (P_CUTS10 + 9u * 2u)
+#define P_CUTS P_SCENE(SCENES)
+#define P_BYTES (P_CUTS + (DR_N - M_N) * 2u)
 #define P_PAGES ((P_BYTES + PAGE - 1u) / PAGE)
 #define LOG_ENTRY 8u
 #define CHUNK 64u
@@ -57,6 +62,8 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
 {
     if (blk == FX_COMP)
         return P_V4 + p * 2u;
+    if (blk == FX_DERESO && p >= M_N)
+        return P_CUTS + (p - M_N) * 2u;
     if (blk == FX_TS)
         blk = 12u;
     return (blk <= FX_PITCH ? P_PARAMS + (blk - 1u) * P_PER * 2u : blk <= FX_LOFI ?
@@ -65,7 +72,7 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
 }
 
 /* how many of a block's parameters a preset keeps */
-static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : P_PER; }
+static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : blk == FX_DERESO ? DR_N : P_PER; }
 
 enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG,
        J_PUT, J_DEL_IR, J_LOAD_IR };
@@ -115,7 +122,9 @@ static void bytes_cpy(void *d, const void *s, uint32_t n) { uint8_t *a = d; cons
 static int is_magic(const uint8_t *p, char c3) { return p[0] == 'T' && p[1] == 'G' && p[2] == (uint8_t)c3 && p[3] == '1'; }
 static uint32_t preset_version(const uint8_t *p)
 {
-    return p[0] == 'T' && p[1] == 'G' && p[2] == 'P' && p[3] >= '3' && p[3] <= '9' ? (uint32_t)(p[3] - '0') : 0u;
+    if (p[0] != 'T' || p[1] != 'G' || p[2] != 'P')
+        return 0;
+    return p[3] == 'B' ? 11u : p[3] == 'A' ? 10u : p[3] >= '3' && p[3] <= '9' ? (uint32_t)(p[3] - '0') : 0u;
 }
 
 /* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
@@ -153,7 +162,7 @@ static void dir_ir(uint32_t k, int used, const char *name)
 static uint32_t preset_len(const uint8_t *b)
 {
     const uint32_t v = preset_version(b);
-    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : v == 6u ? P_SCENES : v == 7u ? P_V7 : v == 8u ? P_V8 : P_BYTES;
+    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : v == 6u ? P_SCENES : v == 7u ? P_V7 : v == 8u ? P_V8 : v == 9u ? P_V9 : v == 10u ? P_V10 : P_BYTES;
 }
 static int preset_valid(const uint8_t *b)
 {
@@ -196,13 +205,22 @@ static void preset_apply(const uint8_t *b)
                 if (p == P_ON) fx_set(blk, p, 0);
                 continue;
             }
+            if (ver < 10u && blk == FX_DERESO && p >= M_N) {    /* (from before the fixed cuts: none) */
+                fx_set(blk, p, p == DR_BRIGHT || (p < DR_Q && (p - M_N) & 1u) ? 0u : fx_p[blk][p]);
+                continue;
+            }
+            if (ver == 10u && blk == FX_DERESO && p >= M_N) {   /* (its one width, for each; no highs) */
+                v = b + P_CUTS10 + ((p > DR_Q ? DR_Q : p) - M_N) * 2u;
+                fx_set(blk, p, p == DR_BRIGHT ? 0u : v[0] | (uint32_t)v[1] << 8);
+                continue;
+            }
             fx_set(blk, p, v[0] | (uint32_t)v[1] << 8);
         }
     }
     for (p = 0; p < FS_SWITCHES * FG_N; p++)   /* its footswitches (those that change presets stay as they are) */
         a[p] = (uint16_t)(b[P_SW + 2u * p] | b[P_SW + 2u * p + 1u] << 8);
     fs_preset_apply(a);
-    scene_load(b + P_SCENE(1), ver >= 7u ? b[P_SCENES] : 1u, ver >= 9u ? SCENE_N : ver == 8u ? SCENE_N8 : SCENE_N7);
+    scene_load(b + P_SCENE(1), ver >= 7u ? b[P_SCENES] : 1u, ver >= 11u ? SCENE_N : ver == 10u ? SCENE_N10 : ver == 9u ? SCENE_N9 : ver == 8u ? SCENE_N8 : SCENE_N7);
     if (b[P_IR] >= 1u && b[P_IR] <= ST_IRS) {   /* its IR (st_poll loads it) */
         st_cur_ir = dir_i[b[P_IR] - 1u].used ? b[P_IR] - 1u : ST_NONE;
         st_cur_dirty = 1;
@@ -216,7 +234,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
     uint32_t c = 0xFFFFFFFFu, i, blk, p;
     scene_keep();
     bytes_set(b, 0xFF, P_BYTES);
-    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = '9';
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = 'B';
     bytes_cpy(b + 8, name, ST_NAME);
     b[24] = (uint8_t)model;
     for (i = P_SLOTS; i < P_PARAMS; i++)

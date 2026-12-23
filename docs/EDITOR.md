@@ -12,6 +12,12 @@ de UltraRig no permite reutilizar el suyo).
 Vale para el Tank-G y el Tank-B: abajo pone con cuál está conectado. Con los dos enchufados a la vez se conecta a uno
 cualquiera, así que conviene dejar solo el que quieras editar. Los presets exportados de uno se importan en el otro.
 
+**Resonancias**: con el bloque Antirresonancias detrás del ampli o la pantalla, «Detectar resonancias» escucha 6 s de lo que
+toques (notas distintas, por todo el mástil) y marca hasta cuatro zonas, de 500 Hz a 8 kHz, que sobresalen siempre, sea cual sea la nota. «Escuchar» deja
+oír solo esa zona y «Cortar» pone un corte fijo ahí. A mano: «Escuchar una zona» y arrastrar por la gráfica. Los
+puntos de los cortes también se arrastran, y la rueda sobre uno cambia su ancho (Q). «Recuperar brillo» sube los agudos al final, después de los cortes. Los cortes se guardan en el preset, y cada escena tiene los suyos.
+El botón de «Automático» apaga los cortes automáticos (pone su profundidad a 0) y los vuelve a encender como estaban; los fijos siguen.
+
 Está separado en secciones: **Cadena** (la lista con todos los bloques a la izquierda; la cadena y los controles del bloque
 elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pantallas** (las IR), **Pedales**, **Afinador** y **Sistema** (volumen, segundo
 núcleo y carga). Arriba quedan siempre el preset en uso, el volumen y el mute; abajo, la conexión, la CPU y la memoria.
@@ -234,8 +240,8 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 28 | (al pedal) borra el nombre del próximo guardado (máx. 16 caracteres) |
 | 30 | (del pedal) preset en uso (`127`: ninguno) |
 | 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
-| 32 | (del editor) mirar el bloque `v` (cualquiera de la cadena; un firmware anterior al 2026-12-23 solo mira del 17 al 22; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque |
-| 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia |
+| 32 | (del editor) mirar el bloque `v` (cualquiera de la cadena; un firmware anterior al 2026-12-23 solo mira del 17 al 22; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque; `v` = 84 (20 + 64): la vista fina del antirresonancias, para detectar |
+| 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia. En la vista fina, 96 bandas de 200 Hz a 12 kHz antes del bloque y los mismos tres niveles |
 | 35 | (del pedal) pantalla (IR) en uso (`127`: ninguna). Un firmware sin el bloque Pantalla no lo manda, y el editor no lo ofrece |
 | 36 | (al pedal) empieza la subida de una IR al hueco `v` (0..7) |
 | 37 | (al pedal) 7 bits de la página de 256 bytes en curso, los bajos primero |
@@ -243,6 +249,7 @@ NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
 | 40 | (del pedal, tras el 118) `1`: sabe entregar y recibir objetos enteros; sin él, el editor no ofrece exportar. (Al pedal) empieza a guardar el objeto `v` (número del directorio, como en el 24): como el 36, con las mismas páginas (37 y 39), pero sin cambiar lo que suena |
 | 41 | (al pedal) el objeto que se quiere leer. (Del pedal) no está |
 | 42 | (al pedal) manda la página `v` de ese objeto: el pedal contesta con sus 256 bytes en mensajes 37. (Del pedal) fin de la página; el valor es la suma de sus trozos módulo 128 |
+| 43 | (al pedal) el antirresonancias solo deja oír la zona `v` de lo que le entra (1..127: de 100 Hz a 12 kHz, exponencial; `0`: todo otra vez); se repite cada segundo, y a los 3 s sin oírlo el pedal lo deja. No se guarda en ningún preset |
 | 34 | (del pedal, solo por Bluetooth, tras el 118) la mitad del paquete BLE-MIDI más grande que admite la conexión, para que el editor llene los suyos |
 
 Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
@@ -291,7 +298,7 @@ página muestre el que vale).
 | 17 puerta de ruido | 0 on; 1 umbral (−80 a −30 dBFS); 2 cierre (20 ms–0,8 s); 3 cuánto cierra (10 a 90 dB); 5 mezcla. Mejor la primera de la cadena |
 | 18 fuzz | 0 on; 1 fuzz; 2 tono (Big Muff: graves a agudos pasando por el hueco de medios; Fuzz Face: oscuro a brillante); 3 volumen; 4 tipo (hasta la mitad Big Muff, desde la mitad Fuzz Face; el Big Muff es el circuito del NYC, y sus tres mandos los del pedal: Sustain, Tone y Volume); 5 mezcla (a la mitad entra el limpio entero: los graves del bajo) |
 | 19 ecualizador | 0 on; 1 graves: frecuencia (estante, 30–500 Hz); 2 graves: ganancia; 3 campana 1: frecuencia (40 Hz–10 kHz); 4 su ganancia; 5 su ancho (Q 0,3–8); 6, 7, 8 campana 2, igual; 9 agudos: frecuencia (estante, 1–12 kHz); 10 agudos: ganancia; 11 nivel de salida. Ganancias ±15 dB, 0 a la mitad (512). Sin mezcla. En el editor, cuatro puntos sobre la curva: arrastrar cambia frecuencia y ganancia, la rueda el ancho de una campana |
-| 20 antirresonancias | 0 on; 1 sensibilidad (un pico cuenta si sobresale 12 a 3 dB de lo de alrededor); 2 profundidad (corte máximo, 0 a 18 dB); 3 desde (300 Hz–4 kHz, hasta 12 kHz); 4 recuperación (1 s a 55 ms); 5 mezcla. Muy sensible y desde abajo también toca los armónicos de las notas |
+| 20 antirresonancias | 0 on; 1 sensibilidad (un pico cuenta si sobresale 12 a 3 dB de lo de alrededor); 2 profundidad (corte máximo, 0 a 18 dB; 0: sin cortes automáticos); 3 desde (300 Hz–4 kHz, hasta 12 kHz); 4 recuperación (1 s a 55 ms); 5 mezcla. Muy sensible y desde abajo también toca los armónicos de las notas. Cortes fijos, antes que los automáticos: 6, 8, 10 y 12 frecuencia (100 Hz–12 kHz); 7, 9, 11 y 13 cuánto (0 a −24 dB); 14 a 17 el ancho de cada uno (Q 1,5–16); 18 recuperar brillo: estante de agudos en 3 kHz, 0 a +12 dB, después de todos los cortes |
 | 21 compresor | 0 on; 1 umbral (−50 a 0 dBFS, de pico); 2 ratio (1,5:1 a 20:1); 3 ataque (0,5–50 ms); 4 recuperación (40 ms–1 s); 5 nivel de salida (−10 a +30 dB). Sin mezcla: para sumarle la señal sin comprimir, los caminos en paralelo. Antes del fuzz, de la octava o de NAM; detrás de la puerta de ruido, porque el nivel también sube el ruido |
 | 22 Tube Screamer | 0 on; 1 drive; 2 tono; 3 nivel; 4 mezcla (a la mitad entra el limpio entero, retrasado lo mismo que el efecto, para que al sumarse no se borren frecuencias) |
 

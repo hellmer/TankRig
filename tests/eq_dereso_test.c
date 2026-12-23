@@ -4,8 +4,8 @@
  *   cc -O2 -Iexamples/tankg_fx tests/eq_dereso_test.c examples/tankg_fx/fx_m_eq.c examples/tankg_fx/fx_m_dereso.c \
  *      -lm -o eq_dereso_test && ./eq_dereso_test
  * Equaliser: each band's response at its extremes (the cookbook filters, fx_biquad.h). Resonance remover: a whistle
- * standing 15 dB out of noise is cut, a note below its range untouched; on noise alone, at its default settings, it
- * hardly cuts. Exit 0: all passed. */
+ * standing 15 dB out of noise is cut, so is a resonance as wide as a cabinet's (Q 8), a note below its range untouched;
+ * on noise alone, at its default settings, it hardly cuts. Its fixed cuts and what it lets be heard alone. Exit 0: all passed. */
 #include <complex.h>
 #include <math.h>
 #include <stdio.h>
@@ -81,6 +81,7 @@ int main(void)
     }
 
     /* the resonance remover */
+    static uint16_t none[19] = {1, 512, 600, 600, 400, 1023, 344, 0, 492, 0, 640, 0, 770, 0, 520, 520, 520, 520, 0};
     srand(2);
     {
         float lp = 0;
@@ -93,7 +94,7 @@ int main(void)
     }
     memcpy(y, x, sizeof x);
     memset(st, 0, sizeof st);
-    k = (struct mfx_knobs){0.5f, 0.6f, 0.5f, 0.4f, 0};    /* its defaults */
+    k = (struct mfx_knobs){0.5f, 0.6f, 0.5f, 0.4f, 0, none};    /* its defaults, no fixed cuts */
     for (i = 0; i < N; i += B) mfx_dereso.process(st, y + i, y + i, B, &k);
     d = tone_db(y + SR, SR / 2, 5300) - tone_db(x + SR, SR / 2, 5300);
     snprintf(line, sizeof line, "remover: a whistle at 5.3 kHz cut by %.1f dB (8 or more)", -d);
@@ -113,6 +114,81 @@ int main(void)
         d = 10 * log10(ey / ex);
         snprintf(line, sizeof line, "remover: white noise alone, at its defaults, loses %.2f dB (under 0.3)", -d);
         check(d > -0.3, line);
+    }
+    {   /* noise through a resonance of 12 dB, Q 8, at 3.2 kHz */
+        struct bq f = bq_design(0, 3200, 12, 8);
+        struct bq_st z = {0, 0};
+        double ex = 0, ey = 0;
+        srand(4);
+        for (i = 0; i < N; i++) y[i] = x[i] = bq_run(&f, &z, 0.1f * noise());
+        memset(st, 0, sizeof st);
+        for (i = 0; i < N; i += B) mfx_dereso.process(st, y + i, y + i, B, &k);
+        for (d = 3000; d < 3400; d += 5) {      /* (noise: the power over the peak's width) */
+            ex += pow(10, tone_db(x + SR, SR / 2, d) / 10);
+            ey += pow(10, tone_db(y + SR, SR / 2, d) / 10);
+        }
+        d = 10 * log10(ey / ex);
+        snprintf(line, sizeof line, "remover: a resonance (12 dB, Q 8, 3.2 kHz) cut by %.1f dB (2 or more)", -d);
+        check(d < -2.0, line);
+    }
+    {   /* a fixed cut: 12 dB at 2 kHz, Q 5, the automatic one off; then moved while it plays; then listening */
+        static uint16_t p[19];
+        const double u = log(2000 / 100.0) / log(120);
+        double at, off, jump = 0;
+        memcpy(p, none, sizeof p);
+        p[6] = (uint16_t)lrint(1023 * u); p[7] = 512;
+        k = (struct mfx_knobs){0.5f, 0, 0.5f, 0.4f, 0, p};
+        for (b = 0; b < 2; b++) {
+            const double f = b ? 1000 : 2000;
+            for (i = 0; i < N; i++) y[i] = x[i] = 0.2f * sinf(2 * 3.14159265f * f * i / SR);
+            memset(st, 0, sizeof st);
+            for (i = 0; i < N; i += B) mfx_dereso.process(st, y + i, y + i, B, &k);
+            d = tone_db(y + SR, SR / 2, f) - tone_db(x + SR, SR / 2, f);
+            if (b) off = d; else at = d;
+        }
+        snprintf(line, sizeof line, "remover: a fixed cut of 12 dB at 2 kHz: %.1f dB there, %.1f at 1 kHz", at, off);
+        check(fabs(at + 12) < 0.3 && off > -0.6 && off < 0.05, line);
+        for (i = 0; i < N; i++) y[i] = 0.2f * sinf(2 * 3.14159265f * 300 * i / SR);
+        memset(st, 0, sizeof st);
+        for (i = 0; i < N; i += B) {            /* the cut jumps to 300 Hz, 24 dB down, and back */
+            const int on = i / B / 100 & 1;
+            p[6] = on ? 235 : 640; p[7] = on ? 1023 : 0;
+            mfx_dereso.process(st, y + i, y + i, B, &k);
+        }
+        for (i = 2; i < N; i++) if (fabs(y[i] - 2 * y[i - 1] + y[i - 2]) > jump) jump = fabs(y[i] - 2 * y[i - 1] + y[i - 2]);
+        d = 0.2 * pow(2 * 3.14159265 * 300 / SR, 2);
+        snprintf(line, sizeof line, "remover: a fixed cut that jumps does not click (corner %.1f times the note's)", jump / d);
+        check(jump < 2.5 * d, line);
+        memcpy(p, none, sizeof p);
+        for (i = 0; i < N; i++) x[i] = y[i] = 0.2f * sinf(2 * 3.14159265f * 82.4f * i / SR) + 0.02f * sinf(2 * 3.14159265f * 2000 * i / SR);
+        memset(st, 0, sizeof st);
+        jump = 0;
+        for (i = 0; i < N; i += B) {
+            mfx_listen = i > SR / 2 && i < SR * 7 / 4 ? (uint8_t)lrint(1 + 126 * u) : 0;
+            mfx_dereso.process(st, y + i, y + i, B, &k);
+        }
+        at = tone_db(y + SR, SR / 2, 2000) - tone_db(x + SR, SR / 2, 2000);
+        off = tone_db(y + SR, SR / 2, 82.4) - tone_db(x + SR, SR / 2, 82.4);
+        snprintf(line, sizeof line, "remover: listening at 2 kHz: %+.1f dB there, %.0f at the bass's low E", at, off);
+        check(fabs(at - 6) < 0.6 && off < -50, line);
+        for (b = 1, i = N - B * 20; i < N; i++) if (fabs(y[i] - x[i]) > 1e-6) b = 0;
+        check(b, "remover: as it was after listening");
+        mfx_listen = 0;
+        {   /* each cut its own width: 12 dB at 1 and 4 kHz, Q 1.5 and 16; heard a third of an octave away. And the highs back */
+            static const double f[5] = {1000, 1260, 5040, 300, 10000}, want[2][5] = {{-12, -7.8, -0.5, -0.7, 0}, {0.2, 0.4, 10.5, 0, 11.9}};
+            for (b = 0; b < 10; b++) {
+                const unsigned hi = b / 5;
+                memcpy(p, none, sizeof p);
+                if (hi) p[18] = 1023;
+                else { p[6] = (uint16_t)lrint(1023 * log(10) / log(120)); p[7] = p[9] = 512; p[8] = (uint16_t)lrint(1023 * log(40) / log(120)); p[14] = 0; p[15] = 1023; }
+                for (i = 0; i < N; i++) y[i] = x[i] = 0.1f * sinf(2 * 3.14159265f * f[b % 5] * i / SR);
+                memset(st, 0, sizeof st);
+                for (i = 0; i < N; i += B) mfx_dereso.process(st, y + i, y + i, B, &k);
+                d = tone_db(y + SR, SR / 2, f[b % 5]) - tone_db(x + SR, SR / 2, f[b % 5]);
+                snprintf(line, sizeof line, "remover, %s: %.0f Hz %+.2f dB (%+.1f expected)", hi ? "highs back, all of it" : "Q 1.5 at 1 kHz, 16 at 4", f[b % 5], d, want[hi][b % 5]);
+                check(fabs(d - want[hi][b % 5]) < 0.2, line);
+            }
+        }
     }
     return bad;
 }

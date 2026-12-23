@@ -114,6 +114,10 @@
   .block .rm:hover { color: var(--bad); }
   .panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .panel-head .title { flex: 1 1 200px; } .panel-head .title b { font-size: 18px; font-weight: 600; color: var(--c); display: block; line-height: 1.25; }
+  h3.with-switch { display: flex; align-items: center; gap: 10px; } h3.with-switch .toggle { min-width: 50px; padding: 2px 8px; font-size: 12px; }
+  .res-tools .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; } .res-tools .row .dim { flex: 1 1 240px; }
+  .res-tools .peak { border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px 5px 10px; } .res-tools .peak button { padding: 3px 9px; font-size: 12.5px; margin-left: 4px; }
+  .res-tools p { font-size: 12.5px; margin-bottom: 8px; }
   .knobs { display: flex; flex-wrap: wrap; gap: 14px 10px; }
   .groups { display: flex; flex-wrap: wrap; gap: 16px 26px; } .groups h3 { margin-bottom: 8px; color: var(--dim); font-weight: 500; }
   .knob { width: 104px; text-align: center; font-size: 12.5px; }
@@ -344,6 +348,41 @@ const LANGS = { es: { name: "Español" }, en: { name: "English", texts: {
     "Sensibilidad": "Sensitivity",
     "Profundidad": "Depth",
     "Desde": "From",
+    "Corte 1": "Cut 1",
+    "Corte 2": "Cut 2",
+    "Corte 3": "Cut 3",
+    "Corte 4": "Cut 4",
+    "Recuperar brillo": "Bring back brightness",
+    "Automático": "Automatic",
+    "Todo el bloque": "The whole block",
+    "Cortes automáticos": "Automatic cuts",
+    "sin corte": "no cut",
+    "Sigue tocando notas distintas: {0} de {1} s": "Keep playing different notes: {0} of {1} s",
+    "Toca notas distintas por todo el mástil, como sueles tocar": "Play different notes all over the neck, as you usually play",
+    "Solo oyes la zona de {0}. Arrastra por la gráfica para buscar dónde pita o retumba": "You hear only the zone around {0}. Drag over the graph to find where it whistles or booms",
+    "Escucha cada una: si suena a pitido o a caja, córtala": "Listen to each one: if it whistles or sounds boxy, cut it",
+    "No sobresale nada fijo. Puedes buscar a oído con «Escuchar una zona»": "Nothing fixed stands out. You can search by ear with “Listen to a zone”",
+    "Parar": "Stop",
+    "Detectar resonancias": "Find resonances",
+    "Escuchar una zona": "Listen to a zone",
+    "Cortar en {0}": "Cut at {0}",
+    "Escuchar {0}": "Listen to {0}",
+    "Escuchar": "Listen",
+    "Cortada": "Cut",
+    "Cortar": "Cut it",
+    "Los cuatro cortes están en uso: baja uno a cero para poner otro": "All four cuts are in use: turn one down to zero to set another",
+    "Corte 1: frecuencia": "Cut 1: frequency",
+    "Corte 1: cuánto": "Cut 1: amount",
+    "Corte 1: ancho (Q)": "Cut 1: width (Q)",
+    "Corte 2: frecuencia": "Cut 2: frequency",
+    "Corte 2: cuánto": "Cut 2: amount",
+    "Corte 2: ancho (Q)": "Cut 2: width (Q)",
+    "Corte 3: frecuencia": "Cut 3: frequency",
+    "Corte 3: cuánto": "Cut 3: amount",
+    "Corte 3: ancho (Q)": "Cut 3: width (Q)",
+    "Corte 4: frecuencia": "Cut 4: frequency",
+    "Corte 4: cuánto": "Cut 4: amount",
+    "Corte 4: ancho (Q)": "Cut 4: width (Q)",
     "Recuperación": "Recovery",
     "Compresor": "Compressor",
     "Iguala y da sustain": "Even notes, more sustain",
@@ -620,7 +659,7 @@ const CH = 15;                                        // MIDI channel 16
 const CC = { MSB: 6, LSB: 38, PARAM: 98, BLOCK: 99, HELLO: 118, DUMP: 119, NAM_BEGIN: 20, NAM_DATA: 21, NAM_END: 22, NAM_RESULT: 23,
              ENTRY: 24, CHAR: 25, ENTRY_END: 26, STORE_RESULT: 27, NAME_CLEAR: 28, CUR_PRESET: 30, CUR_MODEL: 31,
              VIEW: 32, VIEW_DATA: 33, PACKET: 34, CUR_IR: 35, IR_BEGIN: 36, IR_DATA: 37, IR_PAGE: 39,
-             PUT: 40, GET: 41, GET_PAGE: 42 };
+             PUT: 40, GET: 41, GET_PAGE: 42, LISTEN: 43 };
 // block 7: the pedal's store (presets, NAM models and cabinet responses in its flash)
 const STORE = 7, SC = { PRESET_LOAD: 0, PRESET_SAVE: 1, PRESET_DELETE: 2, MODEL_USE: 3, MODEL_DELETE: 4, MODEL_TARGET: 5, IR_USE: 6, IR_DELETE: 7 };
 const N_PRESETS = 15, N_MODELS = 16, N_IRS = 8, NONE = 127;
@@ -644,6 +683,8 @@ const CAB = 10, COMP = 21, TS = 22, BLOCK_IDS = [17, COMP, TS, 18, 19, 20, 1, 2,
 const cpuAt = (id) => id <= 16 ? ST.CPU_B + id : id <= 18 ? 30 + id : id <= 20 ? 32 + id : 35 + id, memAt = (id) => id <= 16 ? ST.MEM_B + id : id <= 18 ? 32 + id : id <= 21 ? 34 + id : 58;
 const expo = (x, lo, hi) => lo * Math.pow(hi / lo, x);
 const hz = (v) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + " kHz" : Math.round(v) + " Hz";
+const cutHz = (v) => expo(v / 1023, 100, 12000), cutV = (f) => Math.max(0, Math.min(1023, Math.round(1023 * Math.log(f / 100) / Math.log(120))));
+const cutQ = (v) => expo(v / 1023, 1.5, 16);
 const pct = (v) => Math.round(v / 10.23) + " %";
 const MIX = { p: 5, name: "Seco · efecto", fmt: v => v <= 512 ? "100 · " + Math.round(v / 5.12) + " %" : Math.round((1023 - v) / 5.11) + " · 100 %" };
 const BLOCKS = {
@@ -700,9 +741,15 @@ const BLOCKS = {
         { p: 9, name: "Agudos: frecuencia", fmt: v => hz(expo(v / 1023, 1000, 12000)) },
         { p: 10, name: "Agudos: ganancia", fmt: v => db(30 * v / 1023 - 15) },
         { p: 11, name: "Nivel de salida", fmt: v => db(30 * v / 1023 - 15) } ] },
-  20: { key: "res", name: "Antirresonancias", about: "Quita picos y fizz", color: "var(--res)", params: [
+  20: { key: "res", name: "Antirresonancias", about: "Quita picos y fizz", color: "var(--res)",
+        groups: [["Corte 1", [6, 7, 14]], ["Corte 2", [8, 9, 15]], ["Corte 3", [10, 11, 16]], ["Corte 4", [12, 13, 17]], ["Automático", [1, 2, 3, 4]], ["Todo el bloque", [18, 5]]], params: [
+        ...[1, 2, 3, 4].flatMap(n => [
+          { p: 4 + 2 * n, name: `Corte ${n}: frecuencia`, fmt: v => hz(cutHz(v)) },
+          { p: 5 + 2 * n, name: `Corte ${n}: cuánto`, fmt: v => v ? "-" + (24 * v / 1023).toFixed(1) + " dB" : tr("sin corte") },
+          { p: 13 + n, name: `Corte ${n}: ancho (Q)`, fmt: v => cutQ(v).toFixed(1) }]),
+        { p: 18, name: "Recuperar brillo", fmt: v => v ? "+" + (12 * v / 1023).toFixed(1) + " dB" : tr("apagado") },
         { p: 1, name: "Sensibilidad", fmt: v => (12 - 9 * v / 1023).toFixed(1) + tr(" dB sobre lo de alrededor") },
-        { p: 2, name: "Profundidad", fmt: v => tr("hasta -{0} dB", (18 * v / 1023).toFixed(1)) },
+        { p: 2, name: "Profundidad", fmt: v => v ? tr("hasta -{0} dB", (18 * v / 1023).toFixed(1)) : tr("apagado") },
         { p: 3, name: "Desde", fmt: v => hz(expo(v / 1023, 300, 4000)) },
         { p: 4, name: "Recuperación", fmt: v => { const t = 0.0116 / expo(v / 1023, 0.0116, 0.21); return t >= 1 ? t.toFixed(1) + " s" : Math.round(t * 1000) + " ms"; } }, MIX ] },
   [COMP]: { key: "com", name: "Compresor", about: "Iguala y da sustain", color: "var(--com)", params: [
@@ -724,7 +771,7 @@ const state = { 0: [1023, 0, 0, 0, 5, 1, 4, 2, 3, 0, 0, 0, null], 1: [0, 400, 60
                 [PAR]: [null, null, 84, 84, 0], [SCN]: [null, 1],
                 16: [0, 500, 500, 600, 300, 1023],
                 17: [0, 512, 400, 1023, 0, 1023], 18: [0, 600, 500, 600, 0, 1023],
-                19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023],
+                19: [0, 438, 512, 427, 512, 375, 725, 512, 375, 662, 512, 512], 20: [0, 512, 600, 600, 400, 1023, null, 0, 492, 0, 640, 0, 770, 0, 520, 520, 520, 520, null],
                 [COMP]: [null, 409, 387, 665, 512, 460], [TS]: [null, 512, 512, 640, 1023] };          // (null: a firmware without it)
 // the names above are read in the language in use
 for (const B of Object.values(BLOCKS)) { trNames(B, "name", "about"); B.params.forEach(P => { if (P !== MIX) trNames(P, "name"); }); (B.groups || []).forEach(g => trNames(g, 0)); }
@@ -732,6 +779,8 @@ trNames(MIX, "name");
 // a block the connected pedal's firmware does not have
 const lacks = (id) => !!out && (id === CAB ? curIr === null : (id === COMP || id === TS) && state[id][0] === null);
 const DEFAULTS = JSON.parse(JSON.stringify(state));      // (a knob's double click)
+DEFAULTS[20][6] = 344; DEFAULTS[20][18] = 0;
+const hasCuts = () => state[20][18] !== null;           // (null: a firmware from before the resonance remover's fixed cuts, or with only one width for all)
 let tuner = { chz: 0, hi: 0, lo: 0, seen: false, at: 0 }, protoVersion = 0;
 let statsSeen = false;
 let namName = localStorage.getItem("tankg-nam-name") || "", namMsg = null;   // [text, ...what goes in it], for tr
@@ -960,7 +1009,7 @@ function dropPorts() {
   clearTimeout(helloTimer); clearTimeout(flushTimer); flushTimer = null; pending.clear();
   if (irAnswer) irAnswer(0);
   if (getRx) getRx.done("off");
-  hasFiles = false; heads.clear(); curIr = null; state[COMP][0] = state[TS][0] = null; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
+  hasFiles = false; heads.clear(); curIr = null; state[COMP][0] = state[TS][0] = state[20][18] = null; stopFinding(); ear.on = ear.sent = false; protoVersion = 0; viewAsked = 0; view = viewRx = entry = null; statsSeen = false; tuner.seen = false;
   showLink(); render();
 }
 function onPorts() {
@@ -1280,7 +1329,7 @@ function renderPanel() {
   }
   if ((sliding && panel.contains(sliding)) || listOpen(panel)) return;
   const id = selected, B = BLOCKS[id], on = !!state[id][0], S = state[id], g = groups(), split = isSplit(g), at = groupOf(g, id), k = g[at].indexOf(id);
-  const key = JSON.stringify([lang, id, on, hasScenes() && state[SCN][SN.COUNT] > 1, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
+  const key = JSON.stringify([lang, id, on, id === 20 && hasCuts(), hasScenes() && state[SCN][SN.COUNT] > 1, k, g[at].length, at, split, state[PAR][PAR_A] === null, B.params.filter(P => P.toggle || P.choices).map(P => S[P.p]), B.nam && [models, curModel, namMsg, namName, S[3]], B.cab && [irs, curIr, irMsg]]);
   if (panel.lastKey === key) {
     for (const el of panel.querySelectorAll(".knob")) el.set(S[el.dataset.p]);
     for (const el of panel.querySelectorAll("[data-view]")) el.redraw();
@@ -1307,23 +1356,47 @@ function renderPanel() {
   if (B.nam) panel.append(namPicker());
   if (B.cab) panel.append(irPicker());
   if (B.eqGraph) panel.append(eqGraph());
-  if (id === 20) panel.append(specGraph());
+  if (id === 20) { if (hasCuts()) panel.append(resTools()); panel.append(specGraph()); }
   panel.append(levelMeter());
   const box = document.createElement("div");
-  if (B.groups) {
+  if (B.groups && (id !== 20 || hasCuts())) {
     box.className = "groups";
     for (const [name, ps] of B.groups) {
       const g = document.createElement("div"), row = document.createElement("div");
       g.innerHTML = `<h3>${name}</h3>`; row.className = "knobs";
       for (const p of ps) { const P = B.params.find(x => x.p === p), t = P.name.split(": ").pop(); row.append(control(id, P, t[0].toUpperCase() + t.slice(1))); }
+      if (id === 20 && ps[0] === 1) autoSwitch(g, row);
       g.append(row); box.append(g);
     }
   } else {
     box.className = "knobs";
-    for (const P of B.params) box.append(control(id, P));
+    for (const P of B.params) if (id !== 20 || P.p <= 5) box.append(control(id, P));
   }
   panel.append(box);
   askView();
+}
+
+// the resonance remover's automatic cuts, on or off: off is a depth of 0, which the pedal does not even look with; on again,
+// the depth it had when this switch turned it off (not the last ones a knob went through on its way to 0: then, the default)
+let autoDepth = 0;
+function autoSwitch(g, row) {
+  const b = document.createElement("button"), h = g.querySelector("h3");
+  h.className = "with-switch"; h.style.setProperty("--c", BLOCKS[20].color); h.append(b);
+  b.dataset.view = 1;
+  b.redraw = () => {
+    const v = state[20][2], on = v > 0;
+    if (on) autoDepth = 0;
+    b.className = "toggle auto" + (on ? " on" : ""); b.textContent = on ? "ON" : "OFF";
+    b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", tr("Cortes automáticos"));
+    row.style.opacity = on ? "" : 0.45;
+  };
+  b.onclick = () => {
+    const was = state[20][2];
+    setParam(20, 2, was > 0 ? 0 : autoDepth || DEFAULTS[20][2]);
+    if (was > 0) autoDepth = was;
+    render(); b.redraw();
+  };
+  b.redraw();
 }
 
 // the NAM block's capture: any of the pedal's, and the way to load more
@@ -1437,13 +1510,17 @@ let viewRx = null, view = null, viewAsked = 0;
 const vdb = (x) => x * 0.75 - 96;
 function gotView(r) {
   const d = r.d;
+  if (r.block === 20 + VIEW_FINE) return gotFine(d);
   view = { block: r.block, pre: d.slice(0, VIEW_BANDS).map(vdb), post: d.slice(VIEW_BANDS, 2 * VIEW_BANDS).map(vdb),
            pkIn: vdb(d[96]), pkOut: vdb(d[97]), rmsIn: vdb(d[98]), t: performance.now() };
-  for (const el of document.querySelectorAll("[data-view]")) el.redraw();
+  redrawViews();
 }
+const redrawViews = () => { for (const el of document.querySelectorAll("[data-view]")) el.redraw(); };
 function viewFresh(b) { return view && view.block === b && performance.now() - view.t < 1500; }
 function askView() {
-  const want = out && protoVersion >= 4 && tab === "chain" ? selected : 0;
+  const here = out && protoVersion >= 4 && tab === "chain", want = here ? selected === 20 && finding.on ? 20 + VIEW_FINE : selected : 0;
+  if (!here || selected !== 20) { stopFinding(); ear.on = false; }
+  keepEar();
   if (out && (want || viewAsked)) { out.send([0xB0 | CH, CC.VIEW, want]); viewAsked = want; }
   if (!want) view = null;
 }
@@ -1465,20 +1542,176 @@ function drawSpectrum(g, W, H, X, col) {
   g.restore();
 }
 
-function specGraph() {   // the resonance remover: what it took out shows between the two
-  const cv = document.createElement("canvas"), W = 720, H = 160;
+// ---- the resonances: finding them, hearing one alone, cutting it ----
+// Finding: the pedal sends finer views of what comes in (CC 32 with the block + 64: 96 bands from 200 Hz to 12 kHz), and the
+// editor averages their power over 6 s of playing. A note moves and an amp's or a cabinet's resonance does not, so what
+// still stands out at the end (4 dB over the half octaves to its sides) is one. From 500 Hz up: below, it is the notes.
+const VIEW_FINE = 64, FINE = 96, F_LO = 200, F_HI = 12000, FIND_S = 6, FIND_DB = 4;
+const fineHz = (b) => F_LO * Math.pow(F_HI / F_LO, (b + 0.5) / FINE);
+const finding = { on: false, secs: 0, at: 0, n: 0, sum: null, peaks: null };
+function startFinding() { ear.on = false; Object.assign(finding, { on: true, secs: 0, at: 0, n: 0, sum: new Array(FINE).fill(0), peaks: null }); askView(); redrawViews(); }
+function stopFinding() { finding.on = false; }
+const fineMean = () => finding.sum.map(x => 10 * Math.log10(x / Math.max(1, finding.n) + 1e-12));
+function gotFine(d) {
+  const now = performance.now(), pkIn = vdb(d[96]);
+  view = { block: 20, pre: [], post: [], pkIn, pkOut: vdb(d[97]), rmsIn: vdb(d[98]), t: now };
+  if (finding.on && pkIn > -60) {                           // (only while something plays)
+    if (finding.at) finding.secs += Math.min(0.25, (now - finding.at) / 1000);
+    finding.at = now; finding.n++;
+    for (let b = 0; b < FINE; b++) finding.sum[b] += Math.pow(10, vdb(d[b]) / 10);
+    if (finding.secs >= FIND_S && finding.n >= 30) { finding.peaks = findPeaks(fineMean()); finding.on = false; askView(); }
+  } else finding.at = 0;
+  redrawViews();
+}
+// up to four bands that stand out: [{ f, db }], from low to high
+function findPeaks(a) {
+  const oct = (b) => Math.log2(fineHz(b)), mid = (l) => { l.sort((x, y) => x - y); const h = l.length >> 1; return l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2; };
+  const over = a.map((v, b) => {
+    if (fineHz(b) < 500 || fineHz(b) > 8000) return -99;
+    const side = (s) => mid(a.filter((_, k) => { const d = (oct(k) - oct(b)) * s; return d > 0.12 && d < 0.6; }));
+    return v - (side(-1) + side(1)) / 2;
+  });
+  const found = [];
+  while (found.length < 4) {
+    const b = over.indexOf(Math.max(...over));
+    if (over[b] < FIND_DB) break;
+    if (a[b] >= a[b - 1] && a[b] >= a[b + 1]) found.push({ f: fineHz(b), db: over[b] });
+    for (let k = 0; k < FINE; k++) if (Math.abs(oct(k) - oct(b)) < 0.2) over[k] = -99;
+  }
+  return found.sort((x, y) => x.f - y.f);
+}
+
+// hearing one zone alone (CC 43, 1..127: 100 Hz to 12 kHz), asked for again every second: without it, the pedal lets go
+const ear = { on: false, f: 2500, sent: false };
+function keepEar() {
+  if (!out || (!ear.on && !ear.sent)) return;
+  out.send([0xB0 | CH, CC.LISTEN, ear.on ? Math.round(1 + 126 * Math.log(ear.f / 100) / Math.log(120)) : 0]);
+  ear.sent = ear.on;
+}
+let earTimer = null;
+function listenAt(f) {   // (f null: no more)
+  ear.on = f !== null;
+  if (f !== null) { ear.f = Math.max(100, Math.min(12000, f)); if (!state[20][0]) { setParam(20, 0, 1); render(); } }
+  if (!earTimer) earTimer = setTimeout(() => { earTimer = null; keepEar(); }, 25);
+  redrawViews();
+}
+const sameHz = (a, b) => Math.abs(Math.log2(a / b)) < 0.09;
+const qOf = (p) => 11 + p / 2;                               // (6, 8, 10, 12: 14 to 17)
+const cutAt = (f) => [6, 8, 10, 12].find(p => state[20][p + 1] && sameHz(cutHz(state[20][p]), f));
+const cutFor = (f) => cutAt(f) || [6, 8, 10, 12].find(p => !state[20][p + 1]);
+function cut(f, dB) {   // in the cut that is there, or in a free one; and all of it heard again
+  const p = cutFor(f);
+  if (!p) return;
+  if (!state[20][0]) setParam(20, 0, 1);
+  setParam(20, p, cutV(f)); setParam(20, p + 1, Math.round(Math.min(18, dB) / 24 * 1023));
+  listenAt(null); render();
+}
+
+function resTools() {   // the buttons and what was found; made again only when they change
+  const d = document.createElement("div");
+  d.className = "res-tools"; d.dataset.view = 1; d.style.setProperty("--c", BLOCKS[20].color);
+  d.redraw = () => {
+    const F = finding, near = F.peaks && F.peaks.find(k => sameHz(k.f, ear.f)), full = (f) => cutFor(f) ? "" : " disabled";
+    const say = F.on ? (viewFresh(20) && view.pkIn > -60 ? tr("Sigue tocando notas distintas: {0} de {1} s", Math.floor(F.secs), FIND_S) : tr("Toca notas distintas por todo el mástil, como sueles tocar"))
+      : ear.on ? tr("Solo oyes la zona de {0}. Arrastra por la gráfica para buscar dónde pita o retumba", hz(ear.f))
+      : F.peaks ? F.peaks.length ? tr("Escucha cada una: si suena a pitido o a caja, córtala") : tr("No sobresale nada fijo. Puedes buscar a oído con «Escuchar una zona»") : "";
+    const html = `<div class="row"><button class="toggle find${F.on ? " on" : ""}" aria-pressed="${F.on}">${F.on ? tr("Parar") : tr("Detectar resonancias")}</button>
+      <button class="toggle ear${ear.on ? " on" : ""}" aria-pressed="${ear.on}">${tr("Escuchar una zona")}</button>
+      ${ear.on ? `<button class="here"${full(ear.f)}>${tr("Cortar en {0}", hz(ear.f))}</button>` : ""}<span class="dim" role="status">${say}</span></div>` +
+      (F.peaks && F.peaks.length ? `<div class="row">${F.peaks.map((k, i) => `<span class="peak"><b>${hz(k.f)}</b> +${k.db.toFixed(0)} dB
+        <button class="toggle hear${ear.on && near === k ? " on" : ""}" data-i="${i}" aria-pressed="${ear.on && near === k}" aria-label="${tr("Escuchar {0}", hz(k.f))}">${tr("Escuchar")}</button>
+        <button class="cut" data-i="${i}"${cutAt(k.f) ? " disabled" : full(k.f)} aria-label="${tr("Cortar en {0}", hz(k.f))}">${cutAt(k.f) ? tr("Cortada") : tr("Cortar")}</button></span>`).join("")}</div>` : "") +
+      (cutFor(-1) ? "" : `<p class="dim">${tr("Los cuatro cortes están en uso: baja uno a cero para poner otro")}</p>`);
+    if (d.last === html) return;
+    const had = d.contains(document.activeElement) && [...d.querySelectorAll("button")].indexOf(document.activeElement);
+    d.last = html; d.innerHTML = html;
+    if (had !== false && d.querySelectorAll("button")[had]) d.querySelectorAll("button")[had].focus({ focusVisible: false });
+  };
+  // (one listener for all: the buttons may be made again between the press and the release)
+  d.onclick = (e) => {
+    const b = e.target.closest("button"), k = b && finding.peaks && finding.peaks[b.dataset.i];
+    if (!b) return;
+    if (b.matches(".find")) { if (finding.on) { stopFinding(); askView(); redrawViews(); } else startFinding(); }
+    else if (b.matches(".ear")) listenAt(ear.on ? null : ear.f);
+    else if (b.matches(".here")) cut(ear.f, (finding.peaks && finding.peaks.find(x => sameHz(x.f, ear.f)) || { db: 9 }).db);
+    else if (b.matches(".hear")) listenAt(ear.on && sameHz(k.f, ear.f) ? null : k.f);
+    else if (b.matches(".cut")) cut(k.f, k.db);
+  };
+  d.redraw();
+  return d;
+}
+
+// the resonance remover: what it took out shows between the two spectra; over them its fixed cuts, to drag, what was found
+// and the zone being heard
+function specGraph() {
+  const cv = document.createElement("canvas"), W = 720, H = 200, st = state[20];
   cv.width = W * 2; cv.height = H * 2;
-  cv.style.cssText = "width:100%;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 8px;background:var(--bg);border-radius:8px";
-  const X = (f) => Math.log(f / EQ_LO) / Math.log(EQ_HI / EQ_LO) * W;
+  cv.style.cssText = "width:100%;aspect-ratio:" + W + "/" + H + ";display:block;margin:4px 0 8px;background:var(--bg);border-radius:8px" + (hasCuts() ? ";touch-action:none;cursor:crosshair" : "");
+  const X = (f) => Math.log(f / EQ_LO) / Math.log(EQ_HI / EQ_LO) * W, F = (x) => EQ_LO * Math.pow(EQ_HI / EQ_LO, x / W);
+  const Y = (d) => 18 + (12 - d) / 36 * (H - 36), D = (y) => 12 - (y - 18) / (H - 36) * 36;      // (+12 dB, the highs back, to -24)
+  const pt = (p) => ({ f: cutHz(st[p]), g: -24 * st[p + 1] / 1023 });
   const draw = () => {
     const g = cv.getContext("2d"), col = getComputedStyle(cv).getPropertyValue("--res").trim() || "#6ad0c9";
     g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
     g.strokeStyle = "#ffffff18"; g.fillStyle = "#ffffff60"; g.font = "10px sans-serif";
     for (const f of [100, 200, 500, 1000, 2000, 5000, 10000]) { g.beginPath(); g.moveTo(X(f), 0); g.lineTo(X(f), H); g.stroke(); g.fillText(hz(f), X(f) + 3, H - 4); }
-    if (!viewFresh(20)) { g.fillText(tr("Toca: aquí se ve lo que entra (línea) y lo que sale (relleno)"), 10, 16); return; }
-    drawSpectrum(g, W, H, X, col);
+    if (finding.on) {                                       // the mean so far
+      if (finding.n) {
+        g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath();
+        fineMean().forEach((d, b) => { const y = H - (Math.max(-90, Math.min(0, d)) + 90) / 90 * H; b ? g.lineTo(X(fineHz(b)), y) : g.moveTo(X(fineHz(b)), y); });
+        g.stroke();
+      }
+    } else if (!viewFresh(20)) g.fillText(tr("Toca: aquí se ve lo que entra (línea) y lo que sale (relleno)"), 10, H - 20);
+    else drawSpectrum(g, W, H, X, col);
+    if (!hasCuts()) return;
+    for (const k of finding.peaks || []) {
+      const x = X(k.f);
+      g.strokeStyle = "#ffcf6a"; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 14); g.lineTo(x, H - 14); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#ffcf6a"; g.textAlign = "center"; g.fillText(hz(k.f), x, 10); g.textAlign = "left";
+    }
+    if (ear.on) {
+      const a = X(ear.f / 1.18), b = X(ear.f * 1.18);
+      g.fillStyle = "#ffffff30"; g.fillRect(a, 0, b - a, H); g.fillStyle = "#fff"; g.fillRect(X(ear.f) - 0.75, 0, 1.5, H);
+    }
+    const on = [6, 8, 10, 12].filter(p => st[p + 1]);
+    if (!on.length && !st[18]) return;
+    g.strokeStyle = "#ffffff30"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(W, Y(0)); g.stroke();
+    const fl = [...on.map(p => eqBiquad(0, pt(p).f, pt(p).g, cutQ(st[qOf(p)]))), eqBiquad(2, 3000, 12 * st[18] / 1023, 0)];
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+    for (let x = 0; x <= W; x += 1.5) { const y = Math.min(H - 6, Y(fl.reduce((a, c) => a + eqMag(c, F(x)), 0))); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+    for (const p of on) {
+      const c = pt(p);
+      g.fillStyle = col; g.beginPath(); g.arc(X(c.f), Y(c.g), 7, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = "#000"; g.font = "bold 10px sans-serif"; g.fillText(String(p / 2 - 2), X(c.f) - 3, Y(c.g) + 4);
+    }
   };
+  if (hasCuts()) {   // a cut's point moves it (heard alone meanwhile, if listening); anywhere else, listening, the zone heard
+    const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    const set = (p, v) => { v = Math.max(0, Math.min(1023, Math.round(v))); if (st[p] !== v) setParam(20, p, v); };
+    let drag = 0;
+    cv.onpointermove = (e) => {
+      if (!drag) return;
+      const [x, y] = at(e), f = Math.max(100, Math.min(12000, F(x)));
+      if (drag > 0) { set(drag, cutV(f)); set(drag + 1, Math.max(4, Math.min(24, -D(y)) / 24 * 1023)); }
+      if (ear.on) listenAt(f); else draw();
+    };
+    cv.onpointerdown = (e) => {
+      const [x, y] = at(e);
+      let best = 300;
+      drag = ear.on ? -1 : 0;
+      for (const p of [6, 8, 10, 12]) { const c = pt(p), d = (X(c.f) - x) ** 2 + (Y(c.g) - y) ** 2; if (st[p + 1] && d < best) { best = d; drag = p; } }
+      if (drag) { cv.setPointerCapture(e.pointerId); sliding = cv; if (drag < 0) cv.onpointermove(e); }
+    };
+    cv.addEventListener("wheel", (e) => {                   // over a cut's point: its width
+      const [x, y] = at(e), p = [6, 8, 10, 12].find(p => { const c = pt(p); return st[p + 1] && (X(c.f) - x) ** 2 + (Y(c.g) - y) ** 2 < 300; });
+      if (!p) return;
+      e.preventDefault(); set(qOf(p), st[qOf(p)] - Math.sign(e.deltaY) * 25); render();
+    }, { passive: false });
+    cv.onpointerup = cv.onpointercancel = () => { if (drag) { drag = 0; sliding = null; render(); } };
+  }
   cv.dataset.view = 1; cv.redraw = draw;
+  requestAnimationFrame(draw);
   draw();
   return cv;
 }
@@ -1954,7 +2187,7 @@ function renderPresets() {
 // cabinets: [{ name, data }] }. data: the bytes as the pedal's flash holds them (docs/TANKG.md), in base64; capture and
 // cabinet: places in the file's own lists, or null. Each piece carries its CRC-32, checked on both ways.
 const FILE_FORMAT = "tankg-fx-presets", FILE_VERSION = 1;
-const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
+const PRESET_BYTES = { 3: 220, 4: 244, 5: 280, 6: 304, 7: 686, 8: 722, 9: 752, A: 824, B: 856 }, P_MODEL = 24, P_SLOTS = 25, P_IR = 33, MODEL_BYTES = 32 + A2_WEIGHTS * 4;
 const ID_MODEL = 64, ID_IR = 96;                          // (the directory's numbers; a preset's is its slot)
 const magic = (b) => String.fromCharCode(...b.subarray(0, 4)), u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at, true);
 const nameAt = (b, at) => String.fromCharCode(...b.subarray(at, at + 16)).split("\0")[0];

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The resonance remover in `tankg_fx` has four fixed cuts, and the editor finds where to put them** (tried on a computer only, not
+  yet on a pedal): six seconds of playing mark what stands out whatever the note, any zone can be heard alone, and a press cuts it.
+  Each cut has its own width, the automatic cuts can be switched off, and a shelf gives back some highs after them.
+  They are in each scene and preset. **Presets saved from now on (`TGPB`) are not read by older firmware or an older editor**; older presets load as before (`TGPA`, of a test build, too),
+  with no cuts.
+- **Its automatic cuts now act on resonances as wide as an amp's or a cabinet's**: it compared each peak with bins the peak itself
+  reached, and behind a fuzz it cut 12 dB of resonance by half a decibel at most.
 - **Every block has the level meter in `tankg_fx`'s editor** (tried on a computer only, not yet on a pedal): the panel of whichever block is open shows the
   signal going in and coming out, which only the gate, the fuzz, the equaliser, the resonance remover, the compressor and the Tube
   Screamer had. Only the open block is measured, as before. With an older firmware the other blocks say there is no data.

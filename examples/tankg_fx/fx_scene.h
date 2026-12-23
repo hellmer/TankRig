@@ -16,9 +16,12 @@
 #include "fx_chain.h"
 
 #define SCENES 4u
-/* the values in a scene: by block number, so a new block goes at the end and older presets' scenes are its beginning */
-#define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 5u * M_N + EQ_N + TS_N)
-#define SCENE_N8 (SCENE_N - TS_N)               /* (those of TGP8: before the Tube Screamer) */
+/* the values in a scene: by block number, then those added to a block later (the resonance remover's fixed cuts), so what is
+ * new goes at the end and older presets' scenes are its beginning */
+#define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 5u * M_N + EQ_N + TS_N + DR_N - M_N)
+#define SCENE_N10 (SCENE_N - 4u)                /* (those of TGPA: one width for the four cuts, the last value; no highs) */
+#define SCENE_N9 (SCENE_N - (DR_N - M_N))       /* (those of TGP9: before the resonance remover's fixed cuts) */
+#define SCENE_N8 (SCENE_N9 - TS_N)              /* (those of TGP8: before the Tube Screamer) */
 #define SCENE_N7 (SCENE_N8 - M_N)               /* (those of TGP7: before the compressor) */
 enum { SN_CUR, SN_COUNT,                        /* the editor's block 11: these two are sent, */
        SN_ADD, SN_DELETE, SN_COPY, SN_SAME };   /* and these are orders */

@@ -99,7 +99,8 @@ anterior, con la misma entrada.
   el pedal, en silencio: 73 ‰ (contando instrucciones se habían estimado 55).
 - **Ecualizador y antirresonancias** (`fx_m_eq.c`, `fx_m_dereso.c`): el ecualizador calcula sus coeficientes solo
   cuando se mueve un knob (17 ‰). Las antirresonancias miran el espectro cada cuatro bloques, con la FFT repartida en
-  dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula.
+  dos bloques para no hacer un pico de carga, y un filtro que no corta no se calcula. Sus cortes fijos solo se calculan si cortan,
+  y con la profundidad del automático a 0 ni siquiera se mira el espectro.
 - **Compresor** (`fx_m_comp.c`): por muestra solo se busca el pico (los floats sin signo se comparan como enteros) y se aplica la
   ganancia; la curva, en logaritmos, va cada 8 muestras, con la ganancia en línea recta entre una y otra. El logaritmo no se repite si el
   pico no cambia, ni los tiempos si los knobs están quietos. 72 B de la reserva, 48 B para sus mandos en las cuatro escenas. Medido en el pedal, en silencio: 9 ‰.
@@ -203,7 +204,7 @@ anterior, con la misma entrada.
 5. Mirar el bucle interior en ensamblador: sin spills, instrucciones por operación anotadas en el comentario.
 6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 5 medidores sin usar y cada
    bloque gasta 2 (`stats_dirty` es de 64 bits): dos bloques más.
-7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 752 (con 768, tres páginas). Cada parámetro nuevo son 2 B por escena, 8 en
+7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 856 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
    total, y otros tantos de RAM; las páginas de más también ocupan RAM (`page` en fx_store.c). Cambiar el formato pide número nuevo
-   (`TGP9` es el último de una cifra), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
+   (`TGPB` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
 8. Si el bucle principal estrena arrays locales grandes, `tools/stack_use.py`.

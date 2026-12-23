@@ -8,6 +8,8 @@
 
 #define VIEW_N 1024u                            /* samples a look (23 ms) */
 #define VIEW_BANDS 48u
+#define VIEW_FINE 64u                           /* watched as block + 64: a frame of 96 bands before it, 200 Hz to 12 kHz, for
+                                                 * the editor to find resonances, and the same three levels */
 #define VIEW_LEN (2u * VIEW_BANDS + 3u)         /* a frame: the bands before, after, then peak in, out, RMS in */
 
 /* the audio side (fx_chain.c): the block watched (0 none), the two captures and the flag that they are full */
@@ -19,3 +21,4 @@ void view_poll(uint32_t now_ms);
 /* a frame to send, 0..127 a value; 0: none yet. The caller sends it and calls view_sent(). */
 uint32_t view_frame(const uint8_t **frame);
 void view_sent(void);
+uint32_t view_which(void);                          /* what the frame is of, as the editor asked for it */

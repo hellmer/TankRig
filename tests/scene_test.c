@@ -163,30 +163,48 @@ int main(void)
     scene_go(1); k = fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_RV][RV_MIX] == 777 && fx_p[FX_EQ][11] == 512;
     scene_go(2); check(k && fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_EQ][11] == 700, "with the others behind");
     st_boot(); check(NOW == 0 && COUNT == 3 && scene_go(2) && fx_p[FX_EQ][11] == 700, "and at power-up too");
-    {                                           /* the same as TGP8 and TGP7: without the Tube Screamer, and the compressor, their scenes shorter, with their own CRC */
-        uint8_t *f = flash + 0xA7000 + 2 * 0x1000, keep[768];
+    {                                           /* the same as TGPA, TGP9, TGP8 and TGP7: with one width for the cuts, without the fixed cuts, the Tube Screamer, and the compressor, their scenes shorter, with their own CRC */
+        uint8_t *f = flash + 0xA7000 + 2 * 0x1000, keep[1024];
         uint32_t c, j, ver;
         memcpy(keep, f, sizeof keep);
         fx_set(FX_COMP, P_ON, 1); fx_set(FX_TS, P_ON, 1); st_name_clear(); st_name_char('A');
-        scene_go(1); fx_set(FX_COMP, P_ON, 1); fx_set(FX_COMP, 5, 99); fx_set(FX_TS, P_ON, 1); fx_set(FX_TS, TS_MIX, 77); st_preset_save(2); jobs();
-        fx_set(FX_COMP, 5, 98); fx_set(FX_TS, TS_MIX, 78); st_preset_load(2); jobs();
+        scene_go(1); fx_set(FX_COMP, P_ON, 1); fx_set(FX_COMP, 5, 99); fx_set(FX_TS, P_ON, 1); fx_set(FX_TS, TS_MIX, 77); fx_set(FX_DERESO, DR_CUT1 + 3, 333); fx_set(FX_DERESO, DR_Q, 44); fx_set(FX_DERESO, DR_BRIGHT, 55); st_preset_save(2); jobs();
+        fx_set(FX_COMP, 5, 98); fx_set(FX_TS, TS_MIX, 78); fx_set(FX_DERESO, DR_CUT1 + 3, 334); st_preset_load(2); jobs();
         check(NOW == 0 && scene_go(1) && fx_p[FX_COMP][P_ON] && fx_p[FX_COMP][5] == 99, "the compressor is in the preset's scenes");
         check(fx_p[FX_TS][P_ON] && fx_p[FX_TS][TS_MIX] == 77, "and the Tube Screamer");
-        for (ver = 8; ver >= 7; ver--) {
-            const uint32_t size = ver == 8 ? 138 : 126, all = 308 + 3 * size;
+        check(fx_p[FX_DERESO][DR_CUT1 + 3] == 333 && fx_p[FX_DERESO][DR_Q] == 44 && fx_p[FX_DERESO][DR_BRIGHT] == 55 && scene_go(0) && fx_p[FX_DERESO][DR_CUT1 + 3] == 0, "and the fixed cuts");
+        fx_set(FX_DERESO, DR_CUT1 + 1, 555); st_preset_save(2); jobs(); fx_set(FX_DERESO, DR_CUT1 + 1, 0); st_preset_load(2); jobs();
+        check(fx_p[FX_DERESO][DR_CUT1 + 1] == 555, "in the first scene too");
+        {   /* TGPA: scenes of 166 bytes, then 9 values */
+            uint8_t now[1024];
+            memcpy(now, f, sizeof now);
+            memset(f, 0xFF, 1024); memcpy(f, now, 308); f[3] = 'A';
+            for (i = 1; i < 4; i++) memcpy(f + 308 + (i - 1) * 166, now + 308 + (i - 1) * 174, 166);
+            memcpy(f + 806, now + 830, 18); f[806 + 16] = 33; f[806 + 17] = 0;
+            for (c = 0xFFFFFFFFu, i = 8; i < 824; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
+            for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));
+            fx_set(FX_DERESO, DR_CUT1 + 1, 0); fx_set(FX_DERESO, DR_BRIGHT, 9); st_preset_load(2); jobs();
+            k = fx_p[FX_DERESO][DR_CUT1 + 1] == 555 && fx_p[FX_DERESO][DR_Q] == 33 && fx_p[FX_DERESO][DR_Q + 3] == 33 && fx_p[FX_DERESO][DR_BRIGHT] == 0;
+            scene_go(1);
+            check(k && fx_p[FX_DERESO][DR_CUT1 + 3] == 333 && fx_p[FX_DERESO][DR_Q] == 44 && fx_p[FX_DERESO][DR_Q + 1] == 44 && fx_p[FX_DERESO][DR_Q + 3] == 44 && fx_p[FX_DERESO][DR_BRIGHT] == 0,
+                  "a preset with one width for the cuts: each has it, in each scene");
+        }
+        for (ver = 9; ver >= 7; ver--) {
+            const uint32_t size = ver == 9 ? 148 : ver == 8 ? 138 : 126, all = 308 + 3 * size;
             fx_set(FX_TS, P_ON, 1); fx_set(FX_COMP, P_ON, 1);
-            memset(f, 0xFF, 768); memcpy(f, keep, 308);
-            f[3] = (uint8_t)('0' + ver); memset(f + 172, 0xFF, 12);
+            memset(f, 0xFF, 1024); fx_set(FX_DERESO, DR_CUT1 + 1, 555); memcpy(f, keep, 308);
+            f[3] = (uint8_t)('0' + ver);
+            if (ver < 9) memset(f + 172, 0xFF, 12);
             if (ver == 7) memset(f + 244, 0xFF, 12);
             else { f[244] = 1; f[245] = 0; }    /* (its compressor, on) */
-            for (i = 1; i < 3; i++) memcpy(f + 308 + (i - 1) * size, keep + 308 + (i - 1) * 148, size);
+            for (i = 1; i < 3; i++) memcpy(f + 308 + (i - 1) * size, keep + 308 + (i - 1) * 174, size);
             for (c = 0xFFFFFFFFu, i = 8; i < all; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
             for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));
             st_preset_load(2); jobs();
-            k = COUNT == 3 && NOW == 0 && fx_p[FX_OD][OD_DRIVE] == 200 && fx_p[FX_COMP][P_ON] == ver - 7 && !fx_p[FX_TS][P_ON];
-            scene_go(1); k = k && fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_RV][RV_MIX] == 777 && !fx_p[FX_COMP][P_ON] && !fx_p[FX_TS][P_ON];
+            k = COUNT == 3 && NOW == 0 && fx_p[FX_OD][OD_DRIVE] == 200 && fx_p[FX_COMP][P_ON] == (ver >= 8) && !fx_p[FX_TS][P_ON] && fx_p[FX_DERESO][DR_CUT1 + 1] == 0;
+            scene_go(1); k = k && fx_p[FX_DERESO][DR_CUT1 + 1] == 0 && fx_p[FX_OD][OD_DRIVE] == 555 && fx_p[FX_RV][RV_MIX] == 777 && !fx_p[FX_COMP][P_ON] && !fx_p[FX_TS][P_ON];
             scene_go(2); check(k && fx_p[FX_EQ][11] == 700 && !fx_p[FX_COMP][P_ON] && !fx_p[FX_TS][P_ON],
-                               ver == 8 ? "a preset from before the Tube Screamer: all its scenes, with it off" : "a preset from before the compressor: all its scenes, with both off");
+                               ver == 9 ? "a preset from before the fixed cuts: all its scenes, with none" : ver == 8 ? "a preset from before the Tube Screamer: all its scenes, with it off" : "a preset from before the compressor: all its scenes, with both off");
         }
         memcpy(f, keep, sizeof keep);
     }

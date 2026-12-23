@@ -1,12 +1,24 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 tankg-fw contributors */
-/* 20. Resonance remover: finds the narrow peaks that stick out of the spectrum (the fizz and the whistles an amp
- * capture or a cabinet can leave, a ringing room note) and cuts each with a narrow filter while it is there.
+/* 20. Resonance remover: four fixed cuts, for the resonances that stay (an amp's, a cabinet's: the editor finds them and
+ * lets one zone be heard alone), then an automatic one, for those that come and go, and last a little of the highs back.
+ *
+ * Fixed: a bell each, 100 Hz to 12 kHz and 0 to 24 dB down, Q 1.5 to 16. Read raw (k->p) and glided
+ * once a block, as the equaliser's; one at 0 dB is not worked out.
+ * Highs back: a shelf at 3 kHz, 0 to 12 dB up, after both kinds of cuts; at 0, not worked out either.
+ * Listening (mfx_listen): what comes in through two band-passes (Q 3) in a row and 6 dB up, nothing else, until the editor
+ * lets go; it comes and goes through silence, a block each way.
+ *
+ * Automatic (nothing to do with a depth of 0: it does not even look): finds the narrow peaks that stick out of the
+ * spectrum (the fizz and the whistles an amp capture or a cabinet can leave, a ringing room note) and cuts each with a
+ * narrow filter while it is there.
  *   main  sensitivity: a peak counts once it stands 12 dB (at 0) to 3 dB (at 1) above its surroundings
  *   a     depth: the most it cuts, 0 to 18 dB                    c  release: how fast a cut lets go, 1 s to 50 ms
  *   b     from where it looks: 300 Hz to 4 kHz (up to 12 kHz)
  * Every fourth block (11.6 ms) it looks at the last 256 samples (Hann window, FFT: 172 Hz a bin; each bin's power
- * averaged over the last looks, 60 ms), compares each bin with the average of the bins around it (a third of an octave), and takes the four peaks that stand out most. Four
+ * averaged over the last looks, 60 ms), compares each bin with the average of the bins around it (a third of an octave
+ * to each side, four bins at least, without the bin itself and its two neighbours: the window spreads any peak over
+ * them, and an amp's or a cabinet's resonance is as wide as that), and takes the four peaks that stand out most. Four
  * bell filters (Q 5) follow them: a filter that is cutting keeps its frequency while its peak stays within a bin and
  * a half; a free one moves to a new peak. A cut grows in about 20 ms and lets go as the release says. Under -80 dBFS
  * (the input shut, fx_hum.c) there is nothing to clean: no look, and the filters let go (they used to chase the peaks
@@ -19,6 +31,9 @@
 #define BANDS 4u
 #define LOOK_EVERY 4u                           /* blocks */
 #define QUIET 1e-4f                             /* -80 dBFS */
+#define CUTS 4u
+#define BRIGHT CUTS                             /* the shelf, after the cuts in the arrays */
+#define CUT_P (3u * CUTS + 1u)                  /* four of frequency and depth, four widths, and the highs */
 #define TOP_MIN -44.0f                          /* the same for a sine, as a bin's power in dB: 36 dB more */
 
 struct state {
@@ -29,7 +44,13 @@ struct state {
     float hz[BANDS], cut[BANDS], want[BANDS];   /* each filter: where, its cut now and the cut wanted (dB, <= 0) */
     struct bq f[BANDS];
     struct bq_st z[2][BANDS];
+    float cp[CUT_P];                            /* the fixed cuts: their parameters gliding, 0..1 */
+    struct bq cf[CUTS + 1u], was[CUTS + 1u], ear;   /* and their filters, now and in the last block; ear: the listening's */
+    struct bq_st cz[2][CUTS + 1u], ez[2][2];
+    uint8_t primed, glide, live[CUTS + 1u], ran[CUTS + 1u];     /* live: this one is not 0 dB; ran: nor was it */
+    uint8_t heard, fade_in;                     /* what plays: mfx_listen as it was; coming back from silence */
 };
+volatile uint8_t mfx_listen;
 _Static_assert(sizeof(struct state) <= MFX_ARENA_BYTES, "resonance remover: more than the arena");
 
 static inline float log2_fast(float x)          /* within 0.09 of log2 (the float's exponent, a straight mantissa) */
@@ -93,11 +114,11 @@ static void look(struct state *s, const struct mfx_knobs *k, uint32_t listen)   
         s->sum[i + 1] = s->sum[i] + s->db[i];
     }
     for (i = lo; top > TOP_MIN && i <= hi && i + 1u < N / 2; i++) {
-        uint32_t w = i / 12u > 2u ? i / 12u : 2u, a = i > w ? i - w : 0u, z = i + w + 1u < N / 2 ? i + w + 1u : N / 2;
+        uint32_t w = i / 4u > 4u ? i / 4u : 4u, a = i > w ? i - w : 0u, z = i + w + 1u < N / 2 ? i + w + 1u : N / 2;
         float around, e;
         if (s->db[i] < s->db[i - 1] || s->db[i] < s->db[i + 1] || s->db[i] < top - 50.0f)
             continue;                           /* not a peak, or in the noise */
-        around = (s->sum[z] - s->sum[a] - s->db[i]) / (float)(z - a - 1u);
+        around = (s->sum[z] - s->sum[a] - (s->sum[i + 2u] - s->sum[i - 1u])) / (float)(z - a - 3u);
         e = s->db[i] - around - thr;
         if (e <= 0.0f)
             continue;
@@ -135,9 +156,95 @@ static void look(struct state *s, const struct mfx_knobs *k, uint32_t listen)   
     }
 }
 
-static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
+static float cut_hz(float x) { return 100.0f * mfx_exp2(6.9068906f * x); }      /* (mfx_expo would be 3 % off) */
+
+/* the cuts and the shelf for this block, once */
+static void design(struct state *s, const volatile uint16_t *p)
 {
-    struct state *s = p;
+    uint32_t i, moved = !s->primed;
+    for (i = 0; i < CUT_P; i++) {
+        const float t = (float)p[i] * (1.0f / 1023.0f), d = t - s->cp[i];
+        if (!s->primed || (d < 2e-4f && d > -2e-4f)) {
+            moved |= s->cp[i] != t;
+            s->cp[i] = t;
+        } else {
+            s->cp[i] += 0.3f * d;
+            moved = 1;
+        }
+    }
+    s->glide = moved && s->primed;
+    s->primed = 1;
+    for (i = 0; i <= BRIGHT && moved; i++) {
+        const float dB = i == BRIGHT ? 12.0f * s->cp[CUT_P - 1u] : -24.0f * s->cp[2u * i + 1u];
+        const uint8_t on = dB < -0.1f || dB > 0.1f;
+        s->was[i] = s->cf[i];
+        s->ran[i] = s->live[i];
+        if (on && !s->ran[i]) {                 /* waking: from silence, and from flat */
+            s->cz[0][i] = s->cz[1][i] = (struct bq_st){0.0f, 0.0f};
+            s->was[i] = (struct bq){1.0f, 0, 0, 0, 0};
+        }
+        s->live[i] = on;
+        s->cf[i] = !on ? (struct bq){1.0f, 0, 0, 0, 0} : i == BRIGHT ? bq_design(2, 3000.0f, dB, 0.0f) :
+                   bq_design(0, cut_hz(s->cp[2u * i]), dB, mfx_expo(s->cp[2u * CUTS + i], 1.5f, 16.0f));
+    }
+}
+
+static void filter(struct state *s, uint32_t i, float *l, float *r, uint32_t frames)
+{
+    uint32_t n, side;
+    const uint8_t glide = s->glide && (s->live[i] || s->ran[i]);
+    if (!glide && !s->live[i])
+        return;
+    for (side = 0; side < (r == l ? 1u : 2u); side++) {
+        float *x = side ? r : l;
+        if (glide)
+            bq_glide(s->was[i], &s->cf[i], &s->cz[side][i], x, frames);
+        else {
+            const struct bq f = s->cf[i];
+            struct bq_st z = s->cz[side][i];
+            for (n = 0; n < frames; n++)
+                x[n] = bq_run(&f, &z, x[n]);
+            s->cz[side][i] = z;
+        }
+    }
+}
+
+/* only the zone round where the editor points */
+static void listen(struct state *s, float *l, float *r, uint32_t frames)
+{
+    const struct bq was = s->ear;
+    const uint32_t want = mfx_listen ? mfx_listen : s->heard;
+    uint32_t side, i;
+    if (want != s->heard || s->ear.b0 == 0.0f) {
+        float sn, cs, al, a0;                   /* the cookbook's band-pass, 0 dB at its middle */
+        bq_sincos(2.0f * MFX_PI * cut_hz((float)(want - 1u) * (1.0f / 126.0f)) / MFX_SR, &sn, &cs);
+        al = sn / 6.0f;
+        a0 = 1.0f / (1.0f + al);
+        s->ear = (struct bq){al * a0, 0.0f, -al * a0, -2.0f * cs * a0, (1.0f - al) * a0};
+    }
+    for (side = 0; side < (r == l ? 1u : 2u); side++) {
+        float *x = side ? r : l;
+        for (i = 0; i < 2u; i++)
+            bq_glide(was.b0 == 0.0f ? s->ear : was, &s->ear, &s->ez[side][i], x, frames);
+        for (i = 0; i < frames; i++)
+            x[i] *= 2.0f;
+    }
+    s->heard = (uint8_t)want;
+}
+
+static void ramp(float *l, float *r, uint32_t frames, float g, float to)
+{
+    const float d = (to - g) / (float)frames;
+    uint32_t n;
+    for (n = 0; n < frames; n++) {
+        g += d;
+        l[n] *= g;
+        if (r != l) r[n] *= g;
+    }
+}
+
+static void automatic(struct state *s, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
+{
     uint32_t n, b, side, moved = 0;
     struct bq was[BANDS];
     if (!s->started) {                          /* the FFT's turns: e^(-2 pi i k / N) */
@@ -176,6 +283,38 @@ static void process(void *p, float *l, float *r, uint32_t frames, const struct m
                 x[n] = bq_run(&s->f[b], &s->z[side][b], x[n]);
         }
     }
+}
+
+static int resting(const struct state *s, const struct mfx_knobs *k)      /* the automatic one has nothing to cut or let go */
+{
+    return k->a < 1e-3f && s->cut[0] == 0.0f && s->cut[1] == 0.0f && s->cut[2] == 0.0f && s->cut[3] == 0.0f;
+}
+
+static void process(void *p, float *l, float *r, uint32_t frames, const struct mfx_knobs *k)
+{
+    struct state *s = p;
+    const uint8_t ear = mfx_listen != 0, was = s->heard != 0, in = s->fade_in;
+    uint32_t i;
+    if (was)
+        listen(s, l, r, frames);
+    else {
+        design(s, k->p + 6);
+        for (i = 0; i < CUTS; i++) filter(s, i, l, r, frames);
+        if (!resting(s, k))
+            automatic(s, l, r, frames, k);
+        filter(s, BRIGHT, l, r, frames);
+    }
+    s->fade_in = ear != was;
+    if (in || ear != was)                       /* (both: it changed its mind; silence then) */
+        ramp(l, r, frames, in ? 0.0f : 1.0f, ear != was ? 0.0f : 1.0f);
+    if (ear == was)
+        return;
+    s->heard = ear ? mfx_listen : 0u;           /* from the next block on, the other, from a clean state */
+    if (ear) {
+        s->ear = (struct bq){0};
+        s->ez[0][0] = s->ez[0][1] = s->ez[1][0] = s->ez[1][1] = (struct bq_st){0.0f, 0.0f};
+    } else
+        for (s->primed = 0, i = 0; i <= BRIGHT; i++) s->live[i] = 0;
 }
 
 const struct mfx_effect mfx_dereso = {"Resonance remover", sizeof(struct state), process};

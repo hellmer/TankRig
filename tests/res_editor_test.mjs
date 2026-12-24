@@ -45,17 +45,17 @@ try {
   console.log("ok   that zone heard alone, until told or left");
 
   // the automatic one's switch: off, the depth it had again, and off from its knob
-  const auto = "#panel .auto", depth = () => one.evaluate(() => state[20][2]);
+  const auto = "#panel .auto button", depth = () => one.evaluate(() => state[20][2]);
   await one.evaluate(() => { setParam(20, 2, 700); render(); });
-  assert.equal(await one.textContent(auto), "ON");
+  assert.equal(await one.getAttribute(auto, "aria-checked"), "true");
   await one.click(auto);
-  assert.equal(await one.textContent(auto), "OFF"); assert.equal(await depth(), 0);
+  assert.equal(await one.getAttribute(auto, "aria-checked"), "false"); assert.equal(await depth(), 0);
   await one.waitForTimeout(150); await one.evaluate(() => { state[20][2] = -1; requestDump(); }); await until(one, () => state[20][2] === 0);
   await one.click(auto); assert.equal(await depth(), 700);
   if (shots) await one.locator("#panel .groups").screenshot({ path: path.join(shots, "automatico.png") });
-  await one.locator('#panel .knob[data-p="2"] input').focus();
-  await one.evaluate(() => { for (const v of [300, 40, 3, 0]) { const r = document.activeElement; r.value = v; r.dispatchEvent(new Event("input")); } render(); });
-  assert.equal(await one.textContent(auto), "OFF");
+  await one.locator('#panel .knob[data-p="2"] [role=slider]').focus();
+  await one.evaluate(() => { for (const v of [300, 40, 3, 0]) { const r = document.activeElement.closest("tt-knob"); r.value = v; r.dispatchEvent(new Event("input")); } render(); });
+  assert.equal(await one.getAttribute(auto, "aria-checked"), "false");
   await one.click(auto); assert.equal(await depth(), 600);   // (not the 3 the knob went through)
   await one.click(auto); assert.equal(await depth(), 0);
   if (shots) await one.locator("#panel .groups").screenshot({ path: path.join(shots, "automatico-off.png") });

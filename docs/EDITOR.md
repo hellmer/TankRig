@@ -219,6 +219,17 @@ Para trabajar en ella (Node 22): `cd desktop`, `npm ci` y `npm start`, que abre 
 el repo. `npm test` la prueba con un pedal simulado y `npm run dist` crea el instalador del sistema en el que estás
 (en `desktop/dist/`; el de macOS solo sale en un Mac). El número de versión está en `desktop/package.json`.
 
+## Aspecto
+
+El aspecto es el de [TOTEMui](https://totem.iltim.as) (MIT), con su letra, Departure Mono. Los knobs, los faders, los interruptores y los
+medidores son sus componentes de Svelte; los botones, las listas y los paneles son HTML normal con su estilo, en el CSS de la página. Cada
+bloque conserva su color, el mismo que pone su aro en el pedal.
+
+`index.html` sigue siendo un solo archivo que funciona sin red: los componentes van dentro, entre las marcas `totem:css` y `totem:js`.
+Esa parte no se toca a mano. Sale de `tools/editor-ui/` (Node 22): `npm ci` y `npm run build`; `npm run check` dice si la página
+lleva la última. El resto de la página se edita como siempre, sin compilar nada. En su HTML se escriben como `<tt-knob>`, `<tt-fader>`,
+`<tt-switch>` y `<tt-meter>` (`tools/editor-ui/src/elements.svelte.js`). `tests/totem_editor_test.mjs` prueba los mandos.
+
 ## Abrirlo en el navegador
 
 Web MIDI solo funciona en Chrome, Chromium o Edge, y desde `localhost` o https. En la raíz del repo:

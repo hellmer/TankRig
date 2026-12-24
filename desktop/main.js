@@ -3,7 +3,7 @@
 // The desktop editor: a window with tools/editor/index.html. Electron, because the page talks to the pedal over Web
 // MIDI, which the system web views of macOS and Linux do not have.
 "use strict";
-const { app, BrowserWindow, Menu, ipcMain, session } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, session, shell } = require("electron");
 const fs = require("fs"), path = require("path");
 
 // packaged, the page is copied next to this file (package.json, build.files)
@@ -27,7 +27,7 @@ function createWindow() {
   });
   // the page is local and has no links: nothing else opens in this window
   win.webContents.on("will-navigate", (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) shell.openExternal(url); return { action: "deny" }; });   // (the credits: in the browser)
   win.on("close", () => {
     try { fs.writeFileSync(boundsFile(), JSON.stringify(win.getNormalBounds())); } catch { /* only the size is lost */ }
   });

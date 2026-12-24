@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The editor has a new look, made with [TOTEMui](https://totem.iltim.as)** (tried against the firmware's own code on a computer, not yet with a pedal): its
+  knobs, faders, switches and meters, its pixel font and its colours; the blocks keep theirs, those of the pedal's rings. Everything is where it was and does what
+  it did. The level in and out of a block is now two meters. The page is still one file that needs no network; its components are built by
+  `tools/editor-ui`. Its «Sistema» section credits everyone the project builds on, with the licences of what the page carries.
 - **A guided installer for Linux, Windows and macOS** (`installer/`, `docs/INSTALADOR.md`; tried on both pedals from Linux; not yet run on Windows or macOS): it finds a
   Tank-G v2 or a Tank-B v2, keeps a backup of its flash, installs or updates `tankg_fx`, and goes back to the factory firmware. It reads which pedal
   it is from the flash and refuses another pedal's backup. In Spanish and English.

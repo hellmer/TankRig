@@ -48,6 +48,25 @@ Cada ejemplo puede tener un fichero `BOARD` con la placa (`boards/<nombre>/gx_bo
 - `boards/tankg/`, `examples/tankg_passthrough/`: la placa del Tank-G y el primer firmware con sonido.
 - `tools/gx_flash.py`: espera hasta 10 s a que el pedal aparezca en el bootloader.
 
+## Créditos
+
+- [TOTEMui](https://totem.iltim.as), de Iltimas Doha: el aspecto y los mandos del editor.
+- [Departure Mono](https://departuremono.com), de Helena Zhang: la letra.
+- [Svelte](https://svelte.dev), de los Svelte Contributors: lo que mueve los mandos de TOTEMui.
+- [GalaxiaSDK](https://github.com/dhilowitz/GalaxiaSDK), de David Hilowitz: la base del firmware, la reverb y el lo-fi.
+- [felucca-bsp](https://github.com/hugelton/felucca-bsp), de Leo Kuroshita, Charles Vestal y Kerem Kilic: el chip, el USB y el arranque.
+- [optimist](https://github.com/w0ts/optimist) y [fm1-base](https://github.com/charlesvestal/fm1-base), de Henri David y Charles Vestal: el Bluetooth del pedal.
+- [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool), de Andrey Grigoryev (kagaimiq): el modo de instalación del chip.
+- [MvaveFM1Unbricker](https://github.com/Quixotic7/MvaveFM1Unbricker), de Michael P Jones: cómo entrar en la memoria del pedal.
+- [FM-1-RE](https://github.com/AL-255/FM-1-RE), de AL-255: el estudio del FM-1, de la misma familia.
+- [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore), de Steven Atkinson: la forma de los modelos NAM.
+- [Audio EQ Cookbook](https://webaudio.github.io/Audio-EQ-Cookbook/audio-eq-cookbook.html), de Robert Bristow-Johnson: las fórmulas del ecualizador.
+- YIN, de Alain de Cheveigné y Hideki Kawahara: el método del afinador.
+- [ElectroSmash](https://www.electrosmash.com): los circuitos del Big Muff y del Tube Screamer, analizados.
+- [M-VAVE FM1 Open SDK](https://github.com/m-vave/fm1_open), de Andrey Grigoryev y M-VAVE: el formato de los paquetes de firmware.
+
+Las licencias y el detalle de qué se usa de cada uno, en [NOTICE](NOTICE). Los del editor salen también en su sección Sistema.
+
 ## Licencia
 
-MPL-2.0, como GalaxiaSDK y felucca-bsp. Créditos de terceros en [NOTICE](NOTICE).
+MPL-2.0, como GalaxiaSDK y felucca-bsp.

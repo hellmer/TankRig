@@ -47,7 +47,7 @@ function fakePedal() {
 
 // words that are the same in every language
 const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Knobs", "Bluetooth", "Overdrive", "Tube Screamer", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
-              "Drive", "Decay", "Predelay", "Cents", "Bits"];
+              "Drive", "Decay", "Predelay", "Cents", "Bits", "ON", "OFF", "Big Muff", "Fuzz Face"];
 
 (async () => {
   const [exe, shot] = process.argv.slice(2);
@@ -109,7 +109,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Knobs", "Bluetooth", "Over
     await page.dragAndDrop('.lib[data-lib="19"]', '.chain[data-g="1"] .hole');
     assert.equal(await chain() + " / " + await par(), "17 5 19 4 18 1 0 0 / 6 24 84 84 0");
     await page.click(".inv");
-    await page.focus('[data-level="1"]'); await page.keyboard.press("ArrowUp");
+    await page.focus('[data-level="1"] input'); await page.keyboard.press("ArrowUp");
     await page.waitForFunction(() => pedal.par.join(" ") === "6 24 85 84 1");
     if (shot) await page.screenshot({ path: shot.replace(/(\.png)?$/, "-paralelo.png") });
     await page.click('.block[data-id="19"] .rm');
@@ -126,7 +126,7 @@ const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Knobs", "Bluetooth", "Over
     // a knob: the arrow keys, and a drag
     await page.click('.block[data-id="5"] .name');
     const semis = () => page.evaluate(() => state[5][1]);
-    await page.focus('.knob[data-p="1"] input');
+    await page.focus('.knob[data-p="1"] [role=slider]');
     await page.keyboard.press("ArrowUp");
     assert.equal(await semis(), 37);
     const dial = await page.locator('.knob[data-p="1"] .dial').boundingBox();

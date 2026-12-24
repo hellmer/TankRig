@@ -23,6 +23,14 @@
       {
         "from": "../tools/editor",
         "to": "editor"
+      },
+      {
+        "from": "..",
+        "to": ".",
+        "filter": [
+          "LICENSE",
+          "NOTICE"
+        ]
       }
     ],
     "electronLanguages": [

@@ -28,8 +28,7 @@ try {
 
   // -12 dBFS in, -9 out with the level at +13.5: it takes 10.5 off
   await one.evaluate(() => { const d = new Array(VIEW_LEN).fill(0); d[96] = 112; d[97] = 116; d[98] = 100; window.feed = setInterval(() => gotView({ block: 21, d }), 100); });
-  await one.evaluate(() => { const real = CanvasRenderingContext2D.prototype.fillText; window.said = ""; CanvasRenderingContext2D.prototype.fillText = function (t, ...x) { if (/comprime/.test(t)) said = t; return real.call(this, t, ...x); }; });
-  await one.waitForFunction(() => /comprime 10 dB · umbral -35 dB/.test(said));
+  await one.waitForFunction(() => /comprime 10 dB · umbral -35 dB/.test(document.querySelector("#panel .levels p").textContent));
   if (shots) await one.screenshot({ path: path.join(shots, "compresor.png") });
   console.log("ok   the meter says how much it takes off");
 

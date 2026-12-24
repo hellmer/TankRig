@@ -96,8 +96,9 @@ try {
   await page.tap('nav [data-tab="chain"]');
   await page.evaluate(() => { pedal.got.length = 0; });
   await page.tap('.block[data-id="18"] .foot .toggle');
-  await page.waitForFunction(() => pedal.got.length >= 4);
-  assert.deepEqual(await page.evaluate(() => pedal.got.slice(0, 4)), ["191 99 18", "191 98 0", "191 6 0", "191 38 0"]);
+  const got = () => page.evaluate(() => pedal.got.filter((m) => !m.startsWith("191 32 ")).slice(0, 4));    // (the panel asks for its view every second)
+  await page.waitForFunction(() => pedal.got.filter((m) => !m.startsWith("191 32 ")).length >= 4);
+  assert.deepEqual(await got(), ["191 99 18", "191 98 0", "191 6 0", "191 38 0"]);
   console.log("a change reaches the pedal");
   await page.evaluate(() => sendModel(Array.from({ length: 1871 }, (_, i) => Math.sin(i)), () => {}));
   assert.equal(await page.evaluate(() => pedal.nam), 9355);

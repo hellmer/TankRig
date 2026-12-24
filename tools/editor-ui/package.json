@@ -1,0 +1,16 @@
+{
+  "name": "tankg-fx-editor-ui",
+  "private": true,
+  "type": "module",
+  "description": "The TOTEMui components of the editor, built into tools/editor/index.html",
+  "license": "MPL-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check"
+  },
+  "devDependencies": {
+    "@totemui/svelte": "0.1.0",
+    "esbuild": "0.28.2",
+    "svelte": "5.63.0"
+  }
+}

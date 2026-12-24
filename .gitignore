@@ -13,3 +13,5 @@ desktop/dist/
 installer/node_modules/
 installer/dist/
 installer/assets/
+# the built TOTEMui components go into tools/editor/index.html
+tools/editor-ui/node_modules/

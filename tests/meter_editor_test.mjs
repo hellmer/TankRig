@@ -15,7 +15,7 @@ try {
   for (const id of [1, 2, 3, 4, 5, 10, 16, 17, 18, 19, 20, 21, 22]) {
     await one.evaluate((b) => { setChain([b], [0, 0]); setParam(b, 0, 0); selected = b; render(); }, id);
     await near(one, id, -12, -12);                          // (off: the signal passes)
-    assert.ok(await one.$("#panel canvas[data-view]"));
+    assert.ok(await one.$("#panel .levels tt-meter"));
   }
   console.log("ok   what goes in and comes out, in each of the 13 blocks");
 

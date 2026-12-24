@@ -1,52 +1,53 @@
-# M-VAVE Tank-B v2: notas
+# M-VAVE Tank-B v2: notes
 
-`tankg_fx` arranca y funciona en un Tank-B v2 (23 dic 2026). Lo de aquí sale de comparar las copias de fábrica de un Tank-B v2 (firmware 100) y un Tank-G v2
-(099), leyendo su código (2026-12-23). El Tank-B v1 tiene otro audio, según el autor de UltraRig: esto no es para él.
+`tankg_fx` starts and runs on a Tank-B v2 (23 Dec 2026). What follows comes from comparing the factory backups of a Tank-B v2 (firmware 100)
+and a Tank-G v2 (099), reading their code (2026-12-23). The Tank-B v1 has different audio hardware, according to UltraRig's author: this is
+not for it.
 
-## Lo que es igual que en el Tank-G v2
+## What is the same as on the Tank-G v2
 
-Mismos pines y constantes que en [TANKG.md](TANKG.md) para los 15 knobs (multiplexores en `PC6`–`PC8`, canales 3 y 8 del ADC), los
-cuatro pedales, el audio (`PA4`–`PA8`), el mute (`PC0`), la pantalla, los LED de los knobs, los aros (`PC10`) y la alimentación.
-También la clave de chip (`0x980F`), la flash (`0x856014`) y la cabecera de arranque (`0x0000`–`0x3FFF`), byte a byte. Por eso
-`boards/tankb` es la placa del Tank-G con otro nombre.
+The same pins and constants as in [TANKG.md](TANKG.md) for the 15 knobs (multiplexers on `PC6`–`PC8`, ADC channels 3 and 8), the
+four footswitches, the audio (`PA4`–`PA8`), the mute (`PC0`), the display, the knob LEDs, the rings (`PC10`) and the power supply.
+Also the chip key (`0x980F`), the flash (`0x856014`) and the boot head (`0x0000`–`0x3FFF`), byte for byte. That is why
+`boards/tankb` is the Tank-G's board under another name.
 
-| Rutina en el firmware de fábrica | Tank-B 100 | Tank-G 099 |
+| Routine in the factory firmware | Tank-B 100 | Tank-G 099 |
 |---|---|---|
-| Multiplexor y ADC | `0x200E52A` | `0x200DD12` |
-| Pedales | `0x200DF46` | `0x200D72E` |
+| Multiplexer and ADC | `0x200E52A` | `0x200DD12` |
+| Footswitches | `0x200DF46` | `0x200D72E` |
 | Audio | `0x201175C` | `0x2010F40` |
-| Alimentación | `0x200F47C` | `0x200EC7C` |
+| Power supply | `0x200F47C` | `0x200EC7C` |
 
-## Lo que cambia
+## What changes
 
-- La serigrafía, qué hace cada knob en el firmware de fábrica y los colores de fábrica de los aros (A verde, B morado, C rojo, D azul).
-  `tankg_fx` pone los aros del color de lo que hace cada pedal, así que no le afecta.
-- `app.bin` de fábrica acaba en `0x7E4BB` y `VM` empieza en `0x7F000`. `OTP` está también en `0xBE000`, pero en blanco.
-- Hay datos de fábrica en `0x87000`–`0x8916A`, donde `tankg_fx` guarda las capturas NAM 1 y 2: guardar una ahí los borra. Vuelven al
-  restaurar la copia de fábrica.
+- The panel's printing, what each knob does in the factory firmware and the rings' factory colours (A green, B purple, C red, D blue).
+  `tankg_fx` gives the rings the colour of what each footswitch does, so it is not affected.
+- The factory `app.bin` ends at `0x7E4BB` and `VM` starts at `0x7F000`. `OTP` is at `0xBE000` too, but blank.
+- There is factory data at `0x87000`–`0x8916A`, where `tankg_fx` keeps NAM captures 1 and 2: saving one there erases it. It comes back
+  when the factory backup is restored.
 
-Por comprobar en el pedal: el orden de knobs y pedales en el panel, el color de cada LED de knob, y el nivel de entrada y salida.
+To be checked on the pedal: the order of knobs and footswitches on the panel, the colour of each knob LED, and the input and output level.
 
-Comprobado en un pedal (2026-12-23): de fábrica es el USB `3654:7756`, `TANK-Bv2`; la soft key lo lleva al bootloader y `gx_flash.py backup`
-funciona. Con UltraRig puesto (`3654:5155`) la soft key no hace nada: antes hay que volver a fábrica con el instalador de UltraRig.
-La regla de udev de [TANKG.md](TANKG.md) necesita también el fabricante `3654`:
+Checked on a pedal (2026-12-23): from the factory it is USB `3654:7756`, `TANK-Bv2`; the soft key takes it to the bootloader and `gx_flash.py
+backup` works. With UltraRig on it (`3654:5155`) the soft key does nothing: go back to factory with UltraRig's installer first.
+The udev rule in [TANKG.md](TANKG.md) also needs the vendor `3654`:
 
 ```
-echo 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="3654", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-ultrarig.rules
+echo 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="3654", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-tankb.rules
 sudo udevadm control --reload-rules
 ```
 
-## Instalar
+## Installing
 
-Con **su propia copia de fábrica**, no la del Tank-G. `gx_flash.py` se niega si la zona `OTP` del pedal no es la de la copia, pero no
-distingue entre dos pedales que la tengan en blanco. Deja conectado solo el Tank-B.
+With **its own factory backup**, not the Tank-G's. `gx_flash.py` refuses if the pedal's `OTP` zone is not the backup's, but it
+cannot tell apart two pedals that have it blank. Leave only the Tank-B connected.
 
 ```
-python3 tools/gx_softkey.py                                # desde el firmware de fábrica
-python3 tools/gx_flash.py backup ~/Descargas/tankb_fabrica.bin
+python3 tools/gx_softkey.py                                # from the factory firmware
+python3 tools/gx_flash.py backup tankb_factory.bin
 BOARD=tankb JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_fx
-python3 tools/gx_softkey.py
-python3 tools/gx_flash.py install build/tankg_fx-tankb/tankg_fx-tankb.bin ~/Descargas/tankb_fabrica.bin
+python3 tools/gx_softkey.py                                # (the backup restarted the pedal)
+python3 tools/gx_flash.py install build/tankg_fx-tankb/tankg_fx-tankb.bin tankb_factory.bin
 ```
 
-Volver a fábrica: `python3 tools/gx_softkey.py` y `python3 tools/gx_flash.py restore ~/Descargas/tankb_fabrica.bin`.
+Back to factory: `python3 tools/gx_softkey.py` and `python3 tools/gx_flash.py restore tankb_factory.bin`.

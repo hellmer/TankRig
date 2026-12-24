@@ -1,274 +1,277 @@
-# tankg-fw
+# TankRig
 
-Firmware propio para los pedales **M-VAVE Tank-G v2** y **Tank-B v2** (JieLi AC791N). Los convierte en un multiefectos con
-capturas NAM, pantallas con IR, presets y escenas, que se maneja desde el ordenador o el móvil.
+Unofficial firmware for the **M-VAVE Tank-G v2** and **Tank-B v2** pedals (JieLi AC791N). It turns them into a multi-effects with NAM
+captures, cabinet IRs, presets and scenes, edited from a computer or a phone.
 
-![El editor, con una cadena de siete bloques](docs/img/editor-cadena.png)
+**[Open the web editor](https://hellmer.github.io/TankRig/)** · [Download the installer](https://github.com/hellmer/TankRig/releases)
+
+![The editor, with a chain of seven blocks](docs/img/editor-chain.png)
 
 > [!WARNING]
-> Software no oficial y experimental, sin garantía (secciones 6 y 7 de la [licencia](LICENSE)). Instalar un
-> firmware que no es de M-VAVE puede dejar el pedal sin funcionar y anular la garantía. Sin relación con M-VAVE
-> ni JieLi. **Guarda una copia del firmware de fábrica antes de nada**: es la única forma de volver a él. No la publiques:
-> es el firmware de M-VAVE y contiene datos únicos de tu unidad.
+> Unofficial, experimental software, with no warranty (sections 6 and 7 of the [licence](LICENSE)). Installing firmware that
+> M-VAVE did not write can leave the pedal not working and void its warranty. Not affiliated with M-VAVE or JieLi.
+> **Back up the factory firmware before anything else**: it is the only way back to it. Do not publish that backup: it is M-VAVE's
+> firmware and holds data unique to your unit.
 
-**Contenido:** [Funciones](#funciones) · [Instalar](#instalar) · [Primeros pasos](#primeros-pasos) · [Actualizar](#actualizar) ·
-[Volver al firmware de fábrica](#volver-al-firmware-de-fábrica) · [Problemas frecuentes](#problemas-frecuentes) ·
-[Estado](#estado) · [Compilar](#compilar) · [Documentación](#documentación) · [Créditos](#créditos)
+**Contents:** [Features](#features) · [Install](#install) · [First steps](#first-steps) · [Update](#update) ·
+[Go back to the factory firmware](#go-back-to-the-factory-firmware) · [Troubleshooting](#troubleshooting) ·
+[Status](#status) · [Build](#build) · [Documentation](#documentation) · [Credits](#credits)
 
-## Funciones
+## Features
 
-### Efectos
+### Effects
 
-Hasta 8 bloques a la vez, en el orden que quieras. Cada uno se usa una sola vez en la cadena.
+Up to 8 blocks at a time, in any order. Each one can be in the chain once.
 
-| Bloque | Qué hace |
+| Block | What it does |
 |---|---|
-| Puerta de ruido | Silencio entre notas: umbral, cierre y cuánto cierra |
-| Compresor | Umbral, ratio, ataque, recuperación y nivel |
-| Overdrive | Saturación suave: drive, tono y nivel |
-| Tube Screamer | El circuito del TS808 |
-| Saturación | Cinta, triodo, pentodo, transformador o transistor; puede actuar solo en un rango de frecuencias |
-| Fuzz | Big Muff (el circuito del NYC) o Fuzz Face |
-| Lo-fi | Menos bits y menos frecuencia de muestreo, con drive |
-| NAM | Tu ampli capturado, desde un archivo `.nam` (A2) |
-| Pantalla | Tu altavoz, desde una IR en `.wav` de hasta 93 ms |
-| Ecualizador | Paramétrico de 4 bandas; se arrastran los puntos sobre la curva, con el espectro detrás |
-| Antirresonancias | Quita picos y siseo: cortes automáticos y hasta cuatro fijos, que el editor te ayuda a encontrar |
-| Pitch | De −24 a +24 semitonos, pensado también para las notas graves de un bajo |
-| Delay | De 40 ms a 1,2 s, con tono en las repeticiones y tap tempo |
-| Reverb | De sala corta a enorme, con predelay |
+| Noise gate | Silence between notes: threshold, release and how far it closes |
+| Compressor | Threshold, ratio, attack, release and level |
+| Overdrive | Soft saturation: drive, tone and level |
+| Tube Screamer | The circuit of the TS808 |
+| Saturation | Tape, triode, pentode, transformer or transistor; it can act on a range of frequencies alone |
+| Fuzz | Big Muff (the circuit of the NYC one) or Fuzz Face |
+| Lo-fi | Fewer bits and a lower sample rate, with drive |
+| NAM | Your captured amp, from a `.nam` file (A2) |
+| Cabinet | Your speaker, from a `.wav` IR of up to 93 ms |
+| Equalizer | Parametric, 4 bands; you drag the points on the curve, over the live spectrum |
+| Anti-resonance | Removes peaks and fizz: automatic cuts and up to four fixed ones, which the editor helps you find |
+| Pitch | From −24 to +24 semitones, made with a bass's low notes in mind too |
+| Delay | From 40 ms to 1.2 s, with a tone control for the repeats and tap tempo |
+| Reverb | From a short room to an enormous one, with predelay |
 
-Aparte de la cadena, siempre están el limitador de salida, que evita la saturación digital, y el quitazumbidos, que cierra la entrada
-en los silencios y se puede apagar en **Sistema**.
+Outside the chain there are always an output limiter, which prevents digital clipping, and a hum remover, which closes the input
+in silence and can be switched off in **System**.
 
-### Cadena, presets y escenas
+### Chain, presets and scenes
 
-- **Dos caminos en paralelo**, A y B, con su nivel; por ejemplo, octava con fuzz por uno y ampli limpio por el otro.
-- **15 presets**, cada uno con su cadena, sus mandos, su captura, su pantalla y sus pedales.
-- **Hasta 4 escenas por preset**: con una pisada cambian varios bloques a la vez, sin cortar las colas del delay ni la reverb.
-- **16 capturas NAM y 8 pantallas** guardadas en el pedal.
-- **Exportar e importar** presets en archivos, con sus capturas y pantallas dentro.
+- **Two parallel paths**, A and B, each with its level: an octave with fuzz on one and a clean amp on the other, for example.
+- **15 presets**, each with its chain, settings, capture, cabinet and footswitches.
+- **Up to 4 scenes per preset**: one press changes several blocks at once, without cutting off the delay's or the reverb's tails.
+- **16 NAM captures and 8 cabinets** kept in the pedal.
+- **Export and import** presets as files, with their captures and cabinets inside.
 
-![Dos caminos en paralelo](docs/img/editor-paralelo.png)
+![Two parallel paths](docs/img/editor-parallel.png)
 
-### En el pedal
+### On the pedal
 
-- **Cuatro pedales configurables** (A–D), con toque, doble toque, pulsación larga o momentáneo: encender un bloque, cambiar de preset o
-  de escena, mute, tap tempo o afinador.
-- **Knob 1**: volumen general. **Knobs 2 a 15**: lo que elijas para cada preset.
-- **Afinador**, desde 30 Hz (el Si grave de un bajo de 5 cuerdas), con la nota en la pantalla y las luces en rojo o verde.
-- **Luces a elegir**: animaciones de los knobs, y modo, brillo y color de los aros.
+- **Four configurable footswitches** (A–D), with tap, double tap, long press or momentary: switch a block, change preset or scene,
+  mute, tap tempo or tuner.
+- **Knob 1**: master volume. **Knobs 2 to 15**: whatever you choose, for each preset.
+- **Tuner**, from 30 Hz (the low B of a 5-string bass), with the note on the display and the lights in red or green.
+- **Lights to choose**: animations for the knobs, and mode, brightness and colour of the footswitch rings.
 
 ### Editor
 
-- En el navegador, en una aplicación de escritorio o en el móvil por Bluetooth. En español y en inglés.
-- Enseña la CPU y la memoria que gasta cada bloque, y el nivel de entrada y salida del que tengas abierto.
+- In the browser, as a desktop app, or on a phone over Bluetooth. In English and Spanish.
+- It shows the CPU and memory each block takes, and the level in and out of the one you have open.
 
-![El ecualizador, con el espectro de la señal](docs/img/editor-ecualizador.png)
+![The equalizer, with the signal's spectrum](docs/img/editor-equalizer.png)
 
-### Lo que no hace
+### What it does not do
 
-- No es una interfaz de audio USB: por USB solo van los mensajes del editor.
-- No cambia de preset con mensajes MIDI (Program Change) de otro equipo.
-- El audio del pedal va a 44,1 kHz. Las capturas NAM de 48 kHz se convierten dentro de su bloque.
-- El Tank-B **v1** y otros pedales de M-VAVE no son compatibles con este firmware.
+- It is not a USB audio interface: only the editor's messages go over USB.
+- It does not change preset on MIDI messages (Program Change) from other gear.
+- The pedal's audio runs at 44.1 kHz. NAM captures made at 48 kHz are converted inside their block.
+- The Tank-B **v1** and M-VAVE's other pedals cannot run this firmware.
 
-## Instalar
+## Install
 
-### Antes de empezar
+### Before you start
 
-- Un Tank-G **v2** o un Tank-B **v2**, y solo ese pedal conectado.
-- Un cable USB **de datos**; los que solo cargan no sirven.
-- Baja el volumen del amplificador o quítate los auriculares.
-- Cierra el editor y cualquier programa que use el MIDI del pedal.
-- Si lleva UltraRig, vuelve antes al firmware de fábrica con su propio instalador: UltraRig no deja entrar en el modo de instalación.
+- A Tank-G **v2** or a Tank-B **v2**, and only that pedal connected.
+- A USB **data** cable; charge-only cables do not work.
+- Turn the amplifier down or take your headphones off.
+- Close the editor and any program that uses the pedal's MIDI.
+- If it runs UltraRig, go back to the factory firmware with UltraRig's own installer first: UltraRig does not let the pedal enter
+  install mode.
 
-### Con el instalador (recomendado)
+### With the installer (recommended)
 
-1. Descarga el tuyo de [Releases](https://github.com/hellmer/tankg-fw/releases):
+1. Download yours from [Releases](https://github.com/hellmer/TankRig/releases):
 
-   | Sistema | Archivo | Cómo abrirlo |
+   | System | File | How to open it |
    |---|---|---|
-   | Linux (x86-64) | `TankFX-Installer-…-linux-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y ábrelo |
-   | Windows (x64) | `TankFX-Installer-…-win-x64.zip` | Descomprímelo y abre `Tank FX Installer.exe`. Si SmartScreen avisa: «Más información», «Ejecutar de todas formas» |
-   | macOS (Apple silicon) | `TankFX-Installer-…-mac-arm64.zip` | Descomprímelo y ábrelo. Si no te deja: Ajustes del Sistema, Privacidad y seguridad, «Abrir igualmente» |
-   | macOS (Intel) | `TankFX-Installer-…-mac-x64.zip` | Igual |
+   | Linux (x86-64) | `TankRig-Installer-…-linux-x86_64.AppImage` | Make it executable (`chmod +x`) and open it |
+   | Windows (x64) | `TankRig-Installer-…-win-x64.zip` | Unzip it and open `TankRig Installer.exe`. If SmartScreen warns you: “More info”, “Run anyway” |
+   | macOS (Apple silicon) | `TankRig-Installer-…-mac-arm64.zip` | Unzip it and open it. If macOS blocks it: System Settings, Privacy & Security, “Open Anyway” |
+   | macOS (Intel) | `TankRig-Installer-…-mac-x64.zip` | The same |
 
-   Los paquetes no llevan firma de desarrollador, por eso avisa el sistema. **En Windows y macOS aún no se ha probado.**
-2. Conecta el pedal por USB. El programa reconoce cuál es.
-3. Pulsa **Instalar Tank FX** y acepta el permiso que pida el sistema. Si Windows ofrece formatear un disco, pulsa «Cancelar»; si
-   macOS dice que no puede leer un disco, «Ignorar». Es el pedal en modo de instalación.
-4. No lo desenchufes hasta que termine. Antes de escribir guarda la copia de fábrica en `Documentos/Tank FX`.
-5. **Copia ese archivo también en otro sitio.** Es solo de ese pedal: no lo uses en otro.
+   The packages carry no developer signature, hence the warnings. **On Windows and macOS it has not been tried yet.**
+2. Connect the pedal over USB. The program recognises which one it is.
+3. Press **Install TankRig** and accept the permission your system asks for. If Windows offers to format a disk, press “Cancel”; if
+   macOS says it cannot read a disk, “Ignore”. That is the pedal in install mode.
+4. Do not unplug it until it finishes. Before writing, it saves the factory backup in the `TankRig` folder of your Documents.
+5. **Copy that file somewhere else too.** It belongs to that pedal alone: do not use it on another.
 
-![El instalador, con un Tank-G v2 encontrado](docs/img/instalador.png)
+![The installer, with a Tank-G v2 found](docs/img/installer.png)
 
-Más detalle: [docs/INSTALADOR.md](docs/INSTALADOR.md).
+More detail: [docs/INSTALLER.md](docs/INSTALLER.md).
 
-### Desde la terminal (Linux)
+### From the terminal (Linux)
 
-Hace falta el firmware [compilado](#compilar). Los comandos se ejecutan en la carpeta del repositorio.
+You need the firmware [built](#build). Run the commands in the repository's folder.
 
-1. Dependencias. Arch y derivadas: `sudo pacman -S --needed python-yaml python-crcmod alsa-utils`. Debian y Ubuntu:
+1. Dependencies. Arch and derivatives: `sudo pacman -S --needed python-yaml python-crcmod alsa-utils`. Debian and Ubuntu:
    `sudo apt install python3-yaml python3-crcmod alsa-utils`.
-2. Permiso para el pedal, una sola vez:
+2. Access to the pedal, once:
 
    ```
    printf '%s\n' 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="4c4a", TAG+="uaccess"' \
        'SUBSYSTEMS=="usb", ATTRS{idVendor}=="3654", TAG+="uaccess"' \
-       'SUBSYSTEMS=="usb", ATTRS{idVendor}=="1209", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-tankg.rules
+       'SUBSYSTEMS=="usb", ATTRS{idVendor}=="1209", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-tankrig.rules
    sudo udevadm control --reload-rules; sudo udevadm trigger
    sudo modprobe sg
    ```
-3. Pasa el pedal al modo de instalación y guarda la copia de fábrica:
+3. Put the pedal in install mode and save the factory backup:
 
    ```
    python3 tools/gx_softkey.py
-   python3 tools/gx_flash.py backup copia_de_fabrica.bin
+   python3 tools/gx_flash.py backup factory_backup.bin
    ```
 
-   Si no encuentra el pedal, mira su número con `amidi -l` e indícalo: `python3 tools/gx_softkey.py --port /dev/snd/midiC1D0`.
-4. Instala, con el pedal aún en ese modo. Para el Tank-G:
+   If it does not find the pedal, look up its number with `amidi -l` and pass it: `python3 tools/gx_softkey.py --port /dev/snd/midiC1D0`.
+4. The backup restarts the pedal, so put it back in install mode and install. For the Tank-G:
 
    ```
-   python3 tools/gx_flash.py install build/tankg_fx/tankg_fx.bin copia_de_fabrica.bin
+   python3 tools/gx_softkey.py
+   python3 tools/gx_flash.py install build/tankg_fx/tankg_fx.bin factory_backup.bin
    ```
 
-   Para el Tank-B:
+   For the Tank-B:
 
    ```
-   python3 tools/gx_flash.py install build/tankg_fx-tankb/tankg_fx-tankb.bin copia_de_fabrica.bin
+   python3 tools/gx_softkey.py
+   python3 tools/gx_flash.py install build/tankg_fx-tankb/tankg_fx-tankb.bin factory_backup.bin
    ```
 
-   Usa siempre la copia de ese mismo pedal. El programa escribe, comprueba lo escrito y reinicia el pedal.
+   Always use that same pedal's backup. The program writes, checks what it wrote and restarts the pedal.
 
-## Primeros pasos
+## First steps
 
-### 1. Abre el editor
+### 1. Open the editor
 
-- **En el navegador**: Chrome, Chromium o Edge (Firefox y Safari no sirven). En la carpeta del repositorio,
-  `python3 -m http.server 8000 --bind 127.0.0.1 -d tools/editor`, y abre <http://localhost:8000/>.
-- **Aplicación de escritorio**: se crea con `npm ci` y `npm run dist` en `desktop/`
-  ([cómo](docs/EDITOR.md#aplicación-de-escritorio)).
-- **En el móvil**: por Bluetooth, con la página en una dirección `https://`. En Android, con Chrome; en iPhone, con la app gratuita Bluefy
-  ([cómo](docs/EDITOR.md#bluetooth)).
+- **In the browser**: <https://hellmer.github.io/TankRig/>, in Chrome, Chromium or Edge (Firefox and Safari do not work).
+- **On a phone**: the same address, over Bluetooth. On Android, with Chrome; on iPhone, with the free app Bluefy
+  ([how](docs/EDITOR.md#bluetooth)).
+- **Desktop app**: made with `npm ci` and `npm run dist` in `desktop/` ([how](docs/EDITOR.md#desktop-app)).
 
-Pulsa **Conectar** y acepta el permiso de MIDI.
+Press **Connect** and accept the MIDI permission.
 
-### 2. Monta tu sonido
+### 2. Build your sound
 
-1. En **Cadena**, añade bloques con un clic y arrástralos para ordenarlos.
-2. Para un ampli, carga un `.nam` en **Capturas** y añade el bloque NAM. Si la captura es solo del ampli, carga una IR en
-   **Pantallas** y pon el bloque Pantalla detrás.
-3. En **Pedales** y **Knobs**, elige qué hace cada uno.
-4. Pulsa **Guardar**. Lo que no guardes en un preset se pierde al apagar.
+1. In **Chain**, add blocks with a click and drag them to order them.
+2. For an amp, load a `.nam` in **Captures** and add the NAM block. If the capture is of the amp alone, load an IR in **Cabinets** and
+   put the Cabinet block after it.
+3. In **Footswitches** and **Knobs**, choose what each one does.
+4. Press **Save**. What you do not save in a preset is lost at power-off.
 
-### 3. Los mandos, recién instalado
+### 3. The controls, freshly installed
 
-| Mando | Función |
+| Control | Function |
 |---|---|
-| Knob 1 | Volumen general |
-| Knobs 2 a 15 | Nada, hasta que les des una función |
-| Pedal A | Overdrive |
-| Pedal B | Delay |
-| Pedal C | Reverb |
-| Pedal D | Mute |
+| Knob 1 | Master volume |
+| Knobs 2 to 15 | Nothing, until you give them a function |
+| Footswitch A | Overdrive |
+| Footswitch B | Delay |
+| Footswitch C | Reverb |
+| Footswitch D | Mute |
 
-El manual del editor, sección por sección: [docs/EDITOR.md](docs/EDITOR.md).
+The editor's manual, section by section: [docs/EDITOR.md](docs/EDITOR.md).
 
-## Actualizar
+## Update
 
-Abre el instalador de la versión nueva y pulsa **Actualizar Tank FX**, o repite el paso 4 de la terminal tras
-`python3 tools/gx_softkey.py`. Los presets, las capturas y las pantallas se conservan. Un firmware más antiguo no lee los presets
-guardados con uno más nuevo; expórtalos antes si vas a probar versiones.
+Open the new version's installer and press **Update TankRig**, or repeat step 4 of the
+terminal with the new firmware. Presets, captures and cabinets are kept. Older firmware does not read presets saved with newer
+firmware; export them first if you are going to try versions.
 
-## Volver al firmware de fábrica
+## Go back to the factory firmware
 
-**Borra los presets, las capturas y las pantallas del pedal**: expórtalos antes desde el editor si los quieres.
+**This erases the pedal's presets, captures and cabinets**: export them from the editor first if you want them.
 
-- Con el instalador: **Volver al firmware de fábrica**, y elige la copia de ese pedal.
-- Desde la terminal: `python3 tools/gx_softkey.py` y después `python3 tools/gx_flash.py restore copia_de_fabrica.bin`.
+- With the installer: **Go back to the factory firmware**, and choose that pedal's backup.
+- From the terminal: `python3 tools/gx_softkey.py`, then `python3 tools/gx_flash.py restore factory_backup.bin`.
 
-## Problemas frecuentes
+## Troubleshooting
 
-| Qué pasa | Qué hacer |
+| What happens | What to do |
 |---|---|
-| No aparece el pedal | Prueba otro cable, de datos, y enchúfalo directamente al ordenador, sin concentrador USB |
-| El MIDI está ocupado | Cierra el editor y los demás programas de audio. Solo uno puede usar el pedal a la vez |
-| La instalación se corta a mitad | No desenchufes el pedal y vuelve a escribir. Si ya lo has desenchufado, enchúfalo y prueba otra vez con el instalador |
-| `gx_flash.py` no encuentra el pedal | Ejecuta `sudo modprobe sg` y repite `gx_softkey.py` |
-| El editor avisa de que el pedal se quedaba sin CPU | Quita bloques o apaga «Correr a 48 kHz» en NAM |
-| Un bloque no se puede añadir | No queda memoria: quita otro de la cadena |
+| The pedal does not show up | Try another cable, a data one, and plug it straight into the computer, without a USB hub |
+| The MIDI port is busy | Close the editor and other audio programs. Only one can use the pedal at a time |
+| The installation stops halfway | Do not unplug the pedal, and write again. If you already have, plug it back in and try again with the installer |
+| `gx_flash.py` does not find the pedal | Run `sudo modprobe sg` and `gx_softkey.py` again |
+| The editor says the pedal was running out of CPU | Remove blocks or switch off “Run at 48 kHz” in NAM |
+| A block cannot be added | There is no memory left: remove another from the chain |
 
-## Estado
+## Status
 
-Proyecto en desarrollo, probado en una unidad de cada pedal.
+In development, tried on one unit of each pedal.
 
-| Parte | Estado |
+| Part | Status |
 |---|---|
-| Tank-G v2 y Tank-B v2 | `tankg_fx` instalado y funcionando |
-| CPU de los efectos | Medida en el pedal ([docs/OPTIMIZACION.md](docs/OPTIMIZACION.md)) |
-| Sonido | Pendiente de valorar de oído en buena parte de los bloques, los más nuevos sobre todo |
-| Copia de fábrica y vuelta a ella | Probadas desde la terminal en un Tank-G, en Linux; en el Tank-B, solo la copia |
-| Instalador | Probado desde Linux en los dos pedales, al actualizar; falta probarlo desde el firmware de fábrica y para volver a él, y en Windows y macOS |
+| Tank-G v2 and Tank-B v2 | Installed and running |
+| CPU of the effects | Measured on the pedal ([docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)) |
+| Sound | Many of the blocks, above all the newest, still have to be judged by ear |
+| Factory backup and going back to it | Tried from the terminal on a Tank-G, on Linux; on the Tank-B, only the backup |
+| Installer | Tried from Linux on both pedals, updating; still to be tried from the factory firmware, going back to it, and on Windows and macOS |
 
-Función por función: [docs/FUNCIONES.md](docs/FUNCIONES.md). Cambios: [CHANGELOG.md](CHANGELOG.md).
+Feature by feature: [docs/FEATURES.md](docs/FEATURES.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
-## Compilar
+## Build
 
-Linux x86-64 (en macOS, `build.sh` usa Docker como en GalaxiaSDK):
+Linux x86-64 (on macOS, `build.sh` uses Docker, as in GalaxiaSDK):
 
 ```
-git clone --recurse-submodules https://github.com/hellmer/tankg-fw.git
-cd tankg-fw
+git clone --recurse-submodules https://github.com/hellmer/TankRig.git
+cd TankRig
 tools/get_toolchain.sh                                                      # -> ~/.jieli/toolchain
 JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_fx                      # Tank-G
 env BOARD=tankb JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh tankg_fx      # Tank-B
 ```
 
-Salen en `build/tankg_fx/tankg_fx.bin` y `build/tankg_fx-tankb/tankg_fx-tankb.bin`. Los paquetes del instalador:
-[docs/INSTALADOR.md](docs/INSTALADOR.md#crear-los-paquetes).
+They come out in `build/tankg_fx/tankg_fx.bin` and `build/tankg_fx-tankb/tankg_fx-tankb.bin` (`tankg_fx` is the firmware's name in the
+code, for both pedals). The installer's packages: [docs/INSTALLER.md](docs/INSTALLER.md#making-the-packages).
 
-| Carpeta | Qué hay |
+| Folder | What is in it |
 |---|---|
-| `examples/tankg_fx/` | El multiefectos |
-| `tools/editor/`, `desktop/` | El editor y su aplicación de escritorio |
-| `installer/` | El instalador |
-| `boards/`, `runtime/`, `bt/` | Las placas, el arranque y el USB, y el Bluetooth |
-| `tools/` | Copia, instalación y generadores de tablas |
-| `tests/` | Pruebas en el ordenador, con un pedal simulado |
+| `examples/tankg_fx/` | The multi-effects |
+| `tools/editor/`, `desktop/` | The editor and its desktop app |
+| `installer/` | The installer |
+| `boards/`, `runtime/`, `bt/` | The boards, start-up and USB, and Bluetooth |
+| `tools/` | Backup, installation and table generators |
+| `tests/` | Tests on the computer, with a simulated pedal |
 
-El proyecto parte de [GalaxiaSDK](https://github.com/dhilowitz/GalaxiaSDK) `60820d5`, el SDK no oficial de David Hilowitz para el pedal
-M-VAVE Galaxia, que usa el mismo chip, sobre [felucca-bsp](https://github.com/hugelton/felucca-bsp). Su documentación original está en
+The project starts from [GalaxiaSDK](https://github.com/dhilowitz/GalaxiaSDK) `60820d5`, David Hilowitz's unofficial SDK for the M-VAVE
+Galaxia pedal, which has the same chip, on top of [felucca-bsp](https://github.com/hugelton/felucca-bsp). Its original documentation is in
 [docs/GALAXIA_SDK_README.md](docs/GALAXIA_SDK_README.md).
 
-## Documentación
+## Documentation
 
-- [EDITOR.md](docs/EDITOR.md): manual del editor y protocolo MIDI.
-- [INSTALADOR.md](docs/INSTALADOR.md): qué hace el instalador, paso a paso.
-- [FUNCIONES.md](docs/FUNCIONES.md): qué hay, qué falta y qué está probado.
-- [OPTIMIZACION.md](docs/OPTIMIZACION.md): CPU y memoria de cada bloque.
-- [TANKG.md](docs/TANKG.md) y [TANKB.md](docs/TANKB.md): notas de cada pedal (chip, pines, flash).
+- [EDITOR.md](docs/EDITOR.md): the editor's manual and the MIDI protocol.
+- [INSTALLER.md](docs/INSTALLER.md): what the installer does, step by step.
+- [FEATURES.md](docs/FEATURES.md): what there is, what is missing and what has been tried.
+- [OPTIMIZATION.md](docs/OPTIMIZATION.md): CPU and memory of each block.
+- [TANKG.md](docs/TANKG.md) and [TANKB.md](docs/TANKB.md): notes on each pedal (chip, pins, flash).
 
-## Créditos
+## Credits
 
-- [TOTEMui](https://totem.iltim.as), de Iltimas Doha: el aspecto y los mandos del editor.
-- [Departure Mono](https://departuremono.com), de Helena Zhang: la letra.
-- [Svelte](https://svelte.dev), de los Svelte Contributors: lo que mueve los mandos de TOTEMui.
-- [GalaxiaSDK](https://github.com/dhilowitz/GalaxiaSDK), de David Hilowitz: la base del firmware, la reverb y el lo-fi.
-- [felucca-bsp](https://github.com/hugelton/felucca-bsp), de Leo Kuroshita, Charles Vestal y Kerem Kilic: el chip, el USB y el arranque.
-- [optimist](https://github.com/w0ts/optimist) y [fm1-base](https://github.com/charlesvestal/fm1-base), de Henri David y Charles Vestal: el Bluetooth del pedal.
-- [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool), de Andrey Grigoryev (kagaimiq): el modo de instalación del chip.
-- [MvaveFM1Unbricker](https://github.com/Quixotic7/MvaveFM1Unbricker), de Michael P Jones: cómo entrar en la memoria del pedal.
-- [FM-1-RE](https://github.com/AL-255/FM-1-RE), de AL-255: el estudio del FM-1, de la misma familia.
-- [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore), de Steven Atkinson: la forma de los modelos NAM.
-- [Audio EQ Cookbook](https://webaudio.github.io/Audio-EQ-Cookbook/audio-eq-cookbook.html), de Robert Bristow-Johnson: las fórmulas del ecualizador.
-- YIN, de Alain de Cheveigné y Hideki Kawahara: el método del afinador.
-- [ElectroSmash](https://www.electrosmash.com): los circuitos del Big Muff y del Tube Screamer, analizados.
-- [M-VAVE FM1 Open SDK](https://github.com/m-vave/fm1_open), de Andrey Grigoryev y M-VAVE: el formato de los paquetes de firmware.
+- [TOTEMui](https://totem.iltim.as), by Iltimas Doha: the editor's looks and controls.
+- [Departure Mono](https://departuremono.com), by Helena Zhang: the font.
+- [Svelte](https://svelte.dev), by the Svelte Contributors: what TOTEMui's controls run on.
+- [GalaxiaSDK](https://github.com/dhilowitz/GalaxiaSDK), by David Hilowitz: the firmware's base, the reverb and the lo-fi.
+- [felucca-bsp](https://github.com/hugelton/felucca-bsp), by Leo Kuroshita, Charles Vestal and Kerem Kilic: the chip, USB and start-up.
+- [optimist](https://github.com/w0ts/optimist) and [fm1-base](https://github.com/charlesvestal/fm1-base), by Henri David and Charles Vestal: the pedal's Bluetooth.
+- [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool), by Andrey Grigoryev (kagaimiq): the chip's install mode.
+- [MvaveFM1Unbricker](https://github.com/Quixotic7/MvaveFM1Unbricker), by Michael P Jones: how to get into the pedal's memory.
+- [FM-1-RE](https://github.com/AL-255/FM-1-RE), by AL-255: the study of the FM-1, of the same family.
+- [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore), by Steven Atkinson: the shape of the NAM models.
+- [Audio EQ Cookbook](https://webaudio.github.io/Audio-EQ-Cookbook/audio-eq-cookbook.html), by Robert Bristow-Johnson: the equalizer's formulas.
+- YIN, by Alain de Cheveigné and Hideki Kawahara: the tuner's method.
+- [ElectroSmash](https://www.electrosmash.com): the circuits of the Big Muff and the Tube Screamer, analysed.
+- [M-VAVE FM1 Open SDK](https://github.com/m-vave/fm1_open), by Andrey Grigoryev and M-VAVE: the format of the firmware packages.
 
-Las licencias y el detalle de qué se usa de cada uno, en [NOTICE](NOTICE). Los del editor salen también en su sección Sistema.
+The licences, and what is used from each, are in [NOTICE](NOTICE). The editor's own are also in its System section.
 
-## Licencia
+## Licence
 
-MPL-2.0, como GalaxiaSDK y felucca-bsp.
+MPL-2.0, like GalaxiaSDK and felucca-bsp.

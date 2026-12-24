@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- **The project is called TankRig** (it was tankg-fw), and so are the editor, the desktop application and the installer. The firmware's names over USB
+  and Bluetooth do not change, nor do presets and their files. The installer saves backups in `TankRig`, in your Documents, and still finds those in `Tank FX`.
+- **The editor is on the web**, <https://hellmer.github.io/TankRig/> (`tools/publish_editor.sh`), and the documentation is in English.
 - **The editor has a new look, made with [TOTEMui](https://totem.iltim.as)** (tried against the firmware's own code on a computer, not yet with a pedal): its
   knobs, faders, switches and meters, its pixel font and its colours; the blocks keep theirs, those of the pedal's rings. Everything is where it was and does what
   it did. The level in and out of a block is now two meters. The page is still one file that needs no network; its components are built by
   `tools/editor-ui`. Its «Sistema» section credits everyone the project builds on, with the licences of what the page carries.
-- **A guided installer for Linux, Windows and macOS** (`installer/`, `docs/INSTALADOR.md`; tried on both pedals from Linux; not yet run on Windows or macOS): it finds a
+- **A guided installer for Linux, Windows and macOS** (`installer/`, `docs/INSTALLER.md`; tried on both pedals from Linux; not yet run on Windows or macOS): it finds a
   Tank-G v2 or a Tank-B v2, keeps a backup of its flash, installs or updates `tankg_fx`, and goes back to the factory firmware. It reads which pedal
   it is from the flash and refuses another pedal's backup. In Spanish and English.
 - **A saturation block in `tankg_fx`, with five kinds** (measured on a Tank-G over USB, 5.5 % of a core whichever the kind; not yet heard): tape, triode, pentode, transformer and

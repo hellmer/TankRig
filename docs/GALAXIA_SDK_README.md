@@ -6,14 +6,14 @@ install and restore firmware over USB. No soldering, no programmer.
 
 > [!WARNING]
 > **Use at your own risk.** This is unofficial, experimental software, provided as is, with no
-> warranty of any kind (see sections 6 and 7 of the [licence](LICENSE)). Installing firmware that
+> warranty of any kind (see sections 6 and 7 of the [licence](../LICENSE)). Installing firmware that
 > M-VAVE did not write may void your pedal's warranty. It can leave your pedal not working, and while
 > every case met so far could be recovered over USB, that is not guaranteed. Firmware you build or
 > install can also produce loud or unexpected sound: keep the volume down and protect your ears and
 > speakers when trying something new. You alone are responsible for what you do with your pedal.
 >
 > Not affiliated with or endorsed by M-VAVE or JieLi. Product and company names belong to their
-> owners. **Back up your pedal before anything else** ([docs/INSTALL.md](docs/INSTALL.md)).
+> owners. **Back up your pedal before anything else** ([docs/INSTALL.md](INSTALL.md)).
 
 ## What you get
 
@@ -27,20 +27,20 @@ install and restore firmware over USB. No soldering, no programmer.
 | `examples/diag/` | Audio link check: a 1 kHz tone on the left output, the raw input words and buffer counters on the console. |
 | `loader/` | The update loader for updates over USB MIDI (felucca-bsp's, with the Galaxia's LED and names): `build/loader/ota.bin`. |
 | `tools/` | `gx_softkey.py` (into the bootloader), `gx_flash.py` (backup, install, restore, run), `jl_package.py` (the flash image), `gx_pkg.py` and `gx_update.py` (update packages, installed over USB MIDI; experimental), `gx_install_page.py` (an installer page with firmwares built in), `get_toolchain.sh`. |
-| `docs/` | [HARDWARE.md](docs/HARDWARE.md), [INSTALL.md](docs/INSTALL.md), and `installer/`, the [installer page](https://dhilowitz.github.io/GalaxiaSDK/): the examples, or M-VAVE's own firmware back, from Chrome or Edge (experimental). |
+| `docs/` | [HARDWARE.md](HARDWARE.md), [INSTALL.md](INSTALL.md), and `installer/`, the [installer page](https://dhilowitz.github.io/GalaxiaSDK/): the examples, or M-VAVE's own firmware back, from Chrome or Edge (experimental). |
 
 ## The hardware in short
 
 JieLi WL82 / AC791N family (pi32v2 CPU with a single-precision FPU), 1 MiB of flash, about 512 KiB of
 RAM, an external stereo converter at 44.1 kHz. With the runtime and USB, an effect has **about 410 KiB
 of RAM** for its buffers (the reverb example uses 116 KiB of it) and runs every 128 frames.
-The reverb example takes 13 % of the audio block. Details in [docs/HARDWARE.md](docs/HARDWARE.md).
+The reverb example takes 13 % of the audio block. Details in [docs/HARDWARE.md](HARDWARE.md).
 
 ### The Elemental Pro
 
 M-VAVE's Elemental Pro delay is the same hardware as the Galaxia, with a different firmware and different labels.
 Everything here works on it unchanged: Galaxia SDK firmware, the tools, and the installer page. Each knob, the selector
-and the footswitches do what they do on a Galaxia, whatever the Elemental Pro's own labels say. See [docs/HARDWARE.md](docs/HARDWARE.md#the-elemental-pro).
+and the footswitches do what they do on a Galaxia, whatever the Elemental Pro's own labels say. See [docs/HARDWARE.md](HARDWARE.md#the-elemental-pro).
 
 ## Build
 
@@ -59,7 +59,7 @@ JIELI_TOOLCHAIN=~/.jieli/toolchain ./build.sh reverb     # -> build/reverb/rever
 
 ## Install
 
-See [docs/INSTALL.md](docs/INSTALL.md) (Linux or macOS; on macOS `gx_flash.py` needs `sudo` and
+See [docs/INSTALL.md](INSTALL.md) (Linux or macOS; on macOS `gx_flash.py` needs `sudo` and
 libusb). In short, with the pedal on USB:
 
 ```
@@ -105,4 +105,4 @@ your bench, not for release. Get your own PID (free for open-source projects) an
 
 ## Licence and credits
 
-MPL-2.0 ([LICENSE](LICENSE)); see [NOTICE](NOTICE) for what this builds on and who to thank.
+MPL-2.0 ([LICENSE](../LICENSE)); see [NOTICE](../NOTICE) for what this builds on and who to thank.

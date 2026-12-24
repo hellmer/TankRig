@@ -1,349 +1,351 @@
-# Editor de la cadena de efectos
+# The effects chain's editor
 
-`tools/editor/index.html` es una página web que habla con el firmware `tankg_fx` por USB MIDI (Web MIDI)
-o por Bluetooth (Web Bluetooth, también desde un móvil: ver [Bluetooth](#bluetooth)). Sirve para:
-montar la cadena (hasta 8 bloques de 11: puerta de ruido, fuzz, ecualizador, antirresonancias, overdrive,
-delay, reverb, NAM, pantalla, pitch shifter y el lo-fi de GalaxiaSDK), ordenarla arrastrando o con las flechas,
-encender y apagar cada bloque, mover sus parámetros, el volumen general o el mute, usar el afinador, encender el
-segundo núcleo para NAM, guardar presets, capturas NAM y pantallas (IR) en el pedal y configurar los pedales. Lo que haces en el pedal (pedales A–D, knob 1) aparece en la
-página al momento. La idea de una página de control en el navegador es la de UltraRig; el código es propio (la licencia
-de UltraRig no permite reutilizar el suyo).
+`tools/editor/index.html` is a web page that talks to the `tankg_fx` firmware over USB MIDI (Web MIDI)
+or over Bluetooth (Web Bluetooth, from a phone too: see [Bluetooth](#bluetooth)). It is at <https://hellmer.github.io/TankRig/>. With it you
+build the chain (up to 8 of 14 blocks: noise gate, compressor, overdrive, Tube Screamer, saturation, fuzz, GalaxiaSDK's lo-fi, NAM, cabinet,
+equalizer, anti-resonance, pitch shifter, delay and reverb), order it by dragging or with the arrows,
+switch each block on and off, move its parameters, the master volume or the mute, use the tuner, turn on the
+second core for NAM, keep presets, NAM captures and cabinets (IRs) in the pedal and set up the footswitches. What you do on the pedal
+(footswitches A–D, the knobs) shows on the page at once. The idea of a control page in the browser is UltraRig's; the code is our own
+(UltraRig's licence does not allow reusing theirs).
 
-Vale para el Tank-G y el Tank-B: abajo pone con cuál está conectado. Con los dos enchufados a la vez se conecta a uno
-cualquiera, así que conviene dejar solo el que quieras editar. Los presets exportados de uno se importan en el otro.
+It serves the Tank-G and the Tank-B: the bottom line says which one it is connected to. With both plugged in at once it connects to
+either of them, so leave only the one you want to edit. Presets exported from one can be imported into the other.
 
-**Resonancias**: con el bloque Antirresonancias detrás del ampli o la pantalla, «Detectar resonancias» escucha 6 s de lo que
-toques (notas distintas, por todo el mástil) y marca hasta cuatro zonas, de 500 Hz a 8 kHz, que sobresalen siempre, sea cual sea la nota. «Escuchar» deja
-oír solo esa zona y «Cortar» pone un corte fijo ahí. A mano: «Escuchar una zona» y arrastrar por la gráfica. Los
-puntos de los cortes también se arrastran, y la rueda sobre uno cambia su ancho (Q). «Recuperar brillo» sube los agudos al final, después de los cortes. Los cortes se guardan en el preset, y cada escena tiene los suyos.
-El botón de «Automático» apaga los cortes automáticos (pone su profundidad a 0) y los vuelve a encender como estaban; los fijos siguen.
+**Resonances**: with the Anti-resonance block after the amp or the cabinet, “Find resonances” listens to 6 s of what you
+play (different notes, all over the neck) and marks up to four zones, from 500 Hz to 8 kHz, that always stand out, whatever the note. “Listen”
+lets only that zone through and “Cut it” puts a fixed cut there. By hand: “Listen to a zone” and drag over the graph. The
+cuts' points can be dragged too, and the wheel over one changes its width (Q). “Bring back brightness” raises the highs at the end, after the
+cuts. The cuts are saved in the preset, and each scene has its own.
+The “Automatic” button switches the automatic cuts off (it sets their depth to 0) and back on as they were; the fixed ones stay.
 
-Está separado en secciones: **Cadena** (la lista con todos los bloques a la izquierda; la cadena y los controles del bloque
-elegido a la derecha), **Presets**, **Capturas** (los modelos NAM), **Pantallas** (las IR), **Pedales**, **Knobs**, **Afinador** y **Sistema** (volumen, segundo
-núcleo y carga). Arriba quedan siempre el preset en uso, el volumen y el mute; abajo, la conexión, la CPU y la memoria.
+It is divided into sections: **Chain** (the list with all the blocks on the left; the chain and the chosen block's controls
+on the right), **Presets**, **Captures** (the NAM models), **Cabinets** (the IRs), **Footswitches**, **Knobs**, **Lights**, **Tuner** and
+**System** (volume, second core, hum remover and load). The preset in use, the volume and the mute are always at the top; the connection, the CPU
+and the memory, at the bottom.
 
-Un bloque de la lista se añade al final con un clic, o en un sitio concreto arrastrándolo. Los mandos se giran arrastrando
-arriba o abajo (con Mayús, más fino), con las flechas del teclado o, tras tocarlos, con la rueda; doble clic, valor inicial.
+A click on a block in the list adds it at the end; drag it to put it somewhere in particular. Turn the knobs by dragging
+up or down (with Shift, finer), with the keyboard's arrows or, once touched, with the wheel; double click, the initial value.
 
-En **Pedales**, cada pedal tiene tres listas (toque, doble toque y pulsación larga) y, aparte, la de **Momentáneo**: el bloque o
-el mute que cambia solo mientras lo pisas. Elegir algo ahí quita lo de las otras tres.
+In **Footswitches**, each one has three lists (tap, double tap and long press) and, apart, the **Momentary** one: the block or
+the mute that changes only while you hold it down. Choosing something there removes what the other three had.
 
-El idioma se elige abajo a la derecha: español o inglés (la primera vez, el del sistema; si no es español, inglés). La
-aplicación de escritorio cambia también su menú. Para añadir otro idioma: su tabla en `LANGS`, al principio del script de
-`tools/editor/index.html` (y la del menú en `MENU`, `desktop/main.js`); el test de `desktop/` dice qué textos le faltan.
+The language is chosen at the bottom right: English or Spanish (the first time, the system's; if it is not Spanish, English). The
+desktop app changes its menu too. To add another language: its table in `LANGS`, at the start of the script in
+`tools/editor/index.html` (and the menu's in `MENU`, `desktop/main.js`); the test in `desktop/` says which texts it lacks.
 
-Lo que no guardes en un preset se pierde al apagar (salvo la configuración de los pedales, que se guarda sola). Al
-encender vuelve el último preset cargado o guardado.
+What you do not save in a preset is lost at power-off (except the footswitches' configuration and the lights, which save themselves). At
+power-up the last preset loaded or saved comes back.
 
-## Escenas
+## Scenes
 
-Un preset puede tener hasta cuatro escenas: cuatro juegos de encendidos y mandos para la misma cadena. Con una pisada
-cambian varios bloques a la vez (de estrofa a estribillo, por ejemplo) sin cambiar de preset: no se carga nada, las colas del
-delay y la reverb siguen y los mandos van a su sitio sin saltos.
+A preset can have up to four scenes: four sets of switches and settings for the same chain. One press
+changes several blocks at once (from verse to chorus, say) without changing preset: nothing is loaded, the delay's and the
+reverb's tails carry on, and the settings move to their place without jumps.
 
-- La barra **Escena**, encima de la cadena, las enseña. **Añadir escena** crea una, copia de la que suena, y pasa a ella;
-  **Copiar a…** pone la que suena encima de otra, y **Borrar escena** borra la que suena.
-- Lo que tocas (en la página, con los pedales o con los knobs) cambia solo la escena en la que estás, y sigue ahí al
-  volver a ella. **Igual en todas las escenas**, en el panel de un bloque, pone sus valores en todas.
-- Cada escena guarda qué bloques están encendidos, todos sus mandos y los niveles y la fase de los dos caminos. Es común a
-  todas: la cadena, la captura NAM con sus 48 kHz, la pantalla (IR) y los pedales. El tap tempo cambia el tiempo en
-  todas, y usar otra captura pone su entrada y su salida en todas.
-- **Guardar** el preset guarda todas sus escenas. Al cargarlo suena la 1.
-- En **Pedales**, «Cambiar de escena» ofrece ir a la escena 1, 2, 3 o 4, a la siguiente o a la anterior (dan la vuelta). Son del
-  preset, como las acciones de los bloques. El aro del pedal tiene el color de su escena (1 verde, 2 ámbar, 3 azul, 4
-  magenta): fuerte si es la que suena, tenue si no, apagado si el preset no la tiene.
-- La pantalla del pedal enseña el número de la escena, con el punto encendido, algo más de un segundo; luego vuelve el del preset.
+- The **Scene** bar, above the chain, shows them. **Add scene** makes one, a copy of the one that is sounding, and goes to it;
+  **Copy to…** puts the one that is sounding over another, and **Delete scene** deletes the one that is sounding.
+- What you touch (on the page, with the footswitches or with the knobs) changes only the scene you are in, and is still there when you
+  come back to it. **Same in all scenes**, in a block's panel, puts its values in all of them.
+- Each scene keeps which blocks are on, all their settings and the two paths' levels and phase. Common to
+  all: the chain, the NAM capture with its 48 kHz, the cabinet (IR), and the footswitches. Tap tempo changes the time in
+  all of them, and using another capture sets its input and output in all of them.
+- **Save** saves the preset with all its scenes. When it is loaded, scene 1 sounds.
+- In **Footswitches**, “Change scene” offers going to scene 1, 2, 3 or 4, to the next or to the previous one (they wrap round). They belong
+  to the preset, like the blocks' actions. The footswitch's ring has its scene's colour (1 green, 2 amber, 3 blue, 4
+  magenta): bright if it is the one sounding, dim if not, off if the preset does not have it.
+- The pedal's display shows the scene's number, with the dot lit, for a little over a second; then the preset's comes back.
 
-El delay cambia de tiempo como al girar su knob: deslizando el tono, como una cinta.
+The delay changes its time as when its knob is turned: sliding the pitch, like a tape.
 
-**Al volver a un firmware sin escenas, sin el compresor, sin el Tube Screamer, sin la saturación o sin su rango**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
+**Going back to firmware without scenes, the compressor, the Tube Screamer, the saturation or its range**, presets saved with this one
+are not seen (earlier ones are). This one reads them all.
 
-## Knobs del pedal
+## The pedal's knobs
 
-En **Knobs** se elige qué mueve cada knob del 2 al 15: cualquier mando de un bloque, su encendido, o los niveles y la fase de los
-caminos en paralelo. Sin función no hacen nada; el 1 es siempre el volumen general. Al girar un knob, su recuadro se marca. En el
-panel de cada bloque, el mando que mueve un knob lleva su número (K2).
+In **Knobs** you choose what each knob from 2 to 15 moves: any setting of a block, its switch, or the levels and phase of the
+parallel paths. Without a function they do nothing; 1 is always the master volume. When you turn a knob, its box is marked. In each
+block's panel, the setting a knob moves carries its number (K2).
 
-- La asignación va con cada preset: hay que guardarlo para conservarla. Es la misma en todas sus escenas.
-- Al cargar un preset o cambiar de escena, el valor es el guardado: el knob lo toma cuando lo giras (algo más de un 1 %), y salta a
-  donde esté el knob. Si mueves ese mando en la página, el knob lo suelta hasta que lo vuelvas a girar.
-- Lo que mueves con un knob cambia la escena en uso, como lo que tocas en la página.
-- El ajuste de 48 kHz de NAM no se puede asignar: es de la captura.
+- The assignment goes with each preset: save it to keep it. It is the same in all its scenes.
+- When a preset loads or the scene changes, the value is the saved one: the knob takes it over when you turn it (a little over 1 %), and it
+  jumps to where the knob is. If you move that setting on the page, the knob lets go of it until you turn it again.
+- What you move with a knob changes the scene in use, like what you touch on the page.
+- NAM's 48 kHz setting cannot be assigned: it belongs to the capture.
 
-## Presets en archivos
+## Presets as files
 
-En **Presets**, **Exportar** guarda un preset en un archivo y **Exportar todos**, todos en uno. El archivo lleva los presets
-como están guardados en el pedal (los cambios sin guardar no) y, dentro, las capturas NAM y las pantallas que usan: sirve
-de copia de seguridad y para pasarlos a otro pedal. Exportar e importar no cambia lo que está sonando.
+In **Presets**, **Export** saves a preset to a file and **Export all**, all of them to one. The file carries the presets
+as they are stored in the pedal (not the unsaved changes) and, inside, the NAM captures and cabinets they use: it serves
+as a backup and to take them to another pedal. Exporting and importing do not change what is sounding.
 
-**Importar…** abre un archivo y enseña qué hará antes de escribir nada: a qué hueco va cada preset (el suyo de origen si está
-vacío, o el siguiente libre; se puede cambiar o dejar fuera), y sus capturas y pantallas. Las que el pedal ya tiene no se
-repiten, aunque estén en otro hueco o con otro nombre; las demás van a huecos libres, nunca encima de otra. Si no quedan, lo
-avisa, y el preset se importa sin ella. Un preset guardado solo se sustituye tras confirmarlo. Con varios presets, «Cada uno
-a su hueco de origen» los devuelve todos a su sitio, para restaurar una copia.
+**Import…** opens a file and shows what it will do before writing anything: which slot each preset goes to (its original one if it is
+empty, or the next free one; you can change it or leave it out), and its captures and cabinets. Those the pedal already has are not
+repeated, even if they are in another slot or under another name; the rest go to free slots, never over another. If there are none left, it
+says so, and the preset is imported without it. A stored preset is only replaced after you confirm it. With several presets, “Each
+to its original slot” puts them all back in their place, to restore a backup.
 
-Una captura o una pantalla solo va en el archivo si su bloque está en la cadena del preset. Los pedales que cambian de
-preset son los del pedal, como al cargar cualquier preset. En iPhone, el archivo se guarda con el botón
-**Guardar archivo**, que abre el menú de compartir.
+A capture or a cabinet only goes in the file if its block is in the preset's chain. The footswitches that change
+preset are the pedal's, as when loading any preset. On iPhone, the file is saved with the
+**Save file** button, which opens the share menu.
 
-El archivo (`.tankg.json`) es JSON: `format` (`tankg-fx-presets`), `version` (1), y las listas `presets` (`name`, `slot` de
-origen desde 1, `data`, y `capture` y `cabinet`: su lugar en las otras dos listas o `null`), `captures` y `cabinets` (`name` y
-`data`). `data` son los bytes de la flash (docs/TANKG.md) en base64, cada uno con su CRC-32, que comprueban el editor y el pedal.
+The file (`.tankg.json`) is JSON: `format` (`tankg-fx-presets`), `version` (1), and the lists `presets` (`name`, original `slot`
+from 1, `data`, and `capture` and `cabinet`: their place in the other two lists or `null`), `captures` and `cabinets` (`name` and
+`data`). `data` is the flash's bytes (docs/TANKG.md) in base64, each with its CRC-32, which the editor and the pedal check.
 
-## Dos caminos en paralelo
+## Two parallel paths
 
-La cadena puede ir en serie o partirse en dos caminos, A y B, que se mezclan después; por ejemplo, la octava con fuzz por
-uno y NAM limpio por el otro. **Dividir en paralelo** manda el bloque elegido por el camino A y deja el B con la señal
-limpia. Los bloques se reparten arrastrándolos o con los botones **Antes · A · B · Después** de su panel: los de «Antes» y
-«Después» siguen en serie. Cada camino tiene su nivel (−47,5 a +12 dB; de fábrica −6 dB, así dos caminos iguales suman lo mismo
-que uno) y el B se puede invertir de fase, por si los dos se restan. Cada bloque existe una sola vez, así que está en
-un camino o en el otro. Dividir solo cuesta la mezcla y 3 KiB de la reserva. Los presets lo guardan.
+The chain can run in series or split into two paths, A and B, that are mixed afterwards; for example, the octave with fuzz on
+one and a clean NAM on the other. **Split in parallel** sends the chosen block down path A and leaves B with the clean
+signal. Share out the blocks by dragging them or with the **Before · A · B · After** buttons in their panel: those in “Before” and
+“After” stay in series. Each path has its level (−47.5 to +12 dB; −6 dB from the start, so two equal paths add up to the same
+as one) and B's phase can be inverted, in case the two cancel. Each block exists only once, so it is on
+one path or on the other. Splitting costs only the mix and 3 KiB of the pool. Presets save it.
 
-NAM y el fuzz contestan un poco tarde (hasta 1,1 ms y 0,4 ms), y mezclados con el otro camino borrarían algunas frecuencias: el
-pedal retrasa lo justo el camino que va por delante (`tests/parallel_test.c` mide los retardos). El pitch no se iguala: a
-+12 llega unos 16 ms después, un retardo que cambia todo el rato, y toca otra nota, así que no se borra con la original.
+NAM and the fuzz answer a little late (up to 1.1 ms and 0.4 ms), and mixed with the other path they would cancel some frequencies: the
+pedal delays the path that is ahead by just enough (`tests/parallel_test.c` measures the delays). The pitch is not matched: at
++12 it comes some 16 ms later, a delay that changes all the time, and it plays another note, so it does not cancel with the original.
 
 ## Bluetooth
 
-El pedal se anuncia como «Tank-G» o «Tank-B», según cuál sea, con el servicio estándar de MIDI por Bluetooth LE y lleva los mismos mensajes que el
-USB. Probado en un pedal el 22 de diciembre de 2026; cargar capturas NAM por Bluetooth solo se ha
-probado con un pedal simulado.
+The pedal advertises itself as “Tank-G” or “Tank-B”, whichever it is, with the standard MIDI service over Bluetooth LE, and carries the same
+messages as USB. Tried on a pedal on 22 December 2026; loading NAM captures over Bluetooth has only been
+tried with a simulated pedal.
 
-- **iPhone o iPad**: Safari no tiene Web Bluetooth. Instala [Bluefy](https://apps.apple.com/app/id1492822055) (gratis) y abre
-  en ella la página desde una dirección `https://`; una copia abierta como archivo o desde un `http://` de la red de casa
-  no puede usar Bluetooth. Pulsa **Conectar por Bluetooth** y elige «Tank-G» o «Tank-B». No hay que enlazarlo antes en Ajustes.
-- **Dirección `https://`**: vale cualquier alojamiento de páginas estáticas; solo hace falta `index.html`. Para probar,
-  [Cloudflare Drop](https://cloudflare.com/drop) (se suelta un `.zip` con `index.html`; dura una hora sin cuenta y se queda
-  fija al reclamarla con una cuenta gratuita).
-- **Android y ordenador**: Chrome o Edge, igual, si el equipo tiene Bluetooth. La aplicación de escritorio sigue solo por USB.
-- La página vuelve a conectar sola si se corta. Cargar una captura NAM es más lento que por USB.
-- **Sin clave**: quien esté cerca y conozca la página puede conectarse, de uno en uno. En la consola, `b` + Intro apaga o
-  enciende el Bluetooth hasta el próximo arranque.
-- **USB y Bluetooth a la vez**: el pedal contesta al último editor que ha enviado algo, y al cambiar le manda el estado
-  entero. El otro no se entera de los cambios hasta que se usa.
+- **iPhone or iPad**: Safari has no Web Bluetooth. Install [Bluefy](https://apps.apple.com/app/id1492822055) (free) and open
+  <https://hellmer.github.io/TankRig/> in it; a copy opened as a file or from an `http://` address on the home network
+  cannot use Bluetooth. Press **Bluetooth** and choose “Tank-G” or “Tank-B”. There is no need to pair it in Settings first.
+- **Your own copy**: any static hosting with `https://` will do; only `index.html` is needed.
+- **Android and computer**: Chrome or Edge, the same way, if the device has Bluetooth. The desktop app is still USB only.
+- The page reconnects by itself if the connection drops. Loading a NAM capture is slower than over USB.
+- **No password**: whoever is near and knows the page can connect, one at a time. In the console, `b` + Enter turns
+  Bluetooth off or on until the next start.
+- **USB and Bluetooth at once**: the pedal answers the last editor that sent something, and on changing sends it the whole
+  state. The other one does not hear about the changes until it is used.
 
-## Afinador
+## Tuner
 
-Sección **Afinador** (o un pedal con la acción «Afinador»). Mientras está encendido la salida queda en silencio, el
-pedal enseña la nota en su pantalla, pone los aros de los pedales y el piloto en rojo si está lejos y en verde si está afinada,
-enciende un solo LED de los knobs, el de la posición actual, con su color fijo (afinada, todos apagados), y
-manda la frecuencia de la nota cada 40 ms; la página la convierte en nota y cents (La4 = 440 Hz). Detecta de 30
-Hz (Si grave de un bajo de 5 cuerdas) a 1,4 kHz con YIN sobre la entrada a media frecuencia de muestreo. En el
-ordenador, con señales sintéticas: error de ±0,2 cents de 31 a 660 Hz, −1,8 cents a 1320 Hz.
+The **Tuner** section (or a footswitch with the “Tuner” action). While it is on the output is silent, the
+pedal shows the note on its display, turns the footswitch rings and the indicator red if it is far off and green if it is in tune,
+lights a single knob LED, the one at the current position, in its fixed colour (in tune, all off), and
+sends the note's frequency every 40 ms; the page turns it into note and cents (A4 = 440 Hz). It detects from 30
+Hz (the low B of a 5-string bass) to 1.4 kHz with YIN on the input at half the sample rate. On the
+computer, with synthetic signals: ±0.2 cents of error from 31 to 660 Hz, −1.8 cents at 1320 Hz.
 
-## Efectos de GalaxiaSDK
+## GalaxiaSDK's effects
 
-Ocho efectos de `examples/multifx` de GalaxiaSDK (MPL-2.0, David Hilowitz), copiados sin cambios (`fx_m_*.c`) y
-puestos como bloques: cada uno con sus cuatro knobs y una mezcla (el seco a tope hasta la mitad mientras entra el
-efecto, luego el seco baja, como en GalaxiaSDK). Comprobado en el ordenador: con el bloque encendido la salida es
-idéntica bit a bit a la de GalaxiaSDK con los mismos knobs. Lo que añade el bloque (`fx_mfx.c`), para la CPU y la
-memoria: apagado, deja de calcularse en cuanto se ha desvanecido; encendido y con la mezcla al máximo solo se calcula
-el efecto; solo ocupa memoria mientras está en la cadena; y no convierte la señal en estéreo, así que lo que va detrás
-sigue calculando un solo canal.
+The lo-fi is that of GalaxiaSDK's `examples/multifx` (MPL-2.0, David Hilowitz), copied unchanged (`fx_m_lofi.c`) and
+made into a block: its four knobs and a mix (the dry signal stays full up to halfway while the
+effect comes in, then the dry goes down, as in GalaxiaSDK). Checked on the computer: with the block on, the output is
+identical bit for bit to GalaxiaSDK's with the same knobs. What the block adds (`fx_mfx.c`), for CPU and
+memory: off, it stops being computed as soon as it has faded; on and with the mix fully up only the
+effect is computed; it takes memory only while it is in the chain; and it does not turn the signal into stereo, so what comes after it
+still computes a single channel.
 
-## Segundo núcleo
+## Second core
 
-El AC791N tiene dos núcleos. Con **Segundo núcleo para NAM** (en Sistema) el bloque NAM reparte su trabajo: el segundo
-núcleo calcula la primera mitad de las capas de un trozo de 32 muestras mientras el primero calcula la segunda mitad
-del trozo anterior. La salida es idéntica bit a bit (comprobado en el ordenador, también con un hilo real haciendo de
-segundo núcleo). Cada bloque de audio termina el último trozo del anterior, así que los dos núcleos trabajan a la vez
-todo el tiempo; a cambio, con dos núcleos NAM va 32 muestras (0,73 ms) tarde (al cambiar de uno a dos, NAM vuelve a
-entrar desde el silencio). En algunas unidades de esta familia de chips el segundo núcleo lee mal la RAM
-compartida bajo carga: el firmware lo vigila y, si falla, lo retira y sigue con un núcleo hasta apagar (el medidor dice
-«no disponible»). Viene encendido. Medido en un Tank-G v2: 10 minutos con NAM a 48 kHz sin un solo fallo.
+The AC791N has two cores. With **Second core for NAM** (in System) the NAM block splits its work: the second
+core computes the first half of the layers of a 32-sample piece while the first computes the second half
+of the previous piece. The output is identical bit for bit (checked on the computer, also with a real thread acting as the
+second core). Each audio block finishes the previous one's last piece, so the two cores work at once
+all the time; in exchange, on two cores NAM runs 32 samples (0.73 ms) late (when going from one to two, NAM comes back
+in from silence). On some units of this chip family the second core misreads the shared RAM
+under load: the firmware watches it and, if it fails, retires it and carries on with one core until power-off (the meter says
+“not available”). It comes switched on. Measured on a Tank-G v2: 10 minutes with NAM at 48 kHz without a single failure.
 
 ## NAM
 
-Botón **Cargar archivo .nam…** en la sección Capturas. Vale un `.nam` de A2 (como los de TONE3000: lleva dentro A2 Lite y A2
-Full, y se usa el Lite, de 3 canales) o un WaveNet suelto con la forma A2 Lite. La página comprueba la forma (23 capas,
-núcleos y dilataciones de A2, 1871 pesos) antes de enviarlo, y ajusta la salida para dejar el modelo a unos −18 dBFS
-según su `loudness`, como el normalizado del plugin de NAM.
+The **Load a .nam file…** button, in the Captures section. It takes an A2 `.nam` (like TONE3000's: they carry A2 Lite and A2
+Full inside, and the Lite, of 3 channels, is used) or a lone WaveNet with the A2 Lite shape. The page checks the shape (23 layers,
+A2's kernels and dilations, 1871 weights) before sending it, and sets the output to leave the model at about −18 dBFS
+according to its `loudness`, like the NAM plugin's normalisation.
 
-El pedal funciona a 44,1 kHz y las capturas suelen ser de 48 kHz. Corrida tal cual, una captura de 48 kHz suena con
-toda su ecualización un 8 % más grave (casi semitono y medio). Con **Correr a 48 kHz** (se activa solo si el `.nam`
-dice 48 kHz) el bloque remuestrea a 48 kHz, corre el modelo ahí y vuelve a 44,1 kHz (`fx_resample.c`: sinc con
-ventana, plano hasta 15 kHz, −0,3 dB a 15 kHz, residuo por debajo de −50 dB, 0,4 ms de retardo). En el pedal
-sube la carga total unos 8 puntos (45 % → 53 %), así que pide el segundo núcleo: con uno solo no cabe.
+The pedal runs at 44.1 kHz and captures are usually made at 48 kHz. Run as it is, a 48 kHz capture sounds with
+its whole equalisation 8 % lower (almost a semitone and a half). With **Run at 48 kHz** (it comes on by itself if the `.nam`
+says 48 kHz) the block resamples to 48 kHz, runs the model there and goes back to 44.1 kHz (`fx_resample.c`: windowed
+sinc, flat up to 15 kHz, −0.3 dB at 15 kHz, residue below −50 dB, 0.4 ms of delay). On the pedal
+it raises the total load by some 8 points (45 % → 53 %), so it asks for the second core: with one alone it does not fit.
 
-El motor (`examples/tankg_fx/fx_nam.c`) es código nuevo en C que sigue la forma y el orden de pesos de `a2_fast` de
-NeuralAmpModelerCore (MIT). Comprobado en el ordenador contra una implementación de referencia: error máximo 3·10⁻⁷.
+The engine (`examples/tankg_fx/fx_nam.c`) is new C code that follows the shape and weight order of
+NeuralAmpModelerCore's `a2_fast` (MIT). Checked on the computer against a reference implementation: maximum error 3·10⁻⁷.
 
-## Pantallas (IR)
+## Cabinets (IR)
 
-En la sección **Pantallas**, **Cargar archivos .wav…** guarda una o varias respuestas de altavoz en los huecos libres (hay
-8); «Cargar aquí» y «Sustituir» eligen el hueco. La última que se carga queda en uso, y suena si el bloque
-**Pantalla** está en la cadena y encendido. Cada preset recuerda la suya. El sitio normal del bloque es detrás de NAM (con
-una captura solo de ampli, no una que ya lleve pantalla) o del fuzz, y antes de la reverb: trabaja en mono.
+In the **Cabinets** section, **Load .wav files…** saves one or several speaker responses in the free slots (there are
+8); “Load here” and “Replace” choose the slot. The last one loaded stays in use, and sounds if the
+**Cabinet** block is in the chain and on. Each preset remembers its own. The block's normal place is after NAM (with
+a capture of the amp alone, not one that already includes a cabinet) or after the fuzz, and before the reverb: it works in mono.
 
-La página prepara cada archivo: coge el primer canal (el izquierdo), quita el silencio inicial, que solo sería
-retardo, lo pasa a la frecuencia del pedal, lo corta en 93 ms (4096 muestras) con un fundido si es más largo y ajusta el
-nivel para que la media entre 100 Hz y 5 kHz sea 0 dB: así cambiar de pantalla no cambia el volumen. Vale PCM de 8, 16, 24
-y 32 bits y coma flotante de 32 y 64, a cualquier frecuencia. Las cortas gastan menos CPU.
+The page prepares each file: it takes the first channel (the left), removes the silence at the start, which would only be
+delay, converts it to the pedal's sample rate, cuts it to 93 ms (4096 samples) with a fade if it is longer, and sets the
+level so that the average between 100 Hz and 5 kHz is 0 dB: that way changing cabinet does not change the volume. PCM of 8, 16, 24
+and 32 bits and floating point of 32 and 64, at any sample rate. Short ones take less CPU.
 
-Al instalar un firmware con `gx_flash.py`, las pantallas se conservan si el `gx_flash.py` es de esta versión o posterior; uno
-más antiguo las borra (los presets y las capturas no).
+When installing firmware with `gx_flash.py`, the cabinets are kept if `gx_flash.py` is from this version or later; an
+older one erases them (not the presets and captures).
 
 ## Pitch shifter
 
-Pensado para notas graves, hasta el Si de un bajo de 5 cuerdas (31 Hz). Suena una sola cabeza de lectura sobre una línea
-de retardo y solo se cambia a otra, en un fundido de 10 ms, cuando se le acaba la línea. El salto cae donde la señal más
-se parece a sí misma: no hay que adivinar la nota. Lee con un filtro de 16 tomas.
+Made with low notes in mind, down to the B of a 5-string bass (31 Hz). A single read head sounds over a delay
+line, and it only changes to another, in a 10 ms fade, when it runs out of line. The jump lands where the signal is most
+like itself: there is no need to guess the note. It reads with a 16-tap filter.
 
-En el ordenador (`tests/pitch_test.c` y tonos de prueba), lo que sobra en una nota suelta queda entre 50 y 75 dB por
-debajo hasta ±12 semitonos. Las quintas y cuartas también salen limpias, hasta la de Mi grave de un bajo (41 Hz): el
-salto llega a 55 ms, lo que tardan en repetirse. Un acorde de más notas no se repite nunca igual, y ningún empalme lo
-arregla del todo.
+On the computer (`tests/pitch_test.c` and test tones), what is left over in a single note stays between 50 and 75 dB
+below, up to ±12 semitones. Fifths and fourths come out clean too, down to a bass's low E (41 Hz): the
+jump reaches 55 ms, what they take to repeat. A chord of more notes never repeats exactly, and no splice
+fixes it entirely.
 
-Al subir de tono, cada trozo de sonido se lee más de una vez, y un ataque leído dos veces se oye doble. El pedal detecta
-cada ataque, retrocede antes de llegar a él y ya no salta por encima. En quintas muy rápidas puede escapársele alguno.
-A +12, los ataques salen unos 16 ms después en notas sueltas y unos 20 ms en quintas.
+When shifting up, each piece of sound is read more than once, and an attack read twice is heard double. The pedal detects
+each attack, goes back before reaching it and no longer jumps over it. In very fast fifths one may slip through.
+At +12, attacks come out some 16 ms later in single notes and some 20 ms in fifths.
 
-**Bajo y octava a la vez**: Semitonos +12 y Mezcla al 50 %.
+## Desktop app
 
-## Aplicación de escritorio
+The same page, as an application for Linux, Windows and macOS (`desktop/`, Electron: it carries inside the Chromium
+that Web MIDI needs). It connects by itself when opened and again if the pedal is unplugged or restarts.
+**Disconnect** frees the pedal's MIDI port, to install firmware without closing the application; afterwards, **Connect**.
 
-La misma página, como aplicación para Linux, Windows y macOS (`desktop/`, Electron: lleva dentro el Chromium que hace
-falta para Web MIDI). Se conecta sola al abrirla y vuelve a conectarse si el pedal se desenchufa o se reinicia.
-**Desconectar** suelta el MIDI del pedal, para instalar un firmware sin cerrar la aplicación; después, **Conectar**.
+The packages are made by hand, each on its own system (below), and come out in `desktop/dist/`:
 
-Los paquetes se crean a mano, cada uno en su sistema (abajo), y salen en `desktop/dist/`:
+- **Linux** (x86-64): the `.AppImage`. Make it executable (`chmod +x`) and open it; nothing gets installed.
+- **Windows** (x64): the `.exe` installer; from Linux you can make a `.zip` that is unzipped and opened without
+  installing (`npx electron-builder --win zip`). It is not signed, so SmartScreen warns: “More info”, “Run anyway”.
+  MIDI there usually belongs to one program at a time: close the web editor's tab or any other program using it.
+- **macOS**: the `.dmg` (`arm64` for Apple silicon, `x64` for Intel). Not signed by Apple: the first time macOS
+  blocks it; allow it in System Settings, Privacy & Security, “Open Anyway”.
 
-- **Linux** (x86-64): el `.AppImage`. Dale permiso de ejecución (`chmod +x`) y ábrelo; no se instala nada.
-- **Windows** (x64): el instalador `.exe`; desde Linux se puede crear un `.zip` que se descomprime y se abre sin
-  instalar (`npx electron-builder --win zip`). No va firmado, así que SmartScreen avisa: «Más información», «Ejecutar de todas formas».
-  Allí el MIDI suele ser de un solo programa a la vez: cierra la pestaña del editor web u otro programa que lo use.
-- **macOS**: el `.dmg` (`arm64` para Apple silicon, `x64` para Intel). Sin firma de Apple: la primera vez macOS lo
-  bloquea; permítelo en Ajustes del Sistema, Privacidad y seguridad, «Abrir igualmente».
+To work on it (Node 22): `cd desktop`, `npm ci` and `npm start`, which opens `tools/editor/index.html` just as it is in
+the repo. `npm test` tries it with a simulated pedal and `npm run dist` makes the package for the system you are on
+(in `desktop/dist/`; macOS's only comes out on a Mac). The version number is in `desktop/package.json`.
 
-Para trabajar en ella (Node 22): `cd desktop`, `npm ci` y `npm start`, que abre `tools/editor/index.html` tal cual está en
-el repo. `npm test` la prueba con un pedal simulado y `npm run dist` crea el instalador del sistema en el que estás
-(en `desktop/dist/`; el de macOS solo sale en un Mac). El número de versión está en `desktop/package.json`.
+## Looks
 
-## Aspecto
+The looks are [TOTEMui](https://totem.iltim.as)'s (MIT), with its font, Departure Mono. The knobs, faders, switches and
+meters are its Svelte components; the buttons, lists and panels are plain HTML in its style, in the page's CSS. Each
+block keeps its colour, the same as its ring on the pedal.
 
-El aspecto es el de [TOTEMui](https://totem.iltim.as) (MIT), con su letra, Departure Mono. Los knobs, los faders, los interruptores y los
-medidores son sus componentes de Svelte; los botones, las listas y los paneles son HTML normal con su estilo, en el CSS de la página. Cada
-bloque conserva su color, el mismo que pone su aro en el pedal.
+`index.html` is still a single file that works without a network: the components go inside, between the marks `totem:css` and `totem:js`.
+That part is not edited by hand. It comes from `tools/editor-ui/` (Node 22): `npm ci` and `npm run build`; `npm run check` says whether the
+page carries the latest. The rest of the page is edited as always, without building anything. In its HTML they are written as `<tt-knob>`,
+`<tt-fader>`, `<tt-switch>` and `<tt-meter>` (`tools/editor-ui/src/elements.svelte.js`). `tests/totem_editor_test.mjs` tries the controls.
 
-`index.html` sigue siendo un solo archivo que funciona sin red: los componentes van dentro, entre las marcas `totem:css` y `totem:js`.
-Esa parte no se toca a mano. Sale de `tools/editor-ui/` (Node 22): `npm ci` y `npm run build`; `npm run check` dice si la página
-lleva la última. El resto de la página se edita como siempre, sin compilar nada. En su HTML se escriben como `<tt-knob>`, `<tt-fader>`,
-`<tt-switch>` y `<tt-meter>` (`tools/editor-ui/src/elements.svelte.js`). `tests/totem_editor_test.mjs` prueba los mandos.
+## Opening it from the repository
 
-## Abrirlo en el navegador
+The published page is <https://hellmer.github.io/TankRig/>, from the `gh-pages` branch, which `tools/publish_editor.sh` updates with
+`tools/editor/index.html`.
 
-Web MIDI solo funciona en Chrome, Chromium o Edge, y desde `localhost` o https. En la raíz del repo:
+To open the repository's own copy: Web MIDI only works in Chrome, Chromium or Edge, and from `localhost` or https. At the repo's root:
 
 ```
 python3 -m http.server 8000 --bind 127.0.0.1 -d tools/editor
 ```
 
-y abre <http://localhost:8000/> en Chrome o Chromium. Pulsa **Conectar** y acepta el permiso de MIDI. Para instalar un firmware, pulsa antes **Desconectar** o cierra la pestaña: el editor tiene ocupado el MIDI del pedal.
+and open <http://localhost:8000/> in Chrome or Chromium. Press **Connect** and accept the MIDI permission. To install firmware, press **Disconnect** first or close the tab: the editor holds the pedal's MIDI port.
 
-## Protocolo
+## Protocol
 
-NRPN en el canal MIDI 16 (status `0xBF`), en los dos sentidos:
+NRPN on MIDI channel 16 (status `0xBF`), both ways:
 
-| CC | Valor |
+| CC | Value |
 |---|---|
-| 99 | bloque |
-| 98 | parámetro |
-| 6 | valor, 7 bits altos |
-| 38 | valor, 7 bits bajos: aplica el cambio |
-| 119 | `1` (al pedal): pide el estado entero. `2` (del pedal): fin del estado |
-| 118 | (del pedal) versión del protocolo, ahora `4`, antes del estado |
-| 20 | (al pedal) empieza un modelo NAM: el bloque NAM se calla hasta el fin; si el modelo se rechaza queda sin modelo (pasa la señal) |
-| 21 | (al pedal) 7 bits del modelo: 1871 palabras float32, cada una en 5 trozos, el bajo primero |
-| 22 | (al pedal) fin del modelo; el valor es la suma de todos los trozos módulo 128 |
-| 23 | (del pedal) `1` modelo cargado, `2` rechazado, `3` el pedal está ocupado con la flash (reintentar) |
-| 24 | (del pedal) empieza una entrada del directorio: `0`..`14` preset 1..15, `64`..`79` captura NAM 1..16, `96`..`103` pantalla 1..8 |
-| 25 | carácter ASCII de un nombre: del pedal, de la entrada en curso; al pedal, se añade al nombre del próximo guardado |
-| 26 | (del pedal) fin de la entrada: `1` ocupada, `0` vacía |
-| 27 | (del pedal) resultado de una orden de guardado: `1` hecho, `2` no se pudo, `3` ocupado |
-| 28 | (al pedal) borra el nombre del próximo guardado (máx. 16 caracteres) |
-| 30 | (del pedal) preset en uso (`127`: ninguno) |
-| 31 | (del pedal) captura NAM en uso (`127`: ninguna o sin guardar) |
-| 32 | (del editor) mirar el bloque `v` (cualquiera de la cadena; un firmware anterior al 2026-12-23 solo mira del 17 al 22; `0`: ninguno); se repite cada segundo mientras el panel está abierto, y el pedal deja de mandar a los 3 s sin oírlo. (Del pedal) empieza una vista de ese bloque; `v` = 84 (20 + 64): la vista fina del antirresonancias, para detectar |
-| 33 | (del pedal) los 99 valores de la vista, uno tras otro: 48 bandas de 30 Hz a 16 kHz antes del bloque, 48 después (solo ecualizador y antirresonancias; si no, 0), pico de entrada, pico de salida, RMS de entrada; cada valor en pasos de 0,75 dB desde −96 dBFS. Unas 15 vistas por segundo, de 1024 muestras (23 ms) del lado izquierdo; el análisis lo hace el bucle principal, el audio solo copia. En la vista fina, 96 bandas de 200 Hz a 12 kHz antes del bloque y los mismos tres niveles |
-| 35 | (del pedal) pantalla (IR) en uso (`127`: ninguna). Un firmware sin el bloque Pantalla no lo manda, y el editor no lo ofrece |
-| 36 | (al pedal) empieza la subida de una IR al hueco `v` (0..7) |
-| 37 | (al pedal) 7 bits de la página de 256 bytes en curso, los bajos primero |
-| 39 | (al pedal) fin de la página; el valor es la suma de sus trozos módulo 128. (Del pedal) `1` manda la página siguiente, `2` rechazada, `3` ocupado, `4` guardada |
-| 40 | (del pedal, tras el 118) `1`: sabe entregar y recibir objetos enteros; sin él, el editor no ofrece exportar. (Al pedal) empieza a guardar el objeto `v` (número del directorio, como en el 24): como el 36, con las mismas páginas (37 y 39), pero sin cambiar lo que suena |
-| 41 | (al pedal) el objeto que se quiere leer. (Del pedal) no está |
-| 42 | (al pedal) manda la página `v` de ese objeto: el pedal contesta con sus 256 bytes en mensajes 37. (Del pedal) fin de la página; el valor es la suma de sus trozos módulo 128 |
-| 43 | (al pedal) el antirresonancias solo deja oír la zona `v` de lo que le entra (1..127: de 100 Hz a 12 kHz, exponencial; `0`: todo otra vez); se repite cada segundo, y a los 3 s sin oírlo el pedal lo deja. No se guarda en ningún preset |
-| 34 | (del pedal, solo por Bluetooth, tras el 118) la mitad del paquete BLE-MIDI más grande que admite la conexión, para que el editor llene los suyos |
+| 99 | block |
+| 98 | parameter |
+| 6 | value, 7 high bits |
+| 38 | value, 7 low bits: applies the change |
+| 119 | `1` (to the pedal): asks for the whole state. `2` (from the pedal): end of the state |
+| 118 | (from the pedal) protocol version, now `4`, before the state |
+| 20 | (to the pedal) a NAM model starts: the NAM block goes silent until the end; if the model is rejected it is left without one (the signal passes) |
+| 21 | (to the pedal) 7 bits of the model: 1871 float32 words, each in 5 pieces, the low one first |
+| 22 | (to the pedal) end of the model; the value is the sum of all the pieces modulo 128 |
+| 23 | (from the pedal) `1` model loaded, `2` rejected, `3` the pedal is busy with the flash (try again) |
+| 24 | (from the pedal) a directory entry starts: `0`..`14` preset 1..15, `64`..`79` NAM capture 1..16, `96`..`103` cabinet 1..8 |
+| 25 | an ASCII character of a name: from the pedal, of the entry in progress; to the pedal, it is added to the name of the next save |
+| 26 | (from the pedal) end of the entry: `1` taken, `0` empty |
+| 27 | (from the pedal) result of a storage order: `1` done, `2` could not, `3` busy |
+| 28 | (to the pedal) clears the name of the next save (16 characters at most) |
+| 30 | (from the pedal) preset in use (`127`: none) |
+| 31 | (from the pedal) NAM capture in use (`127`: none or not saved) |
+| 32 | (from the editor) look at block `v` (any in the chain; firmware from before 2026-12-23 only looks at 17 to 22; `0`: none); repeated every second while the panel is open, and the pedal stops sending 3 s after last hearing it. (From the pedal) a view of that block starts; `v` = 84 (20 + 64): the anti-resonance's fine view, for detecting |
+| 33 | (from the pedal) the view's 99 values, one after another: 48 bands from 30 Hz to 16 kHz before the block, 48 after it (equalizer and anti-resonance only; otherwise 0), input peak, output peak, input RMS; each value in steps of 0.75 dB from −96 dBFS. Some 15 views a second, of 1024 samples (23 ms) of the left side; the main loop does the analysis, the audio only copies. In the fine view, 96 bands from 200 Hz to 12 kHz before the block and the same three levels |
+| 35 | (from the pedal) cabinet (IR) in use (`127`: none). Firmware without the Cabinet block does not send it, and the editor does not offer it |
+| 36 | (to the pedal) an IR's upload to slot `v` (0..7) starts |
+| 37 | (to the pedal) 7 bits of the 256-byte page in progress, the low ones first |
+| 39 | (to the pedal) end of the page; the value is the sum of its pieces modulo 128. (From the pedal) `1` send the next page, `2` rejected, `3` busy, `4` saved |
+| 40 | (from the pedal, after 118) `1`: it can hand over and take whole objects; without it, the editor does not offer exporting. (To the pedal) starts saving object `v` (its directory number, as in 24): like 36, with the same pages (37 and 39), but without changing what sounds |
+| 41 | (to the pedal) the object to be read. (From the pedal) it is not there |
+| 42 | (to the pedal) send page `v` of that object: the pedal answers with its 256 bytes in 37 messages. (From the pedal) end of the page; the value is the sum of its pieces modulo 128 |
+| 43 | (to the pedal) the anti-resonance only lets zone `v` of its input be heard (1..127: from 100 Hz to 12 kHz, exponential; `0`: everything again); repeated every second, and 3 s after last hearing it the pedal stops. It is not saved in any preset |
+| 34 | (from the pedal, over Bluetooth only, after 118) half of the largest BLE-MIDI packet the connection takes, so that the editor fills its own |
 
-Versión 4 del protocolo (la 3 tenía 5 posiciones y 5 bloques; el bloque 0 cambió de numeración). Bloque 7, solo
-escritura: órdenes de la memoria del pedal, con el número (desde 0) como valor. 0 cargar preset; 1 guardar preset
-(cadena, parámetros de todos los bloques, la captura en uso y los pedales; el volumen, el mute, el afinador y el
-segundo núcleo no); 2 borrar preset; 3 usar captura (con su entrada, salida y 48 kHz); 4 borrar captura; 5 hueco donde se
-guardará la próxima captura que se suba (`127`: ninguno); 6 usar pantalla; 7 borrar pantalla. Para subir una captura el editor envía su salida y 48 kHz,
-el nombre (CC 28 y CC 25), el hueco (7.5) y luego el modelo (CC 20 a 22). Una IR va por páginas, cada una cuando el pedal la pide (CC 36, 37 y 39): primero la cabecera, luego las muestras
-(docs/TANKG.md); si pasan 5 s sin una página, el pedal lo deja. Un preset son 3 páginas (2 en un firmware sin escenas), una captura 30 y una pantalla la cabecera y sus muestras: tal como están en la flash. El pedal escribe la primera página la última y solo si el CRC-32 coincide; hasta entonces el hueco queda vacío. El pedal manda el directorio entero al pedir
-el estado, y cada entrada que cambia.
+Version 4 of the protocol (3 had 5 positions and 5 blocks; block 0 changed its numbering). Block 7, write
+only: orders for the pedal's storage, with the number (from 0) as the value. 0 load preset; 1 save preset
+(chain, every block's parameters, the capture in use and the footswitches; not the volume, the mute, the tuner or the
+second core); 2 delete preset; 3 use capture (with its input, output and 48 kHz); 4 delete capture; 5 slot where the
+next capture uploaded will be saved (`127`: none); 6 use cabinet; 7 delete cabinet. To upload a capture the editor sends its output and 48 kHz,
+the name (CC 28 and CC 25), the slot (7.5) and then the model (CC 20 to 22). An IR goes by pages, each when the pedal asks for it (CC 36, 37 and 39): first the header, then the samples
+(docs/TANKG.md); after 5 s without a page, the pedal gives up. A preset is as many pages as its format takes (four now), a capture 30 and a cabinet the header and its samples: as they are in the flash. The pedal writes the first page last and only if the CRC-32 matches; until then the slot stays empty. The pedal sends the whole directory when asked
+for the state, and each entry that changes.
 
-Bloque 8, lectura y escritura: los pedales (examples/tankg_fx/fx_switch.h). Parámetros 0 a 11: pedal × 3 + gesto
-(0 toque, 1 doble toque, 2 pulsación larga), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 pulsación larga en ms
-(300..2000); 13 ventana de doble toque en ms (150..600). Una acción vale `tipo << 7 | argumento`: 0 nada; 1
-encender/apagar el bloque (argumento 1..5, 10 o 16..22); 2 bloque momentáneo; 3 mute; 4 mute momentáneo; 5 preset
-siguiente; 6 preset anterior; 7 preset fijo (argumento 0..14); 8 tap tempo del delay; 9 afinador; 10 ir a la escena `argumento` (0..3); 11 escena siguiente; 12 escena anterior. Con el afinador encendido, pisar cualquier pedal solo lo apaga (sin su acción). Los momentáneos solo van en el toque y
-dejan ese pedal sin doble toque ni pulsación larga (el pedal los borra). Cada preset guarda las 12 acciones
-(desde el formato de preset 3). Al cargarlo, cada hueco toma la del preset salvo que la
-actual o la del preset sea un cambio de preset (5, 6, 7): esas se quedan como están en todos los presets. Lo que hay
-ahora, con los tiempos, se guarda además en flash 1,5 s después del último cambio (0x81000/0x82000, docs/TANKG.md). Dónde se guarda en la flash: docs/TANKG.md.
+Block 8, read and write: the footswitches (examples/tankg_fx/fx_switch.h). Parameters 0 to 11: footswitch × 3 + gesture
+(0 tap, 1 double tap, 2 long press), A = 0..2, B = 3..5, C = 6..8, D = 9..11; 12 long press in ms
+(300..2000); 13 double-tap window in ms (150..600). An action is `type << 7 | argument`: 0 nothing; 1
+switch the block on/off (argument 1..5, 10 or 16..23); 2 momentary block; 3 mute; 4 momentary mute; 5 next
+preset; 6 previous preset; 7 fixed preset (argument 0..14); 8 the delay's tap tempo; 9 tuner; 10 go to scene `argument` (0..3); 11 next scene; 12 previous scene. With the tuner on, pressing any footswitch only turns it off (without its action). Momentary ones only go on the tap and
+leave that footswitch without a double tap or long press (the pedal clears them). Each preset saves the 12 actions
+(since preset format 3). When it is loaded, each slot takes the preset's unless the
+current one or the preset's is a preset change (5, 6, 7): those stay as they are in every preset. What there is
+now, with the times, is also saved in flash 1.5 s after the last change (0x81000/0x82000, docs/TANKG.md).
 
-Bloque 12: los knobs (examples/tankg_fx/fx_knob.h). Parámetros 0 a 13: qué hace el knob 2 a 15, `bloque << 5 | parámetro` con los números
-de la tabla de abajo; 0 nada. El pedal rechaza lo que no va en las escenas (la cadena, la captura y sus 48 kHz, el bloque 0). 14 (solo del
-pedal): el knob que se acaba de girar, 2..15, tenga función o no. Un firmware anterior no manda este bloque.
+Block 12: the knobs (examples/tankg_fx/fx_knob.h). Parameters 0 to 13: what knob 2 to 15 does, `block << 5 | parameter` with the numbers
+of the table below; 0 nothing. The pedal rejects what does not go in the scenes (the chain, the capture and its 48 kHz, block 0). 14 (from
+the pedal only): the knob just turned, 2..15, with or without a function. Earlier firmware does not send this block.
 
-Bloque 24, lectura y escritura: las luces (examples/tankg_fx/fx_light.h), iguales en todos los presets. 0 animación de los
-LED de los knobs (0 apagados, 1 fijos, 2 recorrido, 3 ida y vuelta, 4 llenar y vaciar, 5 parpadeo, 6 alternos, 7 al azar,
-8 nivel de salida, 9 al tempo del delay, 10 solo los que hacen algo); 1 su velocidad (0..100: una vuelta en 4 s a 0,3 s);
-2 y 3 qué knobs participan (bits de los knobs 1 a 8 y 9 a 15); 4 animación de los aros (0 fijos, 1 respiración, 2 ola de A
-a D, 3 giro, 4 parpadeo, 5 nivel de salida, 6 al tempo del delay, 7 arcoíris); 5 su velocidad; 6 y 7 brillo de un pedal
-encendido y de uno apagado (0..100; a 100, un cuarto de lo que dan los LED); 8 a 11 color de los pedales A a D (0 el de su
-función, o `4096 | rojo << 8 | verde << 4 | azul`, de 0 a 15 cada uno). Se guardan en flash 1,5 s después del último cambio.
-Con una animación en los LED de los knobs se enciende también, fijo y en verde, el piloto de encima de la pantalla: el
-firmware de fábrica no enciende esos LED sin él. Con el afinador encendido mandan sus luces. El editor las dibuja con las mismas cuentas (`lightKnobs`, `lightRings`;
-`tests/light_editor_test.mjs` las compara). Un firmware anterior no manda este bloque.
+Block 24, read and write: the lights (examples/tankg_fx/fx_light.h), the same in every preset. 0 animation of the
+knob LEDs (0 off, 1 steady, 2 running, 3 back and forth, 4 fill and empty, 5 blinking, 6 alternate, 7 random,
+8 output level, 9 at the delay's tempo, 10 only those that do something); 1 its speed (0..100: one turn in 4 s to 0.3 s);
+2 and 3 which knobs take part (bits of knobs 1 to 8 and 9 to 15); 4 animation of the rings (0 steady, 1 breathing, 2 wave from A
+to D, 3 spin, 4 blinking, 5 output level, 6 at the delay's tempo, 7 rainbow); 5 its speed; 6 and 7 brightness of a footswitch
+that is on and of one that is off (0..100; at 100, a quarter of what the LEDs give); 8 to 11 colour of footswitches A to D (0 that of its
+function, or `4096 | red << 8 | green << 4 | blue`, 0 to 15 each). They are saved in flash 1.5 s after the last change.
+With an animation on the knob LEDs, the indicator over the display also lights, steady and green: the
+factory firmware does not light those LEDs without it. With the tuner on, its lights rule. The editor draws them with the same sums (`lightKnobs`, `lightRings`;
+`tests/light_editor_test.mjs` compares them). Earlier firmware does not send this block.
 
-Cadena: poner en una posición un bloque que ya está en otra las intercambia; poner un bloque que no estaba sustituye
-al de esa posición; 0 la vacía. Un bloque fuera de la cadena no gasta CPU ni memoria: los bloques comparten una
-reserva de RAM (383 KiB) y solo ocupan sitio los que están en la cadena. El pedal rechaza una cadena cuyos bloques no
-quepan (el editor marca en la lista los que no caben). Un bloque que entra o cambia de sitio en la reserva
-empieza en silencio (sin colas); reordenar solo no mueve nada. El editor envía primero a 0 las posiciones de los
-bloques que salen (así una cadena que cabe no pasa por una que no), pone los nuevos en posiciones vacías (encima de otro lo
-echarían, con sus colas) y luego la cadena entera de delante atrás. Un
-preset cambia las 8 posiciones de una vez.
+Chain: putting in a position a block that is already in another swaps them; putting in a block that was not there replaces
+the one in that position; 0 empties it. A block outside the chain takes neither CPU nor memory: the blocks share a
+pool of RAM (383 KiB) and only those in the chain take up room. The pedal rejects a chain whose blocks do not
+fit (the editor marks in the list those that do not). A block that comes in or changes place in the pool
+starts in silence (no tails); reordering alone moves nothing. The editor first sends 0 to the positions of the
+blocks that leave (so a chain that fits does not go through one that does not), puts the new ones in empty positions (over another they would
+throw it out, with its tails) and then the whole chain from front to back. A
+preset changes the 8 positions at once.
 
-El pedal envía con el mismo formato cada parámetro que cambia (pedales, knobs o un valor que rechaza, para que la
-página muestre el que vale).
+The pedal sends in the same format every parameter that changes (footswitches, knobs or a value it rejects, so that the
+page shows the one that holds).
 
-| Bloque | Parámetros (0..1023 salvo que se diga) |
+| Block | Parameters (0..1023 unless stated) |
 |---|---|
-| 0 general | 0 volumen; 1 mute (0/1); 2 afinador (0/1, silencia la salida); 3 segundo núcleo para NAM (0/1); 4 a 11 el bloque en la posición 1 a 8 de la cadena (número de bloque; 0 vacía); 12 quitar el zumbido en silencio (0/1; 1 de fábrica; no va en los presets, se guarda con los pedales) |
-| 9 caminos en paralelo | 0 posiciones del camino A (bit s: la posición s + 1) y 1 las del B; las dos a 0, todo en serie. 2 nivel de A y 3 de B (0 nada; 1..120: −47,5 a +12 dB en medios dB); 4 invertir la fase de B (0/1). La señal se divide en la primera posición de un camino y se mezcla tras la última; en medio, una posición de ninguno (o de los dos) va por A; las vacías no cuentan. Un camino sin bloques lleva la señal tal cual. Un firmware anterior no manda este bloque, y el editor no enseña los caminos |
-| 11 escenas | 0 la escena en uso (0..3; escribirla es ir a ella) y 1 cuántas hay (1..4, solo lectura). Órdenes, solo escritura: 2 añadir una, copia de la que suena, e ir a ella; 3 borrar la escena `v` (la única no); 4 copiar la que suena sobre la `v`; 5 igualar en todas `bloque << 4 | parámetro` (parámetro 15: el bloque entero). Tras cambiar de escena el pedal manda los valores que cambian; si rechaza una orden, manda otra vez el 0 y el 1. Un firmware sin escenas no manda este bloque, y el editor no las enseña |
-| 1 overdrive | 0 on (0/1); 1 drive; 2 tono (600 Hz–8 kHz); 3 nivel |
-| 2 delay | 0 on; 1 tiempo (40 ms–1,2 s); 2 repeticiones; 3 mezcla; 4 tono de las repeticiones (800 Hz–12 kHz) |
-| 3 reverb | 0 on; 1 decay (0,3–12 s); 2 tono (1,5–12 kHz); 3 mezcla; 4 predelay (0–120 ms); 5 tamaño (9 pasos) |
-| 4 NAM | 0 on; 1 entrada (−12 a +24 dB); 2 salida (−30 a +12 dB); 3 hay modelo (solo lectura); 4 correr a 48 kHz (0/1) |
-| 5 pitch | 0 on; 1 semitonos (0..48: −24 a +24); 2 cents (0..200: −100 a +100); 3 mezcla |
-| 10 pantalla | 0 on; 1 nivel (−24 a +24 dB, 0 en 512) |
-| 16 lo-fi | 0 on; 1 crush (44,1 kHz a 1,5 kHz); 2 bits (16 a 3); 3 tono; 4 drive; 5 mezcla |
-| 17 puerta de ruido | 0 on; 1 umbral (−80 a −30 dBFS); 2 cierre (20 ms–0,8 s); 3 cuánto cierra (10 a 90 dB); 5 mezcla. Mejor la primera de la cadena |
-| 18 fuzz | 0 on; 1 fuzz; 2 tono (Big Muff: graves a agudos pasando por el hueco de medios; Fuzz Face: oscuro a brillante); 3 volumen; 4 tipo (hasta la mitad Big Muff, desde la mitad Fuzz Face; el Big Muff es el circuito del NYC, y sus tres mandos los del pedal: Sustain, Tone y Volume); 5 mezcla (a la mitad entra el limpio entero: los graves del bajo) |
-| 19 ecualizador | 0 on; 1 graves: frecuencia (estante, 30–500 Hz); 2 graves: ganancia; 3 campana 1: frecuencia (40 Hz–10 kHz); 4 su ganancia; 5 su ancho (Q 0,3–8); 6, 7, 8 campana 2, igual; 9 agudos: frecuencia (estante, 1–12 kHz); 10 agudos: ganancia; 11 nivel de salida. Ganancias ±15 dB, 0 a la mitad (512). Sin mezcla. En el editor, cuatro puntos sobre la curva: arrastrar cambia frecuencia y ganancia, la rueda el ancho de una campana |
-| 20 antirresonancias | 0 on; 1 sensibilidad (un pico cuenta si sobresale 12 a 3 dB de lo de alrededor); 2 profundidad (corte máximo, 0 a 18 dB; 0: sin cortes automáticos); 3 desde (300 Hz–4 kHz, hasta 12 kHz); 4 recuperación (1 s a 55 ms); 5 mezcla. Muy sensible y desde abajo también toca los armónicos de las notas. Cortes fijos, antes que los automáticos: 6, 8, 10 y 12 frecuencia (100 Hz–12 kHz); 7, 9, 11 y 13 cuánto (0 a −24 dB); 14 a 17 el ancho de cada uno (Q 1,5–16); 18 recuperar brillo: estante de agudos en 3 kHz, 0 a +12 dB, después de todos los cortes |
-| 21 compresor | 0 on; 1 umbral (−50 a 0 dBFS, de pico); 2 ratio (1,5:1 a 20:1); 3 ataque (0,5–50 ms); 4 recuperación (40 ms–1 s); 5 nivel de salida (−10 a +30 dB). Sin mezcla: para sumarle la señal sin comprimir, los caminos en paralelo. Antes del fuzz, de la octava o de NAM; detrás de la puerta de ruido, porque el nivel también sube el ruido |
-| 22 Tube Screamer | 0 on; 1 drive; 2 tono; 3 nivel; 4 mezcla (a la mitad entra el limpio entero, retrasado lo mismo que el efecto, para que al sumarse no se borren frecuencias) |
-| 23 saturación | 0 on; 1 drive (−6 a +30 dB); 2 tono (inclina en torno a 700 Hz: ±6 dB, plano a la mitad); 3 nivel (0 dB en 640); 4 mezcla (como la del Tube Screamer); 5 tipo: 0 cinta (los agudos saturan antes, un poco más de graves), 1 triodo (armónicos pares; más asimétrico cuanto más fuerte se toca), 2 pentodo (impares, más firme; deja pasar el ataque y cede), 3 transformador (saturan los graves), 4 transistor (limpio casi hasta el final, y recorta de golpe). Más drive apenas sube el volumen. Cambiar de tipo funde 12 ms de bajada y 12 de subida; 6 y 7 el rango que satura: desde (paso alto, 0 sin límite, 30 Hz a 5 kHz) y hasta (paso bajo, 200 Hz a 16 kHz, 1023 sin límite), de 12 dB por octava. Lo de fuera del rango pasa limpio: ni el drive, ni el tono, ni el nivel lo tocan |
+| 0 general | 0 volume; 1 mute (0/1); 2 tuner (0/1, silences the output); 3 second core for NAM (0/1); 4 to 11 the block in position 1 to 8 of the chain (block number; 0 empty); 12 remove the hum in silence (0/1; 1 from the start; not in the presets, saved with the footswitches) |
+| 9 parallel paths | 0 positions of path A (bit s: position s + 1) and 1 those of B; both 0, all in series. 2 level of A and 3 of B (0 nothing; 1..120: −47.5 to +12 dB in half dB); 4 invert B's phase (0/1). The signal splits at the first position of a path and is mixed after the last; in between, a position in neither (or both) goes through A; empty ones do not count. A path without blocks carries the signal as it is. Earlier firmware does not send this block, and the editor does not show the paths |
+| 11 scenes | 0 the scene in use (0..3; writing it is going to it) and 1 how many there are (1..4, read only). Orders, write only: 2 add one, a copy of the one sounding, and go to it; 3 delete scene `v` (not the only one); 4 copy the one sounding over `v`; 5 make `block << 4 \| parameter` the same in all (parameter 15: the whole block). After changing scene the pedal sends the values that change; if it rejects an order, it sends 0 and 1 again. Firmware without scenes does not send this block, and the editor does not show them |
+| 1 overdrive | 0 on (0/1); 1 drive; 2 tone (600 Hz–8 kHz); 3 level |
+| 2 delay | 0 on; 1 time (40 ms–1.2 s); 2 repeats; 3 mix; 4 the repeats' tone (800 Hz–12 kHz) |
+| 3 reverb | 0 on; 1 decay (0.3–12 s); 2 tone (1.5–12 kHz); 3 mix; 4 predelay (0–120 ms); 5 size (9 steps) |
+| 4 NAM | 0 on; 1 input (−12 to +24 dB); 2 output (−30 to +12 dB); 3 there is a model (read only); 4 run at 48 kHz (0/1) |
+| 5 pitch | 0 on; 1 semitones (0..48: −24 to +24); 2 cents (0..200: −100 to +100); 3 mix |
+| 10 cabinet | 0 on; 1 level (−24 to +24 dB, 0 at 512) |
+| 16 lo-fi | 0 on; 1 crush (44.1 kHz to 1.5 kHz); 2 bits (16 to 3); 3 tone; 4 drive; 5 mix |
+| 17 noise gate | 0 on; 1 threshold (−80 to −30 dBFS); 2 release (20 ms–0.8 s); 3 how far it closes (10 to 90 dB); 5 mix. Best first in the chain |
+| 18 fuzz | 0 on; 1 fuzz; 2 tone (Big Muff: lows to highs through the mid scoop; Fuzz Face: dark to bright); 3 volume; 4 kind (up to halfway Big Muff, from halfway Fuzz Face; the Big Muff is the NYC's circuit, and its three controls the pedal's: Sustain, Tone and Volume); 5 mix (at halfway the whole clean signal is in: the bass's lows) |
+| 19 equalizer | 0 on; 1 lows: frequency (shelf, 30–500 Hz); 2 lows: gain; 3 bell 1: frequency (40 Hz–10 kHz); 4 its gain; 5 its width (Q 0.3–8); 6, 7, 8 bell 2, the same; 9 highs: frequency (shelf, 1–12 kHz); 10 highs: gain; 11 output level. Gains ±15 dB, 0 at halfway (512). No mix. In the editor, four points on the curve: dragging changes frequency and gain, the wheel a bell's width |
+| 20 anti-resonance | 0 on; 1 sensitivity (a peak counts if it stands 12 to 3 dB above what is around it); 2 depth (maximum cut, 0 to 18 dB; 0: no automatic cuts); 3 from (300 Hz–4 kHz, up to 12 kHz); 4 recovery (1 s to 55 ms); 5 mix. Very sensitive and from low down it also touches the notes' harmonics. Fixed cuts, before the automatic ones: 6, 8, 10 and 12 frequency (100 Hz–12 kHz); 7, 9, 11 and 13 how much (0 to −24 dB); 14 to 17 the width of each (Q 1.5–16); 18 bring back brightness: a high shelf at 3 kHz, 0 to +12 dB, after all the cuts |
+| 21 compressor | 0 on; 1 threshold (−50 to 0 dBFS, peak); 2 ratio (1.5:1 to 20:1); 3 attack (0.5–50 ms); 4 release (40 ms–1 s); 5 output level (−10 to +30 dB). No mix: to add the uncompressed signal, the parallel paths. Before the fuzz, the octave or NAM; after the noise gate, because the level raises the noise too |
+| 22 Tube Screamer | 0 on; 1 drive; 2 tone; 3 level; 4 mix (at halfway the whole clean signal is in, delayed as much as the effect, so that adding them cancels no frequencies) |
+| 23 saturation | 0 on; 1 drive (−6 to +30 dB); 2 tone (tilts around 700 Hz: ±6 dB, flat at halfway); 3 level (0 dB at 640); 4 mix (like the Tube Screamer's); 5 kind: 0 tape (the highs saturate first, slightly more lows), 1 triode (even harmonics; the harder you play the more asymmetric), 2 pentode (odd, firmer; it lets the attack through and gives), 3 transformer (the lows saturate), 4 transistor (clean almost to the end, then clips at once). More drive barely raises the volume. Changing kind fades 12 ms down and 12 up; 6 and 7 the range that saturates: from (high-pass, 0 no limit, 30 Hz to 5 kHz) and to (low-pass, 200 Hz to 16 kHz, 1023 no limit), 12 dB per octave. What is outside the range passes clean: neither the drive, nor the tone, nor the level touches it |
 
-Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
-0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de
-audio que llegaron tarde desde el arranque; 5 segundo núcleo (0 apagado, 1 funcionando, 2 retirado: un núcleo); 6
-memoria de la reserva de bloques en uso y 7 su tamaño, en KiB; 8 + b la CPU del bloque b (1..16; b = 9, dividir y mezclar los caminos), en milésimas;
-25 + b su memoria, en KiB. Y el afinador, en cuanto tiene una lectura nueva: 42 y 43 la frecuencia en centésimas de
-hercio (14 bits altos y bajos; 0: sin nota) y 44 un contador; la lectura está completa cuando llega el contador. 45: veces que la protección de carga apagó bloques (tres bloques de audio seguidos por encima del 90 % de su tiempo: primero NAM, si no era él todos), para que el bucle principal, el USB y el watchdog sigan vivos; 46: `1` si el pedal arrancó tras un reinicio por watchdog (arranca con NAM apagado aunque el preset lo tenga encendido). 47 y 48: la CPU de los bloques 17 y 18; 49 y 50: su memoria; 51 y 52: la CPU de los bloques 19 y 20; 53 y 54: su memoria; 55: la memoria del 21, y 56 su CPU; 57: la CPU del 22, y 58 su memoria; 59: la CPU del 23, y 60 su memoria.
+Block 6, read only and from the pedal to the editor every 0.5 s once the editor has asked for the state: the meters.
+0 average CPU and 1 peak, in thousandths of an audio block's time; 2 RAM used and 3 total RAM, in KiB; 4 audio
+blocks that came late since the start; 5 second core (0 off, 1 running, 2 retired: one core); 6
+memory of the blocks' pool in use and 7 its size, in KiB; 8 + b the CPU of block b (1..16; b = 9, splitting and mixing the paths), in thousandths;
+25 + b its memory, in KiB. And the tuner, as soon as it has a new reading: 42 and 43 the frequency in hundredths of
+a hertz (14 high and low bits; 0: no note) and 44 a counter; the reading is complete when the counter arrives. 45: times the load protection switched blocks off (three audio blocks in a row above 90 % of their time: NAM first, all of them if it was not NAM), so that the main loop, USB and the watchdog stay alive; 46: `1` if the pedal started after a watchdog reset (it starts with NAM off even if the preset has it on). 47 and 48: the CPU of blocks 17 and 18; 49 and 50: their memory; 51 and 52: the CPU of blocks 19 and 20; 53 and 54: their memory; 55: the memory of 21, and 56 its CPU; 57: the CPU of 22, and 58 its memory; 59: the CPU of 23, and 60 its memory.

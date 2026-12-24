@@ -152,11 +152,37 @@ You need the firmware [built](#build). Run the commands in the repository's fold
 ### 1. Open the editor
 
 - **In the browser**: <https://hellmer.github.io/TankRig/>, in Chrome, Chromium or Edge (Firefox and Safari do not work).
-- **On a phone**: the same address, over Bluetooth. On Android, with Chrome; on iPhone, with the free app Bluefy
-  ([how](docs/EDITOR.md#bluetooth)).
+- **On a phone or tablet**, over Bluetooth: [iPhone and iPad](#iphone-and-ipad), [Android](#android).
 - **Desktop app**: made with `npm ci` and `npm run dist` in `desktop/` ([how](docs/EDITOR.md#desktop-app)).
 
-Press **Connect** and accept the MIDI permission.
+On a computer, connect the pedal over USB, press **Connect** and accept the MIDI permission.
+
+#### iPhone and iPad
+
+Safari and Chrome cannot use Bluetooth in web pages on iOS, so you need Bluefy, a free browser that can.
+
+1. Install [Bluefy](https://apps.apple.com/app/id1492822055) from the App Store.
+2. Turn on the phone's Bluetooth and the pedal, and stay near it.
+3. Open Bluefy and type `hellmer.github.io/TankRig` in its address bar. If iOS asks whether Bluefy may use Bluetooth, allow it.
+4. Press **Connect** and choose “Tank-G” or “Tank-B” in the list.
+
+#### Android
+
+1. Turn on the phone's Bluetooth and the pedal, and stay near it.
+2. Open <https://hellmer.github.io/TankRig/> in Chrome.
+3. Press **Bluetooth**, not “Connect”, which is for USB. If Chrome asks for permission to find nearby devices, allow it. On Android 11 or
+   earlier, the permission is the location one, and location has to be on.
+4. Choose “Tank-G” or “Tank-B” in the list and press “Pair”.
+
+#### On either of them
+
+- Do not pair the pedal in the phone's settings: it is chosen inside the editor.
+- If the pedal is not in the list, close the editor wherever else it is connected over Bluetooth: the pedal takes one connection at a time.
+- The narrow screen leaves out the volume slider: use knob 1.
+- Loading a NAM capture takes longer than over USB.
+- The pedal has no Bluetooth password: anyone nearby with the editor can connect.
+
+The pedal's Bluetooth has been tried from a computer; the steps on phones have not all been checked on real ones yet.
 
 ### 2. Build your sound
 

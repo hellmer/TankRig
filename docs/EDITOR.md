@@ -114,9 +114,9 @@ tried with a simulated pedal.
 
 - **iPhone or iPad**: Safari has no Web Bluetooth. Install [Bluefy](https://apps.apple.com/app/id1492822055) (free) and open
   <https://hellmer.github.io/TankRig/> in it; a copy opened as a file or from an `http://` address on the home network
-  cannot use Bluetooth. Press **Bluetooth** and choose “Tank-G” or “Tank-B”. There is no need to pair it in Settings first.
+  cannot use Bluetooth. Press **Connect** and choose “Tank-G” or “Tank-B”. There is no need to pair it in Settings first.
 - **Your own copy**: any static hosting with `https://` will do; only `index.html` is needed.
-- **Android and computer**: Chrome or Edge, the same way, if the device has Bluetooth. The desktop app is still USB only.
+- **Android and computer**: Chrome or Edge, if the device has Bluetooth. Press **Bluetooth**; there, **Connect** is for USB. The desktop app is still USB only.
 - The page reconnects by itself if the connection drops. Loading a NAM capture is slower than over USB.
 - **No password**: whoever is near and knows the page can connect, one at a time. In the console, `b` + Enter turns
   Bluetooth off or on until the next start.

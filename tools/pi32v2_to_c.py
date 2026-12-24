@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """The pi32v2 assembler that clang (or pi32v2_post.py) writes, as C that runs on a computer:
 pi32v2_to_c.py in.s=prefix [other.s=prefix2] > asm.h
 To test a function as it will run on the pedal, bit for bit, and to count what each line costs (`<prefix>_cost`, in cycles, by the

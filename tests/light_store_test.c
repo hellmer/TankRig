@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The lights' settings in the footswitches' records (fx_store.c), over a simulated flash: both come back at power-up,
  * through many saves (from one sector to the other); a record from a firmware from before the lights gives the
  * footswitches and no lights; and that firmware's check still takes the new records.

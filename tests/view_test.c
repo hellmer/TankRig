@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /*   cc -O2 -Iexamples/tankg_fx tests/view_test.c examples/tankg_fx/fx_view.c -lm -o view_test && ./view_test */
 /* the view's numbers on a computer: a -6 dBFS sine at 1 kHz */
 #include <math.h>

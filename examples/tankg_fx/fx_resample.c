@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 44.1 <-> 48 kHz (see fx_resample.h). The ratio is exactly 160/147, so a 48 kHz sample falls on one of 160 places
  * between two input samples, and a 44.1 kHz one on one of 147: each has its own taps, nothing is interpolated between
  * phases. Down runs a block and a 12-sample margin behind what the block made, so its window always has its samples.

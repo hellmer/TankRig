@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The desktop app against a simulated pedal: it connects by itself, reads the state, sends a change, survives the
 // pedal going away and coming back, and lets go of the MIDI ports on «Desconectar».
 //   node test/app.test.js [packaged executable] [screenshot.png]
@@ -46,7 +46,7 @@ function fakePedal() {
 }
 
 // words that are the same in every language
-const SAME = ["Tank-G FX", "Mute", "CPU", "Presets", "Knobs", "Bluetooth", "Overdrive", "Tube Screamer", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
+const SAME = ["TankRig", "Mute", "CPU", "Presets", "Knobs", "Bluetooth", "Overdrive", "Tube Screamer", "Delay", "Reverb", "NAM", "Pitch", "Lo-fi", "Fuzz",
               "Drive", "Decay", "Predelay", "Cents", "Bits", "ON", "OFF", "Big Muff", "Fuzz Face"];
 
 (async () => {

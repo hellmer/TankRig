@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The Tank-G effects chain (see fx_chain.h). The signal is stereo float from the input on (the left input feeds
  * both sides), so the blocks can go in any order.
  *

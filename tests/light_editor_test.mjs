@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The lights' section of the editor, against the firmware's own code (tests/pedal_page.mjs): what is set reaches the
 // pedal and comes back, and the drawing does what the pedal's LEDs do, frame by frame (tests/light_test.c).
 //   node tests/light_editor_test.mjs [folder for screenshots]
@@ -13,7 +13,7 @@ const shot = async (page, name) => { if (shots) await page.screenshot({ path: pa
 try {
   const page = await editor(false, { viewport: { width: 1280, height: 860 } });
   const cfg = () => page.evaluate(() => state[LGT].slice());
-  const reread = async () => { await page.evaluate(() => { state[LGT] = state[LGT].map(() => null); requestDump(); }); await page.waitForFunction(() => state[LGT].every(v => v !== null)); return cfg(); };
+  const reread = async () => { await page.evaluate(() => { state[LGT] = state[LGT].map(() => -1); requestDump(); }); await page.waitForFunction(() => state[LGT].every(v => v !== -1)); return cfg(); };
   assert.deepEqual(await cfg(), await page.evaluate(() => LIGHT_DEFAULTS));
   await page.click('nav [data-tab="lights"]');
   await page.waitForSelector("#lights .rig svg");

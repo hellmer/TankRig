@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The cabinet (block 10): convolution with an impulse response, up to 4096 samples (93 ms at the pedal's 44,118 Hz),
  * with no added latency. Mono: on the sum of both sides, as NAM.
  *

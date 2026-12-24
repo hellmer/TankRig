@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // Installs and restores against a simulated bootloader, through the real helper process.
 //   node test/flash.test.js      (after prepare.js)
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tank-fx-test-")), FLASH = process.env.FAKE_FLASH = path.join(dir, "flash");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tankrig-test-")), FLASH = process.env.FAKE_FLASH = path.join(dir, "flash");
 const J = require("../flash/jl.js"), { factory, TOOL } = require("./pedals.js");
 const { Helper, command } = require("../flash/client.js"), { Backups } = require("../flash/backups.js"), { run } = require("../flash/job.js");
 const { menLi } = require("../flash/loader.js");
@@ -85,12 +85,12 @@ const restarted = () => !fs.existsSync(FLASH + ".boot");
   helper.close();
 
   // how the other systems start the helper
-  let [cmd, args] = command("darwin", "/Applications/Tank FX.app/Contents/MacOS/Tank FX", "/tmp/a'b/s", []);
+  let [cmd, args] = command("darwin", "/Applications/TankRig.app/Contents/MacOS/TankRig", "/tmp/a'b/s", []);
   assert.equal(cmd, "/usr/bin/osascript");
   assert.match(args[1], /with administrator privileges$/);
   assert(args[1].includes("'/tmp/a'\\\\''b/s'"), args[1]);
-  [cmd, args] = command("win32", "C:\\Users\\O'Neil\\Tank FX.exe", "\\\\.\\pipe\\x", []);
-  assert(args.at(-1).includes("-FilePath 'C:\\Users\\O''Neil\\Tank FX.exe' -ArgumentList '\"--flash-helper=\\\\.\\pipe\\x\"' -Verb RunAs"), args.at(-1));
+  [cmd, args] = command("win32", "C:\\Users\\O'Neil\\TankRig.exe", "\\\\.\\pipe\\x", []);
+  assert(args.at(-1).includes("-FilePath 'C:\\Users\\O''Neil\\TankRig.exe' -ArgumentList '\"--flash-helper=\\\\.\\pipe\\x\"' -Verb RunAs"), args.at(-1));
   fs.rmSync(dir, { recursive: true });
   console.log("flash.test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

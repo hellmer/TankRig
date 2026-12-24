@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The packaged app starts its real helper, which looks for a pedal and finds none.  Without a pedal in its bootloader.
-//   node test/packaged.test.js dist/linux-unpacked/tank-fx-installer
+//   node test/packaged.test.js dist/linux-unpacked/tankrig-installer
 "use strict";
 const assert = require("node:assert/strict"), path = require("node:path");
 const { _electron } = require("playwright-core");

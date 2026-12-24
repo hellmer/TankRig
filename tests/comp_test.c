@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The compressor (examples/tankg_fx/fx_m_comp.c) on a computer, in 128-frame blocks.
  *   cc -O2 -Iexamples/tankg_fx tests/comp_test.c examples/tankg_fx/fx_m_comp.c -lm -o comp_test && ./comp_test
  * The curve is the one on the knobs, to a tenth of a dB; the attack and the release take what they say; a bass's low notes

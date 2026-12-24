@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 19. Equaliser: parametric, four points that move in frequency and gain (the editor draws them on the curve).
  *   1, 2   lows: a shelf, 30-500 Hz, -15 to +15 dB          6, 7, 8  bell 2: as bell 1
  *   3, 4, 5 bell 1: 40 Hz-10 kHz, -15 to +15 dB, Q 0.3-8    9, 10    highs: a shelf, 1-12 kHz, -15 to +15 dB

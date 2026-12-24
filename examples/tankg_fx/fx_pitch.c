@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Pitch shifter (see fx_pitch.h).
  *
  * A head reads the line at a delay that falls when shifting up and grows when shifting down. One head carries the

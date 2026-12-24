@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The cabinet (examples/tankg_fx/fx_ir.c) and its place in the flash (fx_store.c), on a computer with a simulated
  * flash: an upload as the editor sends it, the output against the convolution worked out directly in double, no added
  * latency, replacing, cutting short and deleting a response, presets, a restart, and no clicks.

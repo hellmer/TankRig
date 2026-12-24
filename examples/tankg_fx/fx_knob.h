@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* What the pedal's knobs 2..15 do (main loop, integers only): each one a parameter of a block, or nothing. Knob 1 is
  * always the master volume (main.c). Every preset keeps its own (fx_store.c); one from before them has none.
  *

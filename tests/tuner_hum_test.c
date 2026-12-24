@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The tuner and the hum of 50 Hz mains: hum alone, with some noise, is no note; the notes by it, the bass's low G above
  * all, still read right, and any note over -30 dBFS, 50 Hz too:
  *   gcc -O2 -Iexamples/tankg_fx tests/tuner_hum_test.c -lm -o /tmp/tuner_hum_test && /tmp/tuner_hum_test */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The noise gate and the fuzz (examples/tankg_fx/fx_m_gate.c, fx_m_fuzz.c) on a computer, in 128-frame blocks.
  *   cc -O2 -Iexamples/tankg_fx tests/gate_fuzz_test.c examples/tankg_fx/fx_m_gate.c examples/tankg_fx/fx_m_fuzz.c \
  *      examples/tankg_fx/fx_twice.c -lm -o gate_fuzz_test && ./gate_fuzz_test

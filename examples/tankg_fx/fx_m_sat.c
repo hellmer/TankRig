@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 23. Saturation: five kinds, none of them a pedal's circuit as the overdrive, the fuzz and the Tube Screamer are.
  *   main  drive (-6..+30 dB)   a  tone (a tilt around 700 Hz, flat at noon)   b  level   c  mix (the clean signal in)
  *   p[5]  the kind:

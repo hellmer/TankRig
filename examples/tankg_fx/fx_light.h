@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The lights, out of the tuner (which has its own, main.c): what the 15 knob LEDs and the 12 LEDs of the footswitches'
  * rings show (main loop, integers only). The knob LEDs are each of a fixed colour and only go on or off; the rings, three
  * LEDs a switch, are RGB. The same in every preset; set in the editor's block 24 and saved with the footswitches'

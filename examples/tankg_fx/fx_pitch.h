@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Pitch shifter: a read head on a delay line, spliced where the signal matches itself (fifths too), read through a
  * 16-tap filter. Time domain, low latency; made for low notes, down to a bass's low B. */
 #pragma once

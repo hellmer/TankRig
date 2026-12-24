@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The whole chain with NAM on, on a computer: silence in must give silence out (not the model's constant and the
  * whistle of its rounding), and the first note after it must come through whole.
  *   gcc -m32 -O2 -fno-strict-aliasing -Iexamples/tankg_fx tests/nam_silence_test.c $(ls examples/tankg_fx/fx_*.c |

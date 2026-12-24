@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // Every text of the installer, in each language. test/app.test.js fails if one is missing.
 "use strict";
 const TEXT = {
@@ -8,12 +8,12 @@ const TEXT = {
     firmware_of: "Firmware del {0}",
     next: "Continuar", back: "Atrás", retry: "Reintentar", start_over: "Volver al principio", close: "Salir",
 
-    welcome: "Instala Tank FX en tu pedal",
+    welcome: "Instala TankRig en tu pedal",
     welcome_text: "Sirve para el M-Vave Tank-G v2 y el Tank-B v2. El programa reconoce cuál tienes, guarda una copia de su firmware y pone el nuevo. Tarda menos de un minuto.",
     before: "Antes de empezar:",
     before_cable: "Conecta el pedal al ordenador con un cable USB de datos. Los que solo cargan no sirven.",
     before_volume: "Baja el volumen del amplificador o quítate los auriculares.",
-    before_midi: "Cierra el editor de Tank FX y cualquier otro programa que use el pedal.",
+    before_midi: "Cierra el editor de TankRig y cualquier otro programa que use el pedal.",
     before_one: "Deja conectado un solo pedal.",
     unofficial: "Este firmware no es de M-Vave y se ofrece sin garantía. Instalarlo puede anular la del pedal.",
     start: "Empezar", to_factory: "Volver al firmware de fábrica",
@@ -29,15 +29,15 @@ const TEXT = {
     ultrarig: "Este pedal lleva UltraRig",
     ultrarig_text: "UltraRig no deja entrar en el modo de instalación. Vuelve primero al firmware de fábrica con el instalador de UltraRig y luego sigue aquí.",
     unsupported: "Este pedal no es compatible", unsupported_text: "Se llama «{0}». Este programa es solo para el Tank-G v2 y el Tank-B v2.",
-    runs_factory: "Lleva el firmware de fábrica.", runs_ours: "Ya lleva Tank FX: se actualizará. Tus presets y capturas se conservan.",
-    runs_ours_restore: "Lleva Tank FX.",
+    runs_factory: "Lleva el firmware de fábrica.", runs_ours: "Ya lleva TankRig: se actualizará. Tus presets y capturas se conservan.",
+    runs_ours_restore: "Lleva TankRig.",
     in_boot: "Hay un pedal en modo de instalación", in_boot_text: "Quedó así de un intento anterior. Se puede seguir desde aquí.",
-    install: "Instalar Tank FX", update: "Actualizar Tank FX",
+    install: "Instalar TankRig", update: "Actualizar TankRig",
     admin_win: "Windows te pedirá permiso para que este programa haga cambios. Si además ofrece formatear un disco, pulsa «Cancelar»: es el pedal en modo de instalación.",
     admin_mac: "macOS te pedirá la contraseña del ordenador. Si además dice que no puede leer un disco, pulsa «Ignorar»: es el pedal en modo de instalación.",
 
     restore: "Elige la copia de fábrica",
-    restore_text: "Al volver a fábrica se borran del pedal los presets, las capturas NAM y las pantallas de Tank FX. Si los quieres, expórtalos antes desde el editor.",
+    restore_text: "Al volver a fábrica se borran del pedal los presets, las capturas NAM y las pantallas de TankRig. Si los quieres, expórtalos antes desde el editor.",
     no_backups: "No hay ninguna copia de fábrica en este ordenador",
     no_backups_text: "Se guarda sola al instalar. Si la hiciste en otro ordenador o con otro programa, añádela: es un archivo .bin de 1 MB.",
     backup_factory: "Tank-{0} v2, firmware de fábrica {1}",
@@ -52,7 +52,7 @@ const TEXT = {
     stay: "Espera a que termine: cerrar ahora puede dejar el pedal a medias.",
 
     ask_factory: "No hay copia de fábrica de este pedal",
-    ask_factory_text: "El pedal ya lleva Tank FX, así que ahora no se puede hacer. Puedes seguir, pero sin esa copia no podrás volver al firmware de M-Vave desde aquí.",
+    ask_factory_text: "El pedal ya lleva TankRig, así que ahora no se puede hacer. Puedes seguir, pero sin esa copia no podrás volver al firmware de M-Vave desde aquí.",
     ask_go: "Seguir sin copia", ask_stop: "Cancelar",
     ask_which: "¿Qué pedal es?", ask_which_text: "El firmware que tiene está dañado y no lo dice. Mira el nombre impreso en el pedal.",
     ask_retry: "La escritura no ha terminado",
@@ -63,7 +63,7 @@ const TEXT = {
     linux_text: "El sistema aún no te deja escribir en el pedal. Se arregla una sola vez: te pedirá la contraseña y añadirá una regla para estos pedales.",
     linux_do: "Dar permiso", linux_manual: "No se ha podido hacer solo. Ejecuta esto en un terminal y pulsa «Reintentar»:",
 
-    done: "Tank FX está instalado", done_text: "Tu Tank-{0} ya ha arrancado con el firmware nuevo. Sube el volumen poco a poco.",
+    done: "TankRig está instalado", done_text: "Tu Tank-{0} ya ha arrancado con el firmware nuevo. Sube el volumen poco a poco.",
     done_same: "Ya tenías esta versión", done_same_text: "Tu Tank-{0} lleva exactamente este firmware, así que no hacía falta escribir nada.",
     done_factory: "Tu pedal vuelve a estar de fábrica", done_factory_text: "Tu Tank-{0} ha arrancado con el firmware de M-Vave.",
     done_silent: "El firmware está escrito y comprobado", done_silent_text: "El pedal aún no ha contestado. Desenchúfalo, espera unos segundos y vuelve a enchufarlo.",
@@ -95,12 +95,12 @@ const TEXT = {
     firmware_of: "Firmware of {0}",
     next: "Continue", back: "Back", retry: "Try again", start_over: "Start over", close: "Quit",
 
-    welcome: "Install Tank FX on your pedal",
+    welcome: "Install TankRig on your pedal",
     welcome_text: "For the M-Vave Tank-G v2 and Tank-B v2. The program recognises which one you have, keeps a copy of its firmware and puts the new one on. It takes less than a minute.",
     before: "Before you start:",
     before_cable: "Connect the pedal to the computer with a USB data cable. Charge-only cables do not work.",
     before_volume: "Turn your amplifier down, or take your headphones off.",
-    before_midi: "Close the Tank FX editor and any other program that uses the pedal.",
+    before_midi: "Close the TankRig editor and any other program that uses the pedal.",
     before_one: "Leave only one pedal connected.",
     unofficial: "This firmware is not made by M-Vave and comes with no warranty. Installing it may void the pedal's.",
     start: "Start", to_factory: "Go back to the factory firmware",
@@ -116,15 +116,15 @@ const TEXT = {
     ultrarig: "This pedal runs UltraRig",
     ultrarig_text: "UltraRig does not let the pedal enter install mode. Go back to the factory firmware with UltraRig's installer first, then carry on here.",
     unsupported: "This pedal is not supported", unsupported_text: "It calls itself “{0}”. This program is only for the Tank-G v2 and the Tank-B v2.",
-    runs_factory: "It runs the factory firmware.", runs_ours: "It already runs Tank FX and will be updated. Your presets and captures stay.",
-    runs_ours_restore: "It runs Tank FX.",
+    runs_factory: "It runs the factory firmware.", runs_ours: "It already runs TankRig and will be updated. Your presets and captures stay.",
+    runs_ours_restore: "It runs TankRig.",
     in_boot: "There is a pedal in install mode", in_boot_text: "An earlier attempt left it like that. You can carry on from here.",
-    install: "Install Tank FX", update: "Update Tank FX",
+    install: "Install TankRig", update: "Update TankRig",
     admin_win: "Windows will ask you to let this program make changes. If it also offers to format a disk, press “Cancel”: that is the pedal in install mode.",
     admin_mac: "macOS will ask for your computer's password. If it also says it cannot read a disk, press “Ignore”: that is the pedal in install mode.",
 
     restore: "Choose the factory backup",
-    restore_text: "Going back to factory erases Tank FX's presets, NAM captures and cabinets from the pedal. To keep them, export them from the editor first.",
+    restore_text: "Going back to factory erases TankRig's presets, NAM captures and cabinets from the pedal. To keep them, export them from the editor first.",
     no_backups: "There is no factory backup on this computer",
     no_backups_text: "One is kept every time you install. If you made it on another computer or with another program, add it: it is a 1 MB .bin file.",
     backup_factory: "Tank-{0} v2, factory firmware {1}",
@@ -139,7 +139,7 @@ const TEXT = {
     stay: "Wait until it finishes: closing now can leave the pedal half written.",
 
     ask_factory: "There is no factory backup of this pedal",
-    ask_factory_text: "The pedal already runs Tank FX, so it cannot be made now. You can go on, but without that backup you will not be able to go back to M-Vave's firmware from here.",
+    ask_factory_text: "The pedal already runs TankRig, so it cannot be made now. You can go on, but without that backup you will not be able to go back to M-Vave's firmware from here.",
     ask_go: "Go on without a backup", ask_stop: "Cancel",
     ask_which: "Which pedal is it?", ask_which_text: "The firmware on it is damaged and does not say. Look at the name printed on the pedal.",
     ask_retry: "Writing did not finish",
@@ -150,7 +150,7 @@ const TEXT = {
     linux_text: "The system does not let you write to the pedal yet. It takes one fix, once: it will ask for your password and add a rule for these pedals.",
     linux_do: "Give permission", linux_manual: "It could not be done from here. Run this in a terminal and press “Try again”:",
 
-    done: "Tank FX is installed", done_text: "Your Tank-{0} has started with the new firmware. Turn the volume up slowly.",
+    done: "TankRig is installed", done_text: "Your Tank-{0} has started with the new firmware. Turn the volume up slowly.",
     done_same: "You already had this version", done_same_text: "Your Tank-{0} runs exactly this firmware, so there was nothing to write.",
     done_factory: "Your pedal is back to factory", done_factory_text: "Your Tank-{0} has started with M-Vave's firmware.",
     done_silent: "The firmware is written and checked", done_silent_text: "The pedal has not answered yet. Unplug it, wait a few seconds and plug it in again.",

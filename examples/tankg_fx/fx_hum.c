@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Silence when nobody plays: a gate on the input that learns the noise by itself, 50 Hz mains hum above all, so it
  * needs no threshold (the block FX_GATE has one, and a louder hum than it holds that gate open).
  *

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The resonance remover's tools in the editor, against the firmware's own code (tests/pedal_page.mjs) with notes going
 // through a resonance at 3.2 kHz: found, heard alone, cut, moved on the graph, in a scene, in a preset; in English, over
 // Bluetooth, and with an older firmware.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The desktop editor: a window with tools/editor/index.html. Electron, because the page talks to the pedal over Web
 // MIDI, which the system web views of macOS and Linux do not have.
 "use strict";
@@ -22,7 +22,7 @@ function readBounds() {
 
 function createWindow() {
   win = new BrowserWindow({
-    ...readBounds(), minWidth: 600, minHeight: 400, backgroundColor: "#15171a", title: "Tank-G FX",
+    ...readBounds(), minWidth: 600, minHeight: 400, backgroundColor: "#15171a", title: "TankRig",
     webPreferences: { preload: path.join(__dirname, "preload.js"), backgroundThrottling: false },
   });
   // the page is local and has no links: nothing else opens in this window

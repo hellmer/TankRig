@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """The deepest each stack of a built firmware can go, from its disassembly: every function's pushes and frame, added up
 along the deepest chain of calls.
 

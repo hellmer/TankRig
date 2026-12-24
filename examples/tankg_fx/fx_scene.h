@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Scenes: up to four sets of settings inside a preset, to change several blocks at once with one press (main loop,
  * integers only).
  *

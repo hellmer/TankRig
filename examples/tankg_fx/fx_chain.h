@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The Tank-G effects chain: up to eight blocks in any order, in series or with a stretch of it split in two
  * parallel paths, then the master volume. A block out of the chain
  * holds no memory (fx_chain.c).

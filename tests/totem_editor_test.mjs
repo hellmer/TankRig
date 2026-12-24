@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The TOTEMui controls of the editor (tools/editor-ui) under the hand, against the firmware's own code
 // (tests/pedal_page.mjs): what they send, and that what the pedal says does not move the one being held.
 //   node tests/totem_editor_test.mjs [folder for screenshots]

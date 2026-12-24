@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 David Hilowitz
- * tankg-fw (2026-12-21): only the effect interface of examples/multifx/fx_multi.h, for its effects copied here
+ * TankRig (2026-12-21): only the effect interface of examples/multifx/fx_multi.h, for its effects copied here
  * (fx_m_*.c); each runs as its own block of the chain (fx_mfx.c), its state in the chain's memory pool. */
 /* Every effect has the same shape: its state is a struct, and an all-zero state is a valid fresh start.
  * process() gets the dry signal in l[] and r[] and leaves its wet signal there. Knobs arrive as 0..1, already

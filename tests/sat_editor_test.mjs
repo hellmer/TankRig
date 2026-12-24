@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The saturation in the editor, against the firmware's own code (tests/pedal_page.mjs): its kinds, knobs and range, its meters, in a
 // scene, in a preset, on a footswitch and on one of the pedal's knobs; in English; an older firmware shows none of it.
 //   node tests/sat_editor_test.mjs [folder for screenshots]

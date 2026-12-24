@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """CPU of tankg_fx on a real pedal, over USB MIDI (Linux; close the editor first).
   tools/tg_cpu.py presets    every saved preset as it is
   tools/tg_cpu.py blocks     each block alone, then loaded chains (with the capture and the cabinet in use)

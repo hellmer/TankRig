@@ -72,7 +72,7 @@ BLE_API void ble_init(const uint8_t addr[6], uint8_t addr_random)
     sr[0] = (uint8_t)(n + 1u);
     sr[1] = 0x09;                              /* complete local name */
     ble_cpy(sr + 2, (const uint8_t *)bgap.s, n);
-    if (ad_len + n + 2u <= sizeof ad) {        /* (tankg-fw) a short name in the advertisement too: a phone's list that */
+    if (ad_len + n + 2u <= sizeof ad) {        /* (TankRig) a short name in the advertisement too: a phone's list that */
         ble_cpy(ad + ad_len, sr, n + 2u);      /* shows a pedal before its scan response came then has its name */
         ad_len = (uint8_t)(ad_len + n + 2u);
     }

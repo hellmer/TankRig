@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // TOTEMui's Encoder, Fader, Switch and Meter as elements the editor's page can write in its HTML:
 //   <tt-knob>, <tt-fader>, <tt-switch>, <tt-meter>, with the attributes label, min, max, value (and checked, peak, threshold)
 // and the same names as properties. An "input" event on the element when the hand moves it, never when the page does.

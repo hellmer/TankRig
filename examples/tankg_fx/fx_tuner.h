@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The tuner: while it is on (global parameter 2, or a footswitch) the output is silent and the input's pitch goes to
  * the editor. The audio keeps the input at half the rate (22 kHz, int16) in a ring; the main loop runs YIN on it
  * (integers only) every 40 ms: the period to 1/128 of a sample (parabolic interpolation), averaged over the last

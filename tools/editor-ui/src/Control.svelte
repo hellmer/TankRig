@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0
-     Copyright (C) 2026 tankg-fw contributors
+     Copyright (C) 2026 TankRig contributors
      One TOTEMui component for the element that holds it (elements.js): what it shows is in p, what the hand does goes to host. -->
 <script>
   import { Encoder, Fader, Meter, Switch } from '@totemui/svelte'

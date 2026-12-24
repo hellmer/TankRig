@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The idle-noise remover, ahead of the chain and on by default (global parameter G_HUM; fx_hum.c). */
 #pragma once
 #include <stdint.h>

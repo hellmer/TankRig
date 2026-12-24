@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors
+ * Copyright (C) 2026 TankRig contributors
  * The mix law and the knob smoothing follow GalaxiaSDK's examples/multifx/fx_multi.c (David Hilowitz, MPL-2.0). */
 /* The effects with four knobs as blocks of the chain: GalaxiaSDK's lo-fi and ours (see fx_mfx.h). */
 #include "fx_mfx.h"

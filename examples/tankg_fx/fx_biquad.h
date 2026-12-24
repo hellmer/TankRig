@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Biquads for the equaliser and the resonance remover: peaking and shelving filters from R. Bristow-Johnson's
  * "Audio EQ Cookbook" formulas, run as transposed direct form II. Coefficients are worked out once a block at most. */
 #pragma once

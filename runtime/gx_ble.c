@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Bluetooth LE MIDI beside USB's, for a firmware that defines GX_BLE 1 before the runtime. The stack is bt/ble (Henri
  * David's, from Optimist through fm1-base), the radio felucca-bsp's chip/fm1_ble.h; how it is started follows
  * fm1-base's device/bt_own.c (Charles Vestal, MPL-2.0). Part of gx_runtime.c's unit.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 David Hilowitz, tankg-fw contributors
+// Copyright (C) 2026 David Hilowitz, TankRig contributors
 // The pedal in the chip's ROM bootloader (WL82 UBOOT1.00): tools/gx_flash.py's Pedal, over a transport with
 // execute(cdb, { out } | { in: length }) -> Buffer. The protocol and the RAM loader are jl-uboot-tool's (MIT, Copyright (c)
 // 2023 Andrey Grigoryev), the upload follows MvaveFM1Unbricker (MIT, Copyright (c) 2026 Michael P Jones).

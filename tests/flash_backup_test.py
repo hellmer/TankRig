@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """tools/gx_flash.py against a simulated pedal (no hardware): the backup of one Tank is not written to another, though
 their boot heads are the same.
   python3 tests/flash_backup_test.py"""

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors
+ * Copyright (C) 2026 TankRig contributors
  * The pitch shifter on the computer: notes and a fifth, shifted, from very quiet to far too loud.
  * What is not at the shifted notes' harmonics must stay well below them. And plucked notes an octave up: each pluck must
  * be heard once.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The level meter in the panel of every block, against the firmware's own code (tests/pedal_page.mjs) with a -12 dBFS
 // sine going in: in series, in two paths, over Bluetooth.
 //   node tests/meter_editor_test.mjs [folder for screenshots]

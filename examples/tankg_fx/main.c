@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Tank-G effects: overdrive, delay, reverb, a NAM A2-Lite amp, a pitch shifter, a cabinet (impulse
  * responses, .wav files loaded from the editor and kept in the pedal, 8), GalaxiaSDK's lo-fi, a noise gate, a
  * fuzz, a Tube Screamer, a saturation of five kinds, an equaliser, a resonance remover and a compressor, up to eight in any order (fx_chain.c; the

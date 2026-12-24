@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* What the pedal's knobs do, on a computer, with the firmware's chain, scenes and store over a simulated flash: a knob takes
  * its parameter over when it is turned and lets go when something else moves it, reaches both ends of each, and a preset
  * brings its own functions back; one from before them has none.

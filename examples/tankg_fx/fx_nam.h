@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* NAM A2-Lite (Neural Amp Modeler, "Architecture 2", the 3-channel slim point of a TONE3000 A2 capture): a WaveNet
  * of 23 dilated convolutions, 3 channels, LeakyReLU, 1871 weights. The shape and the weight order follow
  * NeuralAmpModelerCore's a2_fast (MIT, Steven Atkinson and contributors); the code is new, in C.

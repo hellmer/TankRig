@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 20. Resonance remover: four fixed cuts, for the resonances that stay (an amp's, a cabinet's: the editor finds them and
  * lets one zone be heard alone), then an automatic one, for those that come and go, and last a little of the highs back.
  *

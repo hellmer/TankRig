@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Times kernels of tankg_fx, old and new, on this core with interrupts off, and compares their outputs; then single instructions
  * and pairs, 16 at a time, 200 rounds. tools/lab/build.sh puts it in a firmware of its own. */
 #include <stdint.h>

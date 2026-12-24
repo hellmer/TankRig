@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """The Tube Screamer (examples/tankg_fx/fx_m_ts.c) against its circuit, a TS808 part by part, in ngspice.
 
   python3 tests/ts_spice.py          (needs ngspice, gcc, numpy and scipy; well under a minute)

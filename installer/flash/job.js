@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // An install or a restore from beginning to end, with the pedal already in its bootloader: read the whole flash, keep a
 // backup, check that what is about to be written belongs on this pedal, write, read back, restart.
 "use strict";

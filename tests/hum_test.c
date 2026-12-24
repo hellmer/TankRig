@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The idle-noise remover (examples/tankg_fx/fx_hum.c) on a computer.
  *   cc -O2 -Iexamples/tankg_fx tests/hum_test.c examples/tankg_fx/fx_hum.c -lm -o /tmp/hum_test && /tmp/hum_test
  * Exit 0: all passed. */

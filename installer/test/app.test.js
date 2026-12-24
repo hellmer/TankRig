@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The installer's window against a simulated pedal: MIDI in the page, the bootloader in fake-disk.js.
 //   node test/app.test.js [folder for screenshots]      (after prepare.js; on a computer without a screen, with xvfb-run)
 "use strict";
@@ -16,7 +16,7 @@ function fakeMidi() {
 }
 
 (async () => {
-  const shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), "tank-fx-app-")), FLASH = path.join(dir, "flash");
+  const shots = process.argv[2], dir = fs.mkdtempSync(path.join(os.tmpdir(), "tankrig-app-")), FLASH = path.join(dir, "flash");
   // every text is in every language
   const TEXT = new Function(fs.readFileSync(path.join(__dirname, "..", "page", "text.js"), "utf8") + "; return TEXT")();
   assert.deepEqual(Object.keys(TEXT.en), Object.keys(TEXT.es));
@@ -44,7 +44,7 @@ function fakeMidi() {
     const click = (key) => page.click(`button[data-key=${key}]`);
     const shot = async (n) => { if (shots) await page.screenshot({ path: path.join(shots, n + ".png") }); };
 
-    await see("Instala Tank FX en tu pedal"); await shot("1-preparar");
+    await see("Instala TankRig en tu pedal"); await shot("1-preparar");
     await page.evaluate(() => { WAIT.help = 500; });
     await click("start"); await see("Aún no aparece ningún pedal"); await shot("2-buscando");
     await page.evaluate(() => window.plug("Tank-G UltraRig MIDI 1")); await see("Este pedal lleva UltraRig");
@@ -54,11 +54,11 @@ function fakeMidi() {
 
     const g = factory("G", "0123456789");
     await connect(g); await see("Lleva el firmware de fábrica"); await shot("3-encontrado");
-    await click("install"); await see("Tank FX está instalado"); await see("Copia guardada: Tank-G v2 factory 099"); await shot("5-listo");
+    await click("install"); await see("TankRig está instalado"); await see("Copia guardada: Tank-G v2 factory 099"); await shot("5-listo");
     assert.equal(J.identify(fs.readFileSync(FLASH)).kind, "ours");
 
     // back to factory; the write fails once
-    await click("start_over"); await click("to_factory"); await see("Lleva Tank FX"); await click("next");
+    await click("start_over"); await click("to_factory"); await see("Lleva TankRig"); await click("next");
     await see("Tank-G v2, firmware de fábrica 099"); await shot("6-volver");
     fs.writeFileSync(FLASH + ".fault", "50");
     await click("do_restore"); await see("La escritura no ha terminado"); await shot("4-reintentar");
@@ -69,7 +69,7 @@ function fakeMidi() {
     const b = J.installImage(fs.readFileSync(path.join(__dirname, "..", "assets", "tankb_fx.bin")), factory("B")).image;
     factory("B").copy(b, J.APP_END, J.APP_END); b[0x90000] = 7;
     await page.selectOption("#lang", "en");
-    await click("start_over"); await click("start"); await connect(b); await see("It already runs Tank FX");
+    await click("start_over"); await click("start"); await connect(b); await see("It already runs TankRig");
     await click("update"); await see("There is no factory backup of this pedal"); await shot("7-no-backup-en");
     await click("ask_stop"); await see("You cancelled the install");
     assert(fs.readFileSync(FLASH).equals(b));

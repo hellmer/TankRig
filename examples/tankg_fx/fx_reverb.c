@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 David Hilowitz
- * tankg-fw (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain; (2026-12-21) the
+ * TankRig (2026-12-20): float buffers in and out (rv_process_f), for the Tank-G effects chain; (2026-12-21) the
  * lines in memory the chain lends (rv_attach); the lines and the predelay 16-bit, rounded to the nearest step (half
  * the memory: against float lines the difference is 70 dB under the reverb, the tails as long, and a tail still
  * falls to silence); (2026-12-22) worked a stage at a time over 32 samples, the same output bit for bit
@@ -27,7 +27,7 @@ static const uint16_t ap_len[AP_COUNT] = {347, 557};
 #define LINE_TOTAL (1499 + 1877 + 2251 + 2647 + 3001 + 3373 + 3797 + 4373)
 
 #define AP_TOTAL (347 + 557)
-/* tankg-fw: the buffers live in the chain's shared memory while the reverb is in the chain (rv_attach) */
+/* TankRig: the buffers live in the chain's shared memory while the reverb is in the chain (rv_attach) */
 static float *ap_mem;
 static int16_t *line_mem, *pre_buf;
 const uint32_t rv_bytes = AP_TOTAL * sizeof(float) + (LINE_TOTAL + PREDELAY_MAX) * sizeof(int16_t);
@@ -63,10 +63,10 @@ static uint8_t fresh = 1;                          /* the lines are empty: no ol
 
 struct rv_controls rv_ctl = {512, 512, 0, 400, 512, 6, 0, 0};
 
-/* tankg-fw: fully bypassed (the crossfade done): the chain then skips it */
+/* TankRig: fully bypassed (the crossfade done): the chain then skips it */
 int rv_bypassed(void) { return s_bypass >= 1.0f; }
 
-/* tankg-fw: silence every line, for a clean start after being skipped */
+/* TankRig: silence every line, for a clean start after being skipped */
 void rv_clear(void)
 {
     uint32_t i;

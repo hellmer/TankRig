@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The scenes of a preset, on a computer, with the firmware's chain, store and footswitches over a simulated flash: each
  * scene keeps its own settings whatever changes them, a change of scene does not touch the chain or anyone's memory and
  * does not click, a preset brings them all back, one from before them has one, and thousands of random orders agree with a

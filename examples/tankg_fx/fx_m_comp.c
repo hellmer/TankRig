@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 21. Compressor: evens out the notes and makes them last, ahead of a fuzz, an octave or an amp capture.
  *   main  threshold, -50 to 0 dBFS (of the peaks)            c  release, 40 ms to 1 s
  *   a     ratio, 1.5:1 to 20:1                               p[5]  level, -10 to +30 dB

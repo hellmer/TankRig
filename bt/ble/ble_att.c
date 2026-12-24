@@ -42,7 +42,7 @@ static const uint8_t V_PPCP[] = {BLE_CONN_MIN & 0xFF, BLE_CONN_MIN >> 8, BLE_CON
                                  BLE_CONN_TIMEOUT >> 8};
 static const uint8_t V_SC[] = {0x01, 0x00, 0xFF, 0xFF};
 static const uint8_t V_MIDI_D[] = {0x1E, H_MIDI_IO, 0, 0xF3, 0x6B, 0x10, 0x9D, 0x66, 0xF2, 0xA9, 0xA1,
-                                   0x12, 0x41, 0x68, 0x38, 0xDB, 0xE5, 0x72, 0x77};   /* read, write with (tankg-fw: 0x1E, was 0x16) and w/o rsp, notify */
+                                   0x12, 0x41, 0x68, 0x38, 0xDB, 0xE5, 0x72, 0x77};   /* read, write with (TankRig: 0x1E, was 0x16) and w/o rsp, notify */
 
 static const struct {
     uint16_t type;                       /* 16-bit UUID (A_128: the MIDI I/O characteristic's) */

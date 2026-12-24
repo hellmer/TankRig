@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The parallel paths of the chain (examples/tankg_fx/fx_chain.c), on a computer: how late NAM and the fuzz answer
  * against what the chain takes for it, two paths that must add up to the signal or cancel, one stereo path, the
  * memory, and switching without clicks.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The reverb (examples/tankg_fx/fx_reverb.c), worked 32 samples a stage at a time, against the plain loop below (each
  * sample through every stage, as it was until 2026-12-22): the same bits, with every control moving, blocks of any
  * length and overloads; and a predelay of 0 is none.

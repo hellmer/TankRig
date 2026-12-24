@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 17. Noise gate: silences the noise between notes (a bass or a guitar into a fuzz or an octave hiss and hum when
  * nobody plays). Best first in the chain.
  *   main  threshold, -80 to -30 dBFS            b  how far it closes: 10 to 90 dB down

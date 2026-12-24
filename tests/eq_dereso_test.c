@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The equaliser and the resonance remover (examples/tankg_fx/fx_m_eq.c, fx_m_dereso.c) on a computer.
  *   cc -O2 -Iexamples/tankg_fx tests/eq_dereso_test.c examples/tankg_fx/fx_m_eq.c examples/tankg_fx/fx_m_dereso.c \
  *      -lm -o eq_dereso_test && ./eq_dereso_test

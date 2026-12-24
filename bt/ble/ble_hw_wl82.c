@@ -874,7 +874,7 @@ static void hw_rx_adv(uint32_t b, uint8_t found)
         hw_adv_program();               /* not taken: the engine stopped advertising on it (model), so start again */
 }
 
-/* (tankg-fw, 2026-12-22) the header in buffer b says SCAN_REQ: the engine has answered it, nothing here is urgent. It
+/* (TankRig, 2026-12-22) the header in buffer b says SCAN_REQ: the engine has answered it, nothing here is urgent. It
  * stays where it is, and the event ISR takes it when the advertising event ends (hw_rx_adv_late). Waiting for its end
  * here held the audio's interrupt, below this one, 0.4 ms each time a phone or a computer nearby scanned: 140 per
  * mille of a block. A CONNECT_IND still waits */

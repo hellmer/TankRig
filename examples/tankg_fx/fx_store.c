@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Presets, NAM models and IRs in flash (see fx_store.h). */
 #include "fx_store.h"
 #include "fx_chain.h"

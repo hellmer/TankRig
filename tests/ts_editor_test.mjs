@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The Tube Screamer in the editor, against the firmware's own code (tests/pedal_page.mjs): its knobs, its meters, in a
 // scene, in a preset and on a footswitch; in English; an older firmware shows none of it.
 //   node tests/ts_editor_test.mjs [folder for screenshots]

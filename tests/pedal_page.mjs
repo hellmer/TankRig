@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // For the editor's tests: the editor in Chromium against the firmware's own store and protocol, compiled for the computer
 // (tests/pedal_sim.c); PEDAL=Tank-B: under that pedal's name. Needs gcc with -m32, and playwright.
 import assert from "node:assert/strict";

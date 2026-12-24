@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 22. Tube Screamer: the circuit of a TS808 (the TS9 differs in two resistors at its output, which into a high
  * impedance change nothing), with the parts' values, checked against it in SPICE (tests/ts_spice.py).
  *   main  drive       a  tone       b  level       c  mix, as the other blocks' (the clean signal in, for a bass's lows)

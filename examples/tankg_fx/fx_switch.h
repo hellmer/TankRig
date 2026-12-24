@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The footswitches: each one has an action for a tap, a double tap and a long press (main loop, integers only).
  *
  * Gestures, per switch: with only a tap action it acts on the press, at once. With a long-press action the tap acts

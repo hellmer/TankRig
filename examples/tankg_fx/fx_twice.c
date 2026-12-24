@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The half-band's sums (see fx_twice.h): in assembly on the pedal, where each read goes at the same time as some
  * arithmetic; the C here is the same, bit for bit (tools/gen_fuzz_halfband.py test). */
 #include "fx_twice.h"

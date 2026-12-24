@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The scenes of a preset (see fx_scene.h). */
 #include "fx_scene.h"
 #include "fx_store.h"

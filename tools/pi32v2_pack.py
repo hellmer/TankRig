@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """Packs straight-line pi32v2 code, and runs it on a small simulator. The chip starts two instructions at once when the
 first is an arithmetic one and the second ("#" joins them) a load or a store with a short address and a register of
 r0..r7: schedule() orders a list of instructions so that as many as it can go in pairs, and picks the registers.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The part that touches the pedal's bootloader, in a process of its own because Windows and macOS only let an
 // administrator do it. It reads and writes no files and decides nothing: the window's process asks over a socket, one
 // JSON line per message, and Pedal keeps every write out of the boot head and the key area.

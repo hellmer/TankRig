@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // What the pedal's knobs do, in the editor, against the firmware's own code (tests/pedal_page.mjs): given and taken away in
 // their section, seen in the block's panel, saved with the preset and carried to a file and to another pedal; what a knob
 // may not have is refused; an older firmware says so.

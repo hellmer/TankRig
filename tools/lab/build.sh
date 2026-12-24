@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 # A tankg_fx that also times its inner loops against the ones of an older commit, and single instructions (fx_lab.c):
 #   JIELI_TOOLCHAIN=~/.jieli/toolchain tools/lab/build.sh OUT.bin [OLD_COMMIT]
 # On the console (/dev/ttyACM0): "L0" + Enter the first test, "L" + Enter each next one, until "LAB END". A line a test:

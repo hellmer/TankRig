@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The editor's view of a block (fx_view.h): every 66 ms at most, 1024 samples before and after it, their peaks and
  * RMS in dBFS and, for the equaliser and the resonance remover, 48 bands from 30 Hz to 16 kHz (a Hann window, an FFT
  * of 1024 real samples done as one of 512 complex, each band the most power of its bins). A value: 0 is -96 dBFS or less, 127 is +1.25 dBFS, in 0.75 dB. */

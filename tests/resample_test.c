@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 44.1 -> 48 -> 44.1 kHz on a computer: tones and blocks of changing size come back as one delayed tone.
  *   gcc -m32 -O2 -fsanitize=address,undefined -I. tests/resample_test.c -o /tmp/rs_test -lm && /tmp/rs_test */
 #include <assert.h>

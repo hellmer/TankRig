@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 David Hilowitz
- * tankg-fw (2026-12-21): copied unchanged from examples/multifx; a block of the Tank-G chain (fx_mfx.c). */
+ * TankRig (2026-12-21): copied unchanged from examples/multifx; a block of the Tank-G chain (fx_mfx.c). */
 /* 9. Lo-fi: fewer samples, fewer bits, a darker tone and some grit, like an early sampler.
  *   main  crush: the sample rate, from 44.1 kHz down to 1.5 kHz   b  tone, dark to bright
  *   a     bits, from 16 down to 3                                 c  drive into the crusher

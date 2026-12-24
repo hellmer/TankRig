@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The firmware installer: a window that walks the person through putting tankg_fx on a Tank-G v2 or a Tank-B v2, or the
 // factory firmware back. The page finds the pedal over Web MIDI and sends it to its bootloader; here are the files, the
 // helper process that talks to the bootloader (flash/helper.js), and the order things happen in (flash/job.js).
@@ -45,7 +45,7 @@ function start() {
 
   // Linux: let whoever sits at the computer open the pedal, its bootloader included. The system asks for the password.
   const RULES = ["4c4a", "3654", "1209"].map((v) => `SUBSYSTEMS=="usb", ATTRS{idVendor}=="${v}", TAG+="uaccess"`);
-  const RULE_FILE = "/etc/udev/rules.d/70-tank-fx.rules";
+  const RULE_FILE = "/etc/udev/rules.d/70-tankrig.rules";
   const allowScript = `printf '%s\\n' ${RULES.map((r) => `'${r}'`).join(" ")} > ${RULE_FILE} && udevadm control --reload-rules && ` +
                       "udevadm trigger --subsystem-match=usb --subsystem-match=sound && udevadm settle --timeout=10";
   const allowLinux = () => new Promise((ok) => {
@@ -75,7 +75,7 @@ function start() {
 
   function createWindow() {
     win = new BrowserWindow({
-      width: 860, height: 640, useContentSize: true, minWidth: 640, minHeight: 520, backgroundColor: "#121416", title: "Tank FX",
+      width: 860, height: 640, useContentSize: true, minWidth: 640, minHeight: 520, backgroundColor: "#121416", title: "TankRig",
       webPreferences: { preload: path.join(__dirname, "preload.js"), backgroundThrottling: false },
     });
     win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -88,7 +88,8 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
-    backups = new Backups(TEST ? path.join(app.getPath("userData"), "backups") : path.join(app.getPath("documents"), "Tank FX"));
+    backups = TEST ? new Backups(path.join(app.getPath("userData"), "backups"))
+                   : new Backups(path.join(app.getPath("documents"), "TankRig"), path.join(app.getPath("documents"), "Tank FX"));   // (its name until 0.1.0)
     const allowed = (permission) => permission === "midi" || permission === "midiSysex";
     session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(permission)));
     session.defaultSession.setPermissionCheckHandler((wc, permission) => allowed(permission));

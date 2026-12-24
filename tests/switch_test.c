@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Changing the chain, on a computer: the new blocks' memory is cleared over several audio blocks (fx_chain.c, lay_go).
  * With a clock on which every look costs a third of an audio block, so that each block of the chain waits for the next
  * audio block, against one that stands still (all at once): the same sound once settled, no clicks, the pool never

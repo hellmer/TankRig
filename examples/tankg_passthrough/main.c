@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors
+ * Copyright (C) 2026 TankRig contributors
  * After examples/passthrough (MPL-2.0, David Hilowitz). */
 /* The first Tank-G v2 firmware with sound: the input goes straight to the output.
  *   knob 1 (top left)  output level (fully clockwise: unity)

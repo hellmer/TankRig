@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // Builds the TOTEMui components (src/) and puts them in tools/editor/index.html, between its "totem" marks, so that the page
 // stays one file that works with no network. --check: only says whether the page has the current ones.
 //   npm ci && npm run build

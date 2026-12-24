@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The pedal on a computer, for the editor's tests: the firmware's own chain, store and MIDI protocol (the part of main.c
  * that speaks it, cut out by the test as ed_protocol.inc) with a simulated flash. Standard input and output carry the
  * messages, two bytes each: the controller and its value. With an argument, over the Bluetooth link instead of USB.

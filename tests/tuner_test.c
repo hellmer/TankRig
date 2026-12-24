@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The tuner on synthetic notes, 31 Hz to 1.3 kHz, with five sets of harmonics and some noise:
  *   gcc -O2 -Iexamples/tankg_fx tests/tuner_test.c -lm -o /tmp/tuner_test && /tmp/tuner_test
  * A set may miss the 4 notes at most that the full-rate search missed too. */

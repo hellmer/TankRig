@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Presets, NAM models and cabinet responses (IR) kept in the pedal's flash (main loop, integers only).
  *
  * Where: 0x86000..0xB5FFF, 192 KiB that the Tank-G's stock firmware leaves erased and that tools/gx_flash.py

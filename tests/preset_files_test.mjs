@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // Presets to a file and back, between two pedals: the editor in Chromium against the firmware's own store and protocol,
 // compiled for the computer (tests/pedal_page.mjs). The second pedal is over Bluetooth, in a phone-sized page.
 //   node tests/preset_files_test.mjs [folder for screenshots]      needs gcc with -m32, and playwright
@@ -135,7 +135,7 @@ try {
   assert.deepEqual(await one.$$eval(".plan select", (l) => l.map((x) => x.value)), ["1", "4", "9"]);
   if (shots) await one.screenshot({ path: path.join(shots, "importar-en.png") });
   await one.click(".plan .no"); assert.equal(await one.locator(".plan").count(), 0);
-  assert.deepEqual((await one.evaluate(() => lacking)).filter((t) => !["Mute", "Tank-G FX", "Bluetooth", "Presets", "Knobs", "CPU"].includes(t)), []);
+  assert.deepEqual((await one.evaluate(() => lacking)).filter((t) => !["Mute", "TankRig", "Bluetooth", "Presets", "Knobs", "CPU"].includes(t)), []);
   await one.evaluate(() => { hasFiles = false; render(); });
   assert.match(await one.textContent("#preset-files"), /install the latest tankg_fx/);
   assert.equal(await one.locator(".exp").count(), 0);

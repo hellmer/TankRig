@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The lights (see fx_light.h). The editor draws the same ones (tools/editor, lightKnobs and lightRings): a change here
  * goes there too. */
 #include "fx_light.h"

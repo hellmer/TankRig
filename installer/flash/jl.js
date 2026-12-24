@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 David Hilowitz, tankg-fw contributors
+// Copyright (C) 2026 David Hilowitz, TankRig contributors
 // JieLi AC791N flash images, as tools/jl_package.py makes them (after fm1_open's sdk/Package.cs, MIT, kagaimiq and
 // M-VAVE), and what a Tank's flash says about the pedal it came from.
 "use strict";

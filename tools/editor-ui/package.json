@@ -1,5 +1,5 @@
 {
-  "name": "tankg-fx-editor-ui",
+  "name": "tankrig-editor-ui",
   "private": true,
   "type": "module",
   "description": "The TOTEMui components of the editor, built into tools/editor/index.html",

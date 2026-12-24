@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """The Big Muff (examples/tankg_fx/fx_m_fuzz.c) against its circuit: the NYC one, part by part, in ngspice.
 
   python3 tests/muff_spice.py          (needs ngspice, gcc, numpy and scipy; about half a minute)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The scenes in the editor, against the firmware's own code (tests/pedal_page.mjs): made, changed, copied and deleted from
 // the page; a knob moved just before a change stays in its scene; they come back with the preset, and go to a file and to
 // another pedal; an older firmware shows none of it.
@@ -98,7 +98,7 @@ try {
   assert.match(await one.textContent("#scenes"), /Scene[\s\S]*Add scene[\s\S]*Copy to…[\s\S]*Delete scene/);
   if (shots) await one.screenshot({ path: path.join(shots, "escenas-en.png") });
   await one.click('nav [data-tab="switches"]');
-  assert.deepEqual((await one.evaluate(() => lacking)).filter((t) => !["Mute", "Tank-G FX", "Bluetooth", "Presets", "Knobs", "CPU", "Overdrive", "Tube Screamer", "Fuzz", "Lo-fi", "NAM", "Pitch", "Delay", "Reverb", "Drive"].includes(t)), []);
+  assert.deepEqual((await one.evaluate(() => lacking)).filter((t) => !["Mute", "TankRig", "Bluetooth", "Presets", "Knobs", "CPU", "Overdrive", "Tube Screamer", "Fuzz", "Lo-fi", "NAM", "Pitch", "Delay", "Reverb", "Drive"].includes(t)), []);
   await one.evaluate(() => { state[11][0] = null; showTab("chain"); });
   assert.equal(await one.isHidden("#scenes"), true); assert.equal(await one.locator("#panel .same").count(), 0);
   await one.click('nav [data-tab="switches"]');

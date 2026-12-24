@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* NAM on a computer: the integer engine against the model in plain float, and two cores against one (the same output
  * 32 samples later, also when the second core refuses jobs).
  *   gcc -m32 -O2 -fno-strict-aliasing -I. tests/nam_test.c -o /tmp/nam_test -lm && /tmp/nam_test */

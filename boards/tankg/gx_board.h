@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors
+ * Copyright (C) 2026 TankRig contributors
  * The audio link is boards/galaxia/gx_board.h's (MPL-2.0, David Hilowitz). */
 /* M-VAVE Tank-G v2 for felucca-bsp, with the interface of boards/galaxia/gx_board.h (runtime/gx_runtime.c builds
  * on it). Controls checked on a unit with examples/tankg_probe (2026-12-20); audio and PC0/PC10 from the stock

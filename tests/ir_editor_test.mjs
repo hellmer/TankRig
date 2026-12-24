@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The editor's cabinet responses: .wav files of several kinds, what it makes of them (the rate, the length, the level)
 // and how it sends them, against a simulated pedal that keeps the pages as the firmware does.
 //   node tests/ir_editor_test.mjs [folder for the pages and a screenshot]      (Playwright, with its Chromium)

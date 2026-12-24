@@ -1,13 +1,13 @@
 {
-  "name": "tankg-fx-editor",
-  "productName": "Tank-G FX",
+  "name": "tankrig-editor",
+  "productName": "TankRig",
   "version": "0.1.0",
   "description": "Editor de escritorio del firmware tankg_fx",
   "license": "MPL-2.0",
-  "author": "tankg-fw contributors",
+  "author": "TankRig contributors",
   "private": true,
   "main": "main.js",
-  "desktopName": "tankg-fx-editor.desktop",
+  "desktopName": "tankrig-editor.desktop",
   "scripts": {
     "start": "electron .",
     "test": "node test/app.test.js",
@@ -38,7 +38,7 @@
       "en-US",
       "en"
     ],
-    "artifactName": "TankG-FX-${version}-${os}-${arch}.${ext}",
+    "artifactName": "TankRig-${version}-${os}-${arch}.${ext}",
     "toolsets": {
       "appimage": "1.0.3"
     },

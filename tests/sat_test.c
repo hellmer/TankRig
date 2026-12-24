@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The saturation (examples/tankg_fx/fx_m_sat.c) on a computer, in 128-frame blocks.
  *   cc -O2 -w -Iexamples/tankg_fx tests/sat_test.c examples/tankg_fx/fx_m_sat.c examples/tankg_fx/fx_twice.c -lm -o sat_test && ./sat_test
  * Every kind: finite and bounded with any knobs; both sides the same as one; silence after a note; quiet, the note as it was;

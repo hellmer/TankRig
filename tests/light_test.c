@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The lights (fx_light.c), on a computer: by default the ones there were before they could be set; no setting makes them
  * too bright; what is saved comes back, and nonsense does not. With an argument, instead, the lights along two seconds
  * in every animation, one line each, for tests/light_editor_test.mjs to compare with the editor's drawing.

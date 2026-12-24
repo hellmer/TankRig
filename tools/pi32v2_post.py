@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Copyright (C) 2026 tankg-fw contributors
+# Copyright (C) 2026 TankRig contributors
 """Packs what clang writes for a C file: pi32v2_post.py in.s out.s clang -target pi32v2...   (build.sh runs it for the files that gain by it).
 Between two labels or jumps, it puts the instructions in another order and gives the values that do not leave the stretch
 other registers, so that more loads and stores go together with an arithmetic one (pi32v2_pack.py says which can, and what

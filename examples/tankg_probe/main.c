@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* Tank-G v2 pin probe (board: boards/tankg_probe). No audio, nothing driven: it only reads.
  *
  * Open the USB serial console (/dev/ttyACM0, any speed) and:

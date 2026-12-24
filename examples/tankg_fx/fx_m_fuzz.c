@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* 18. Fuzz, two kinds (knob c): a Big Muff (the NYC one, its circuit) and a Fuzz Face (its sound, not its circuit).
  *   main  fuzz (Big Muff: Sustain)                 b  volume
  *   a     tone: Big Muff, from its lows to its highs (the mid scoop in between); Fuzz Face, dark to bright

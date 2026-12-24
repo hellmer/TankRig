@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* What the editor sees of a block while its panel is open: the levels in and out and, for the equaliser and the
  * resonance remover, the spectrum before and after it (fx_view.c). The audio only copies samples (fx_chain.c); the
  * main loop does the rest. */

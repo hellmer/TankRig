@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The editor over Bluetooth: its packets against the firmware's codec, then the page in a phone-sized Chromium with a
 // simulated pedal behind navigator.bluetooth (connect, read the state, change something, load a capture, lose the link).
 //   node tests/ble_editor_test.mjs [folder for screenshots]     needs cc and playwright

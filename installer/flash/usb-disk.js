@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 David Hilowitz, tankg-fw contributors
+// Copyright (C) 2026 David Hilowitz, TankRig contributors
 // SCSI commands to the bootloader over USB itself (mass storage, bulk-only transport), with libusb: Linux and macOS. After
 // tools/gx_macscsi.py. The system's disk driver holds the device: on Linux whoever may open it can take it back, on macOS
 // only root can.

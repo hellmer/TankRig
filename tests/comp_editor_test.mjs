@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The compressor in the editor, against the firmware's own code (tests/pedal_page.mjs): added from the list, its knobs, its
 // meters, on a footswitch, in a scene and in a preset; in English; an older firmware shows none of it.
 //   node tests/comp_editor_test.mjs [folder for screenshots]

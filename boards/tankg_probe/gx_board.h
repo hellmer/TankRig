@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors
+ * Copyright (C) 2026 TankRig contributors
  * After boards/galaxia/gx_board.h (MPL-2.0, David Hilowitz). */
 /* A "probe" board for the M-VAVE Tank-G v2, whose pin map is not known yet. It has the same interface
  * as boards/galaxia/gx_board.h, so runtime/gx_runtime.c builds on it unchanged, but it drives nothing:

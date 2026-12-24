@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The cabinet's convolution (see fx_ir.h).
  *
  * The transform: 256 real samples (the block before and this one) as 128 complex points, z[n] = (x[n] - j x[n + 128])

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The window's side of helper.js: starts it, as an administrator where the system asks for one, and talks to it.
 "use strict";
 const net = require("node:net"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
@@ -28,9 +28,9 @@ class Helper {
   // appArgs: what comes before our arguments when the app is not packaged (electron <dir>). helper: the tests' own
   static async start({ platform = process.platform, exe = process.execPath, appArgs = [], helper, timeout = 180000 } = {}) {
     let dir = null, address;
-    if (platform === "win32") address = "\\\\.\\pipe\\tank-fx-" + randomBytes(16).toString("hex");
+    if (platform === "win32") address = "\\\\.\\pipe\\tankrig-" + randomBytes(16).toString("hex");
     else {
-      dir = fs.mkdtempSync(path.join(os.tmpdir(), "tank-fx-"));          // (only this user, and root, can get in)
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "tankrig-"));          // (only this user, and root, can get in)
       address = path.join(dir, "s");
     }
     const server = net.createServer();

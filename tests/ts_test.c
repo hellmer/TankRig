@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The Tube Screamer (examples/tankg_fx/fx_m_ts.c) on a computer, in 128-frame blocks.
  *   cc -O2 -Iexamples/tankg_fx tests/ts_test.c examples/tankg_fx/fx_m_ts.c examples/tankg_fx/fx_twice.c -lm -o ts_test && ./ts_test
  * Any knobs stay finite and below 4 (with the mix half way and all of the loudest square wave); both sides the same as one; silence after a note; a high note's harmonics folding

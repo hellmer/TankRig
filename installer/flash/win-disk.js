@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // SCSI commands to the bootloader through Windows' disk driver (IOCTL_SCSI_PASS_THROUGH_DIRECT), which needs an
 // administrator. Finding it does not: the descriptor of every disk can be asked for without opening the disk itself.
 "use strict";

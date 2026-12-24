@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* What the pedal runs of the reverb, the fuzz, the Tube Screamer and the saturation, instruction by instruction: the code as clang
  * writes it (old) and as tools/pi32v2_post.py leaves it (new), against the C (the same bits), and what each costs by the
  * model of tools/pi32v2_pack.py. tests/post_test.sh builds and runs it: -DWHICH=1 reverb, 2 fuzz, 3 Tube Screamer, 4 saturation. */

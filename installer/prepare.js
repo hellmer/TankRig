@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // Put what the installer carries in assets/: the firmware of both pedals, jl-uboot-tool's loader and the SDK's cfg_tool.bin.
 //   BACKUP=<a gx_flash.py backup> node prepare.js     (or build/sdk/cfg_tool.bin, from tools/gx_pkg.py sdk-files)
 // First: JIELI_TOOLCHAIN=... ./build.sh tankg_fx, and the same with BOARD=tankb.

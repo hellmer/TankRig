@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2026 tankg-fw contributors
+// Copyright (C) 2026 TankRig contributors
 // The installer's window: one screen at a time. The pedal is found and sent to its bootloader over Web MIDI; the rest is
 // asked of main.js (window.installer).
 "use strict";

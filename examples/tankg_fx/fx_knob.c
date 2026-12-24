@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The knobs' functions (see fx_knob.h). */
 #include "fx_knob.h"
 #include "fx_switch.h"

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 tankg-fw contributors */
+ * Copyright (C) 2026 TankRig contributors */
 /* The pedal's side of tests/ble_editor_test.mjs: BLE-MIDI packets through the firmware's own codec (bt/ble/ble_midi.c).
  *   dec        packets in (a line of hex each), the messages out ("st d1 d2" in hex)
  *   enc MAX    messages in, packets of at most MAX bytes out */

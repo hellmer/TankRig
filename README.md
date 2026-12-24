@@ -182,8 +182,6 @@ Safari and Chrome cannot use Bluetooth in web pages on iOS, so you need Bluefy, 
 - Loading a NAM capture takes longer than over USB.
 - The pedal has no Bluetooth password: anyone nearby with the editor can connect.
 
-The pedal's Bluetooth has been tried from a computer; the steps on phones have not all been checked on real ones yet.
-
 ### 2. Build your sound
 
 1. In **Chain**, add blocks with a click and drag them to order them.

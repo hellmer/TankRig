@@ -112,6 +112,10 @@ anterior, con la misma entrada.
   polarización del triodo, la caída del pentodo) se calcula cada 32 muestras. 1,7 KiB de la reserva. Aliasing de una nota de 2,5 kHz con todo el
   drive: −50 a −54 dB. Estimado con `tests/post_test.sh`, sin la media banda: 233 a 244 ciclos por muestra (el Tube Screamer, 250). Medido en el
   pedal, en silencio: 55 a 56 ‰ los cinco.
+  El rango que satura son dos filtros de variables de estado (sus coeficientes se pueden mover) que solo se calculan si están puestos;
+  lo de fuera es la entrada menos el rango, sumado con las mismas 19 muestras de retraso: con la señal floja, la suma es la de sin rango.
+  Sin rango, ni un ciclo de más y los mismos bits; estimado, 43 ciclos por muestra con un límite y 78 con los dos (5 y 10 ‰). Medido en un Tank-B: de 55 a 57 ‰ sin
+  rango, 65 con un límite y 68 con los dos.
   El tono no va en una bicuadrática: con los coeficientes en movimiento daba un pico de una muestra en cada paso.
 - **Segundo núcleo** (NAM): tubería de dos etapas dentro de cada bloque de audio (capas 0..12 en el núcleo 1, 13..22
   y la cabeza en el 0, trozos de 32 muestras alternando dos juegos de buffers): misma aritmética en el mismo orden,
@@ -211,7 +215,7 @@ anterior, con la misma entrada.
 5. Mirar el bucle interior en ensamblador: sin spills, instrucciones por operación anotadas en el comentario.
 6. Su CPU y su memoria aparecen en el editor (bloque 6 del protocolo): medirlo en el pedal. Quedan 3 medidores sin usar y cada
    bloque gasta 2 (`stats_dirty` es de 64 bits): un bloque más. El número 24 es de las luces.
-7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 920 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
+7. Sitio en el preset: puede ocupar 3840 B (15 páginas, lo que admite su sector) y ocupa 936 (de 1024, cuatro páginas). Cada parámetro nuevo son 2 B por escena, 8 en
    total, y otros tantos de RAM; las páginas de más también ocupan RAM (`page` en fx_store.c). Cambiar el formato pide número nuevo
-   (`TGPD` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
+   (`TGPE` es el último: tras el 9, letras), seguir leyendo los anteriores y su tamaño en `PRESET_BYTES` del editor.
 8. Si el bucle principal estrena arrays locales grandes, `tools/stack_use.py`.

@@ -56,7 +56,7 @@ delay y la reverb siguen y los mandos van a su sitio sin saltos.
 
 El delay cambia de tiempo como al girar su knob: deslizando el tono, como una cinta.
 
-**Al volver a un firmware sin escenas, sin el compresor, sin el Tube Screamer o sin la saturación**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
+**Al volver a un firmware sin escenas, sin el compresor, sin el Tube Screamer, sin la saturación o sin su rango**, los presets guardados con este no se ven (los anteriores sí). Este lee todos.
 
 ## Knobs del pedal
 
@@ -328,7 +328,7 @@ página muestre el que vale).
 | 20 antirresonancias | 0 on; 1 sensibilidad (un pico cuenta si sobresale 12 a 3 dB de lo de alrededor); 2 profundidad (corte máximo, 0 a 18 dB; 0: sin cortes automáticos); 3 desde (300 Hz–4 kHz, hasta 12 kHz); 4 recuperación (1 s a 55 ms); 5 mezcla. Muy sensible y desde abajo también toca los armónicos de las notas. Cortes fijos, antes que los automáticos: 6, 8, 10 y 12 frecuencia (100 Hz–12 kHz); 7, 9, 11 y 13 cuánto (0 a −24 dB); 14 a 17 el ancho de cada uno (Q 1,5–16); 18 recuperar brillo: estante de agudos en 3 kHz, 0 a +12 dB, después de todos los cortes |
 | 21 compresor | 0 on; 1 umbral (−50 a 0 dBFS, de pico); 2 ratio (1,5:1 a 20:1); 3 ataque (0,5–50 ms); 4 recuperación (40 ms–1 s); 5 nivel de salida (−10 a +30 dB). Sin mezcla: para sumarle la señal sin comprimir, los caminos en paralelo. Antes del fuzz, de la octava o de NAM; detrás de la puerta de ruido, porque el nivel también sube el ruido |
 | 22 Tube Screamer | 0 on; 1 drive; 2 tono; 3 nivel; 4 mezcla (a la mitad entra el limpio entero, retrasado lo mismo que el efecto, para que al sumarse no se borren frecuencias) |
-| 23 saturación | 0 on; 1 drive (−6 a +30 dB); 2 tono (inclina en torno a 700 Hz: ±6 dB, plano a la mitad); 3 nivel (0 dB en 640); 4 mezcla (como la del Tube Screamer); 5 tipo: 0 cinta (los agudos saturan antes, un poco más de graves), 1 triodo (armónicos pares; más asimétrico cuanto más fuerte se toca), 2 pentodo (impares, más firme; deja pasar el ataque y cede), 3 transformador (saturan los graves), 4 transistor (limpio casi hasta el final, y recorta de golpe). Más drive apenas sube el volumen. Cambiar de tipo funde 12 ms de bajada y 12 de subida |
+| 23 saturación | 0 on; 1 drive (−6 a +30 dB); 2 tono (inclina en torno a 700 Hz: ±6 dB, plano a la mitad); 3 nivel (0 dB en 640); 4 mezcla (como la del Tube Screamer); 5 tipo: 0 cinta (los agudos saturan antes, un poco más de graves), 1 triodo (armónicos pares; más asimétrico cuanto más fuerte se toca), 2 pentodo (impares, más firme; deja pasar el ataque y cede), 3 transformador (saturan los graves), 4 transistor (limpio casi hasta el final, y recorta de golpe). Más drive apenas sube el volumen. Cambiar de tipo funde 12 ms de bajada y 12 de subida; 6 y 7 el rango que satura: desde (paso alto, 0 sin límite, 30 Hz a 5 kHz) y hasta (paso bajo, 200 Hz a 16 kHz, 1023 sin límite), de 12 dB por octava. Lo de fuera del rango pasa limpio: ni el drive, ni el tono, ni el nivel lo tocan |
 
 Bloque 6, solo lectura y del pedal al editor cada 0,5 s una vez que el editor ha pedido el estado: los medidores.
 0 CPU media y 1 pico, en milésimas del tiempo de un bloque de audio; 2 RAM usada y 3 RAM total, en KiB; 4 bloques de

@@ -84,9 +84,9 @@ int main(void)
     check(fx_p[FX_KNOBS][0] == KN(FX_OD, OD_DRIVE), "and at power-up");
     {                                           /* as TGPB: its scenes shorter and nothing after the cuts, and its own CRC */
         uint32_t c = 0xFFFFFFFFu, j;
-        check(f[3] == 'D' && f[919] != 0xFF && f[920] == 0xFF, "a preset is 920 bytes");
-        for (i = 1; i < 4; i++) memmove(f + 308 + (i - 1) * 174, f + 308 + (i - 1) * 186, 174);     /* (its scenes had no saturation) */
-        memmove(f + 830, f + 866, 26);
+        check(f[3] == 'E' && f[935] != 0xFF && f[936] == 0xFF, "a preset is 936 bytes");
+        for (i = 1; i < 4; i++) memmove(f + 308 + (i - 1) * 174, f + 308 + (i - 1) * 190, 174);     /* (its scenes had no saturation) */
+        memmove(f + 830, f + 878, 26);
         f[3] = 'B'; memset(f + 856, 0xFF, 1024 - 856);
         for (i = 8; i < 856; i++) for (c ^= f[i], j = 0; j < 8; j++) c = c & 1u ? c >> 1 ^ 0xEDB88320u : c >> 1;
         for (c = ~c, i = 0; i < 4; i++) f[4 + i] = (uint8_t)(c >> (8 * i));

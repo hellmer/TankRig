@@ -34,7 +34,7 @@
 #define P_SLOTS 25u
 #define P_IR 33u
 #define P_PARAMS 40u
-#define P_PER 6u                                /* parameters kept per block (the equaliser and the resonance remover have more) */
+#define P_PER 6u                                /* parameters kept per block (the equaliser, the resonance remover and the saturation have more) */
 #define P_NBLK 13u
 #define P_SW (P_PARAMS + P_NBLK * P_PER * 2u)
 #define P_V3 (P_SW + 24u)
@@ -51,9 +51,13 @@
 #define P_CUTS12 (P_SCENES + 4u + (SCENES - 1u) * SCENE_N12 * 2u)
 #define P_V11 (P_CUTS12 + (DR_N - M_N) * 2u)
 #define P_V12 (P_V11 + KNOBS * 2u)
+#define P_CUTS13 (P_SCENES + 4u + (SCENES - 1u) * SCENE_N13 * 2u)
+#define P_KNOBS13 (P_CUTS13 + (DR_N - M_N) * 2u)
+#define P_V13 (P_KNOBS13 + KNOBS * 2u)
 #define P_CUTS P_SCENE(SCENES)
 #define P_KNOBS (P_CUTS + (DR_N - M_N) * 2u)
-#define P_BYTES (P_KNOBS + KNOBS * 2u)
+#define P_RANGE (P_KNOBS + KNOBS * 2u)            /* the saturation's */
+#define P_BYTES (P_RANGE + (SAT_N - P_PER) * 2u)
 #define P_PAGES ((P_BYTES + PAGE - 1u) / PAGE)
 #define LOG_ENTRY 8u
 #define CHUNK 64u
@@ -61,7 +65,7 @@
 #define QLEN 4u
 #define MAX_STEPS 4000u                         /* one erase or program: far more than any part takes */
 
-typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 + P_PER * 2u <= PAGE && M_N <= P_PER && TS_N <= P_PER && SAT_N <= P_PER && P_PAGES <= USABLE / PAGE &&
+typedef char st_check_layout[(PRESET_AT(ST_PRESETS) <= ST_HI && M_PAGES <= 2u * USABLE / PAGE && P_V4 + P_PER * 2u <= PAGE && M_N <= P_PER && TS_N <= P_PER && SAT_N - P_PER == 2u && P_PAGES <= USABLE / PAGE &&
                               P_SLOTS + FX_SLOTS <= P_IR && FS_SWITCHES * FG_N * 2u == 24u) ? 1 : -1];
 /* where a block's parameter p is in a preset (blocks 1..5, then 9..16, after the footswitches 17..18, then on the
  * second page 19..20; 21 at the end of the first; 22 where 12 was, 23 where 13 was) */
@@ -71,6 +75,8 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
         return P_V4 + p * 2u;
     if (blk == FX_DERESO && p >= M_N)
         return P_CUTS + (p - M_N) * 2u;
+    if (blk == FX_SAT && p >= P_PER)
+        return P_RANGE + (p - P_PER) * 2u;
     if (blk == FX_TS || blk == FX_SAT)
         blk -= 10u;
     return (blk <= FX_PITCH ? P_PARAMS + (blk - 1u) * P_PER * 2u : blk <= FX_LOFI ?
@@ -79,7 +85,7 @@ static uint32_t p_off(uint32_t blk, uint32_t p)
 }
 
 /* how many of a block's parameters a preset keeps */
-static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : blk == FX_DERESO ? DR_N : P_PER; }
+static uint32_t kept(uint32_t blk) { return blk == FX_EQ ? EQ_N : blk == FX_DERESO ? DR_N : blk == FX_SAT ? SAT_N : P_PER; }
 
 enum { J_SAVE_MODEL = 1, J_DEL_MODEL, J_LOAD_MODEL, J_SAVE_PRESET, J_DEL_PRESET, J_LOAD_PRESET, J_LOG, J_CFG,
        J_PUT, J_DEL_IR, J_LOAD_IR };
@@ -134,7 +140,7 @@ static uint32_t preset_version(const uint8_t *p)
 {
     if (p[0] != 'T' || p[1] != 'G' || p[2] != 'P')
         return 0;
-    return p[3] == 'D' ? 13u : p[3] == 'C' ? 12u : p[3] == 'B' ? 11u : p[3] == 'A' ? 10u : p[3] >= '3' && p[3] <= '9' ? (uint32_t)(p[3] - '0') : 0u;
+    return p[3] == 'E' ? 14u : p[3] == 'D' ? 13u : p[3] == 'C' ? 12u : p[3] == 'B' ? 11u : p[3] == 'A' ? 10u : p[3] >= '3' && p[3] <= '9' ? (uint32_t)(p[3] - '0') : 0u;
 }
 
 /* the model stream's byte s, as it goes to flash: header, then the weights little-endian */
@@ -172,7 +178,7 @@ static void dir_ir(uint32_t k, int used, const char *name)
 static uint32_t preset_len(const uint8_t *b)
 {
     const uint32_t v = preset_version(b);
-    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : v == 6u ? P_SCENES : v == 7u ? P_V7 : v == 8u ? P_V8 : v == 9u ? P_V9 : v == 10u ? P_V10 : v == 11u ? P_V11 : v == 12u ? P_V12 : P_BYTES;
+    return v == 3u ? P_V3 : v == 4u ? P_V4 : v == 5u ? P_V6 : v == 6u ? P_SCENES : v == 7u ? P_V7 : v == 8u ? P_V8 : v == 9u ? P_V9 : v == 10u ? P_V10 : v == 11u ? P_V11 : v == 12u ? P_V12 : v == 13u ? P_V13 : P_BYTES;
 }
 static int preset_valid(const uint8_t *b)
 {
@@ -224,16 +230,20 @@ static void preset_apply(const uint8_t *b)
                 fx_set(blk, p, p == DR_BRIGHT ? 0u : v[0] | (uint32_t)v[1] << 8);
                 continue;
             }
-            if (ver < 13u && blk == FX_DERESO && p >= M_N)     /* (the scenes were shorter) */
-                v -= P_CUTS - P_CUTS12;
+            if (ver < 14u && blk == FX_SAT && p >= P_PER) {     /* (from before its range: all of it) */
+                fx_set(blk, p, p == SAT_TO ? fx_pmax[blk][p] : 0u);
+                continue;
+            }
+            if (ver < 14u && blk == FX_DERESO && p >= M_N)     /* (the scenes were shorter) */
+                v -= P_CUTS - (ver == 13u ? P_CUTS13 : P_CUTS12);
             fx_set(blk, p, v[0] | (uint32_t)v[1] << 8);
         }
     }
     for (p = 0; p < FS_SWITCHES * FG_N; p++)   /* its footswitches (those that change presets stay as they are) */
         a[p] = (uint16_t)(b[P_SW + 2u * p] | b[P_SW + 2u * p + 1u] << 8);
     fs_preset_apply(a);
-    kn_preset_apply(ver >= 13u ? b + P_KNOBS : ver == 12u ? b + P_V11 : 0);
-    scene_load(b + P_SCENE(1), ver >= 7u ? b[P_SCENES] : 1u, ver >= 13u ? SCENE_N : ver >= 11u ? SCENE_N12 : ver == 10u ? SCENE_N10 : ver == 9u ? SCENE_N9 : ver == 8u ? SCENE_N8 : SCENE_N7);
+    kn_preset_apply(ver >= 14u ? b + P_KNOBS : ver == 13u ? b + P_KNOBS13 : ver == 12u ? b + P_V11 : 0);
+    scene_load(b + P_SCENE(1), ver >= 7u ? b[P_SCENES] : 1u, ver >= 14u ? SCENE_N : ver == 13u ? SCENE_N13 : ver >= 11u ? SCENE_N12 : ver == 10u ? SCENE_N10 : ver == 9u ? SCENE_N9 : ver == 8u ? SCENE_N8 : SCENE_N7);
     if (b[P_IR] >= 1u && b[P_IR] <= ST_IRS) {   /* its IR (st_poll loads it) */
         st_cur_ir = dir_i[b[P_IR] - 1u].used ? b[P_IR] - 1u : ST_NONE;
         st_cur_dirty = 1;
@@ -247,7 +257,7 @@ static void preset_build(uint8_t *b, const char *name, uint32_t model)
     uint32_t c = 0xFFFFFFFFu, i, blk, p;
     scene_keep();
     bytes_set(b, 0xFF, P_BYTES);
-    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = 'D';
+    b[0] = 'T'; b[1] = 'G'; b[2] = 'P'; b[3] = 'E';
     bytes_cpy(b + 8, name, ST_NAME);
     b[24] = (uint8_t)model;
     for (i = P_SLOTS; i < P_PARAMS; i++)

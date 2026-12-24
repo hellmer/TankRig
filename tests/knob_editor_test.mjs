@@ -58,7 +58,7 @@ try {
   await one.waitForFunction(() => curPreset === 4);
   await one.evaluate(() => storeCmd(SC.PRESET_LOAD, 3));
   await one.waitForFunction((g) => state[12].slice(0, 14).join(" ") === g, given, { timeout: 5000 });
-  assert.equal((await piece(one, 3)).length, 920);
+  assert.equal((await piece(one, 3)).length, 936);
   console.log("ok   each preset has its own");
 
   await one.click('nav [data-tab="presets"]'); await settle(one);

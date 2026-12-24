@@ -58,7 +58,7 @@ enum { PAR_A, PAR_B, PAR_LEVEL_A, PAR_LEVEL_B, PAR_INVERT, PAR_N };
 enum { M_MAIN = 1, M_A, M_B, M_C, M_MIX, M_N };
 enum { DR_CUT1 = M_N, DR_Q = DR_CUT1 + 8, DR_BRIGHT = DR_Q + 4, DR_N };  /* the resonance remover: after M_MIX, four pairs, four widths */
 enum { TS_DRIVE = 1, TS_TONE, TS_LEVEL, TS_MIX, TS_N };
-enum { SAT_DRIVE = 1, SAT_TONE, SAT_LEVEL, SAT_MIX, SAT_KIND, SAT_N };
+enum { SAT_DRIVE = 1, SAT_TONE, SAT_LEVEL, SAT_MIX, SAT_KIND, SAT_FROM, SAT_TO, SAT_N };    /* (from, to: what saturates; 0 and 1023, all) */
 #define EQ_N 12u                                /* the equaliser: on and its eleven (fx_m_eq.c), no mix */
 
 extern volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS];

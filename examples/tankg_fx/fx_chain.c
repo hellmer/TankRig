@@ -65,7 +65,7 @@ volatile uint16_t fx_p[FX_BLOCKS][FX_PARAMS] = {
                    344, 0, 492, 0, 640, 0, 770, 0, 520, 520, 520, 520, 0},   /* 500 Hz, 1, 2 and 3.7 kHz, none cut yet; Q 5 */
     [FX_COMP] = {0, 409, 387, 665, 512, 460},   /* -30 dBFS, 4:1, 10 ms, 200 ms, +8 dB */
     [FX_TS] = {0, 512, 512, 640, 1023},         /* all wet */
-    [FX_SAT] = {0, 512, 512, 640, 1023, 0},     /* tape, all wet */
+    [FX_SAT] = {0, 512, 512, 640, 1023, 0, 0, 1023},   /* tape, all wet, the whole range */
 };
 const uint8_t fx_nparams[FX_BLOCKS] = {G_N, OD_N, DLY_N, RV_N, NAM_N, PS_N, [FX_PAR] = PAR_N, [FX_IR] = IR_N, [FX_SCENE] = 2, [FX_KNOBS] = KN_N,
                                        [FX_LOFI] = M_N, M_N, M_N, EQ_N, DR_N, M_N, TS_N, SAT_N};
@@ -83,7 +83,7 @@ const uint16_t fx_pmax[FX_BLOCKS][FX_PARAMS] = {
     [FX_LOFI] = MFX_MAX,
     [FX_GATE] = MFX_MAX, [FX_FUZZ] = MFX_MAX, [FX_COMP] = MFX_MAX,
     [FX_TS] = {1, 1023, 1023, 1023, 1023},
-    [FX_SAT] = {1, 1023, 1023, 1023, 1023, 4},
+    [FX_SAT] = {1, 1023, 1023, 1023, 1023, 4, 1023, 1023},
     [FX_DERESO] = {1, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023},
     [FX_EQ] = {1, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023, 1023},
 };

@@ -4,7 +4,7 @@
  *   cc -O2 -w -Iexamples/tankg_fx tests/sat_test.c examples/tankg_fx/fx_m_sat.c examples/tankg_fx/fx_twice.c -lm -o sat_test && ./sat_test
  * Every kind: finite and bounded with any knobs; both sides the same as one; silence after a note; quiet, the note as it was;
  * about as loud at any drive; a high note's harmonics folding back (aliasing) far under it; a change of kind without a click; the
- * mix all clean is the input, late and nothing else. And that each does what its name says (fx_m_sat.c). With an argument: the harmonics of each. */
+ * mix all clean is the input, late and nothing else; with a range, what is out of it passes clean. And that each does what its name says (fx_m_sat.c). With an argument: the harmonics of each. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,10 +19,11 @@ static int bad;
 static void check(int ok, const char *what) { printf("%s %s\n", ok ? "ok  " : "FAIL", what); bad |= !ok; }
 static float x[N], y[N], z[N];
 static float st[1024];
+static uint16_t from = 0, to = 1023;             /* the range run() plays with */
 
 static void run(int kind, float drive, float tone, float level, float mix, int two)
 {
-    uint16_t p[6] = {1, 0, 0, 0, 0, (uint16_t)kind};
+    uint16_t p[8] = {1, 0, 0, 0, 0, (uint16_t)kind, from, to};
     struct mfx_knobs k = {drive, tone, level, mix, 0, p};
     unsigned i;
     memset(st, 0, sizeof st);
@@ -134,7 +135,7 @@ int main(int argc, char **argv)
             double worst = 0;
             for (int w = 0; w < 5; w++) {
                 double jump[3] = {0, 0, 0};
-                uint16_t p[6] = {1, 0, 0, 0, 0, (uint16_t)v};
+                uint16_t p[8] = {1, 0, 0, 0, 0, (uint16_t)v, 0, 1023};
                 struct mfx_knobs k = {0.6f, 0.5f, 0.625f, 1, 0, p};
                 if (w == v) continue;
                 sine(110, 0.2);
@@ -168,6 +169,46 @@ int main(int argc, char **argv)
         for (i = 60; i < 400; i++) hi = fmax(hi, fabsf(y[i]));
         lo = peak(y, N / 2);
         snprintf(t, sizeof t, "pentode: the attack %.1f dB over what follows", 20 * log10(hi / lo)); check(hi > 1.12 * lo, t);
+    }
+    /* the range */
+    for (a = 0; a < 2; a++) {                   /* no level: what is left is what goes around, the input less a Butterworth: 1.76 dB over it at the end's frequency */
+        const double hz = a ? 200 * pow(80, 500 / 1023.) : 30 * pow(5000 / 30., 700 / 1023.);
+        double r;
+        from = a ? 0 : 700; to = a ? 500 : 1023;
+        sine(hz, 0.1); run(0, 0.5f, 0.5f, 0, 1, 0); r = 20 * log10(part(y, hz) / 0.1);
+        snprintf(t, sizeof t, "the %s end is at its %.0f Hz: %+.2f dB (+1.76)", a ? "high" : "low", hz, r); check(fabs(r - 1.76) < 0.1, t);
+    }
+    for (v = 0; v < 5; v++) {
+        double low = 0, high = 0, hz, r, in, out, was;
+        from = 400; to = 500;                   /* 222 Hz to 1.7 kHz */
+        for (hz = 41; hz < 12000; hz *= 1.3) {
+            sine(hz, 0.002); run(v, 0, 0.5f, 0.625f, 1, 0);
+            r = 20 * log10(part(y, hz) / 0.002);
+            low = fmin(low, r); high = fmax(high, r);
+        }
+        snprintf(t, sizeof t, "%s in a range, quiet: %+.1f %+.1f dB, 41 Hz to 12 kHz", name[v], low, high); check(low > -3 && high < 3, t);
+        in = out = 0;
+        sine(600, 0.2); run(v, 0.7f, 0.5f, 0.625f, 1, 0);
+        for (i = 2; i < 10; i++) in += pow(part(y, 600 * i), 2);
+        from = 700; to = 1023; run(v, 0.7f, 0.5f, 0.625f, 1, 0);       /* from 1 kHz up: a low E passes */
+        sine(82.4, 0.2); run(v, 0.7f, 0.5f, 0.625f, 1, 0);
+        for (i = 2; i < 10; i++) out += pow(part(y, 82.4 * i), 2);
+        r = 20 * log10(part(y, 82.4) / 0.2);
+        from = 0; run(v, 0.7f, 0.5f, 0.625f, 1, 0);
+        for (was = 0, i = 2; i < 10; i++) was += pow(part(y, 82.4 * i), 2);
+        in = 10 * log10(in) - 20 * log10(0.2); out = 10 * log10(out) - 20 * log10(0.2); was = 10 * log10(was) - 20 * log10(0.2);
+        snprintf(t, sizeof t, "     harmonics: inside %.0f dB; 82 Hz under a range from 1 kHz %.0f (whole range %.0f), itself %+.1f dB", in, out, was, r);
+        check(out < was - 30 && fabs(r) < 0.5, t);
+        from = 0; to = 200;                     /* up to 480 Hz: a high note passes */
+        sine(5000, 0.1); run(v, 0.7f, 0.5f, 0.625f, 1, 0);
+        for (out = 0, i = 2; i < 4; i++) out += pow(part(y, 5000 * i), 2);
+        r = 20 * log10(part(y, 5000) / 0.1); out = 10 * log10(out) + 20;
+        snprintf(t, sizeof t, "     5 kHz over a range up to 480 Hz: %.0f dB of harmonics, itself %+.1f dB", out, r); check(out < -50 && fabs(r) < 0.7, t);
+        from = 700; to = 300;
+        for (i = 0; i < N; i++) x[i] = (i < N / 2 ? 1.0f : 0) * (i / 268 & 1 ? 1.0f : -1.0f);
+        run(v, 1, 1, 1, 0.8f, 1);
+        check(peak(y, 0) < 14 && !memcmp(y, z, sizeof y) && peak(y, N * 9 / 10) == 0, "     the ends crossed, hard: finite, both sides alike, then silence");
+        from = 0; to = 1023;
     }
     puts(bad ? "FAIL" : "ok");
     return bad;

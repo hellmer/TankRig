@@ -19,6 +19,7 @@
 /* the values in a scene: by block number, then those added to a block later (the resonance remover's fixed cuts) and the blocks since, so what is
  * new goes at the end and older presets' scenes are its beginning */
 #define SCENE_N (OD_N + DLY_N + RV_N + (NAM_N - 2u) + PS_N + (PAR_N - 2u) + IR_N + 5u * M_N + EQ_N + TS_N + DR_N - M_N + SAT_N)
+#define SCENE_N13 (SCENE_N - 2u)                /* (those of TGPD: before the saturation's range) */
 #define SCENE_N12 (SCENE_N - SAT_N)             /* (those of TGPB and TGPC: before the saturation) */
 #define SCENE_N10 (SCENE_N12 - 4u)                /* (those of TGPA: one width for the four cuts, the last value; no highs) */
 #define SCENE_N9 (SCENE_N12 - (DR_N - M_N))       /* (those of TGP9: before the resonance remover's fixed cuts) */

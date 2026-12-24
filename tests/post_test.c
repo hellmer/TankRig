@@ -86,9 +86,11 @@ int main(void)
         if (t % 40 == 0) kn = (struct mfx_knobs){(float)(rand() % 101) / 100, (float)(rand() % 101) / 100, (float)(rand() % 101) / 100, (float)(rand() % 101) / 100, 0, 0};
         *lk = (struct lowknobs){kn.main, kn.a, kn.b, kn.c, 0, 0};
 #if WHICH == 4
-        static uint16_t kinds[6];
+        static uint16_t kinds[8];
         uint16_t *const lkinds = (void *)(low + (3 << 20) + 256);
         kinds[5] = lkinds[5] = (uint16_t)(t / 700 % 5);
+        kinds[6] = lkinds[6] = (uint16_t)(t / 300 % 3 ? t / 40 * 37 % 1024 : 0);     /* (its range, and without an end) */
+        kinds[7] = lkinds[7] = (uint16_t)(t / 450 % 3 ? t / 40 * 91 % 1024 : 1023);
         kn.p = kinds; lk->p = at(lkinds);
 #endif
 #endif
@@ -120,14 +122,15 @@ int main(void)
     }
     printf("%s against the C: old %ld, new %ld of %ld samples differ (peak %.2f, by up to %g); new and old: %ld\n", apart ? "FAIL" : "ok  ", differ[0], differ[1], total, (double)peak, (double)worst, apart);
     /* what a mono block costs, the note sounding and no knob moving */
-    for (int mode = 0; mode < (WHICH == 2 ? 2 : WHICH == 4 ? 5 : 1); mode++) {
+    for (int mode = 0; mode < (WHICH == 2 ? 2 : WHICH == 4 ? 7 : 1); mode++) {
 #if WHICH == 1
         rv_ctl = (struct rv_controls){512, 512, 0, 400, 512, 6, 0, 0};
         for (k = 0; k < 2; k++) *ctl[k] = rv_ctl;
 #else
         *lk = (struct lowknobs){0.6f, 0.5f, 0.5f, mode || WHICH > 2 ? 1.0f : 0.0f, 0, 0};
 #if WHICH == 4
-        lk->p = at(low + (3 << 20) + 256); ((uint16_t *)(low + (3 << 20) + 256))[5] = (uint16_t)mode;
+        lk->p = at(low + (3 << 20) + 256); ((uint16_t *)(low + (3 << 20) + 256))[5] = (uint16_t)(mode % 5);
+        ((uint16_t *)(low + (3 << 20) + 256))[6] = mode < 5 ? 0 : 400; ((uint16_t *)(low + (3 << 20) + 256))[7] = mode < 6 ? 1023 : 700;
 #endif
 #endif
         for (t = 0; t < 60; t++) {

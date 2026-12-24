@@ -160,6 +160,9 @@ def blocks(d):
     if (23, 0) in d.v:                              # (with the saturation)
         d.chain([23])
         for k, n in enumerate(("tape", "triode", "pentode", "transformer", "transistor")): d.set(23, 5, k); d.measure("saturation, " + n)
+        if (23, 6) in d.v:                          # (with its range)
+            d.set(23, 6, 400); d.measure("saturation, from 222 Hz"); d.set(23, 7, 700); d.measure("saturation, 222 Hz to 4 kHz")
+            d.set(23, 6, 0); d.set(23, 7, 1023)
     d.chain([4])
     for r in (0, 1): d.set(4, 4, r); d.measure(f"nam {'48' if r else '44.1'} kHz")
     for c in ([5, 4, 10], [5, 4, 10, 3], [5, 1, 4, 10, 2, 3], [5, 18, 4, 10, 19, 3], [17, 5, 18, 4, 19, 10, 2, 3]):

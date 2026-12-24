@@ -1,6 +1,6 @@
 # M-VAVE Tank-B v2: notas
 
-**Aún sin probar en un pedal.** Lo de aquí sale de comparar las copias de fábrica de un Tank-B v2 (firmware 100) y un Tank-G v2
+`tankg_fx` arranca y funciona en un Tank-B v2 (23 dic 2026). Lo de aquí sale de comparar las copias de fábrica de un Tank-B v2 (firmware 100) y un Tank-G v2
 (099), leyendo su código (2026-12-23). El Tank-B v1 tiene otro audio, según el autor de UltraRig: esto no es para él.
 
 ## Lo que es igual que en el Tank-G v2

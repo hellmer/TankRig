@@ -13,7 +13,8 @@ captures, cabinet IRs, presets and scenes, edited from a computer or a phone.
 > **Back up the factory firmware before anything else**: it is the only way back to it. Do not publish that backup: it is M-VAVE's
 > firmware and holds data unique to your unit.
 
-**Contents:** [Features](#features) · [Install](#install) · [First steps](#first-steps) · [Update](#update) ·
+**Contents:** [Features](#features) · [Install](#install) · [First steps](#first-steps) ·
+[Editor tutorial](#editor-tutorial) · [Update](#update) ·
 [Go back to the factory firmware](#go-back-to-the-factory-firmware) · [Troubleshooting](#troubleshooting) ·
 [Status](#status) · [Build](#build) · [Documentation](#documentation) · [Credits](#credits)
 
@@ -182,15 +183,7 @@ Safari and Chrome cannot use Bluetooth in web pages on iOS, so you need Bluefy, 
 - Loading a NAM capture takes longer than over USB.
 - The pedal has no Bluetooth password: anyone nearby with the editor can connect.
 
-### 2. Build your sound
-
-1. In **Chain**, add blocks with a click and drag them to order them.
-2. For an amp, load a `.nam` in **Captures** and add the NAM block. If the capture is of the amp alone, load an IR in **Cabinets** and
-   put the Cabinet block after it.
-3. In **Footswitches** and **Knobs**, choose what each one does.
-4. Press **Save**. What you do not save in a preset is lost at power-off.
-
-### 3. The controls, freshly installed
+### 2. The controls, freshly installed
 
 | Control | Function |
 |---|---|
@@ -200,6 +193,95 @@ Safari and Chrome cannot use Bluetooth in web pages on iOS, so you need Bluefy, 
 | Footswitch B | Delay |
 | Footswitch C | Reverb |
 | Footswitch D | Mute |
+
+To build your first sound, follow the [tutorial](#editor-tutorial).
+
+## Editor tutorial
+
+From a freshly installed pedal to a preset you can play live: a clean verse, a chorus with overdrive and delay, and the changes under your foot. You need
+the pedal [connected to the editor](#1-open-the-editor). For steps 3 and 4 you also need an amp capture and a cabinet; without them, skip
+those steps.
+
+### 1. Know the screen
+
+- **Left**: the sections. **Chain** is where you build the sound.
+- **Top**: the preset in use, the volume and **Mute**.
+- **Bottom**: the connection, the CPU, the memory for blocks and the language.
+
+What you do is heard at once. **Nothing is kept until you save a preset** (step 8), except the lights, which save themselves.
+
+### 2. Build the chain
+
+The signal goes from left to right, through up to 8 blocks. A freshly installed pedal has Pitch, Overdrive, NAM, Delay and Reverb.
+
+1. In **Chain**, press the **×** on Pitch to take it out.
+2. In the list on the left, click **Noise gate** and **Cabinet**. They are added at the end, switched off.
+3. Drag them by their name to this order: Noise gate, Overdrive, NAM, Cabinet, Delay, Reverb. The **←** and **→** buttons in a block's
+   panel move it too.
+4. Switch on Noise gate, NAM and Cabinet with the switch in their corner. Leave the other three off for now.
+
+### 3. Load an amp
+
+The NAM block plays captures of real amps, in `.nam` files of type **A2**. You can find them on [TONE3000](https://www.tone3000.com).
+
+1. In **Captures**, press **Load a .nam file…** and choose yours. When the pedal has it, it says “In use”.
+2. If the capture includes the cabinet, take the Cabinet block out of the chain and skip step 4.
+
+### 4. Load a cabinet
+
+A capture of the amp alone sounds harsh without a speaker. The Cabinet block adds one from an impulse response (IR), a `.wav` file.
+
+In **Cabinets**, press **Load .wav files…** and choose one or several. The last one loaded stays in use; **Use** changes to another.
+
+### 5. Adjust the blocks
+
+1. Back in **Chain**, click a block's name to open its controls below.
+2. Drag a knob up or down. With Shift it moves finer, and a double click returns it to its initial value.
+3. In Noise gate, raise **Threshold** until the noise goes away when you are not playing, without cutting off your notes.
+4. Switch on Overdrive, set **Drive**, **Tone** and **Level**, and switch it off again. Do the same with Delay.
+
+If the CPU at the bottom gets close to 100 %, take out or switch off a block.
+
+### 6. Make the chorus with a scene
+
+A scene is another set of switches and settings for the same chain. Changing scene does not cut off the delay's or the reverb's tails.
+
+1. What you have now is scene 1, the verse. Press **+ Add scene**: scene 2 starts as a copy and is the one you hear.
+2. Switch on Overdrive and Delay. That is the chorus.
+3. Press **1** and **2** to compare them. What you change now stays in the scene you are in.
+
+![Scene 2, with the overdrive and the delay on](docs/img/tutorial-scenes.png)
+
+### 7. Give the footswitches and knobs a job
+
+1. In **Footswitches**, set **Tap** on C to **Next scene**. Each press now goes from verse to chorus and back.
+2. Set **Long press** on D to **Tuner**. A tap on D still mutes.
+3. In **Knobs**, choose Overdrive's **Drive** for knob 2. Its control in the editor now shows “K2”.
+
+**Momentary** is for an effect that sounds only while you hold the footswitch down.
+
+![The footswitches, with the scene change on C and the tuner on D](docs/img/tutorial-footswitches.png)
+
+### 8. Save it
+
+1. In **Presets**, write a name and press **Save here** on an empty slot. The chain, both scenes, the capture, the cabinet, the footswitches
+   and the knobs are saved.
+2. For later changes, press **Save** at the top and, when it asks **Replace?**, press it again.
+
+The pedal no longer needs the computer: at power-on, the last preset you loaded or saved comes back,
+in scene 1.
+
+### 9. Tune up and make a backup
+
+- Hold D down, play a string, and tune until the lights turn green. While you tune, the output is silent. Any footswitch turns the tuner off.
+- In **Presets**, **Export all** saves every preset to a file, with its captures and cabinets. **Import…** brings them back, on this pedal
+  or on another.
+
+### Going further
+
+- **Two amps or effects at once**: **Split in parallel**, in Chain, makes two paths, A and B ([how](docs/EDITOR.md#two-parallel-paths)).
+- **Harsh or whistling notes**: put the Anti-resonance block after the cabinet and press **Find resonances** while you play.
+- **Colours and animations**: the **Lights** section.
 
 The editor's manual, section by section: [docs/EDITOR.md](docs/EDITOR.md).
 
